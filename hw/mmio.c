@@ -31,11 +31,8 @@ extern uint32_t leankey_verify_keccak_zero_lane0(uint32_t obs_lo, uint32_t obs_h
 extern uint32_t leankey_base4_sum_u32(uint32_t word);
 extern uint32_t leankey_wots_sum64_check(uint32_t w0, uint32_t w1, uint32_t w2, uint32_t w3, uint32_t target_swn);
 
-static inline uint32_t read_mcycle(void) {
-    uint32_t c;
-    __asm__ volatile ("csrr %0, mcycle" : "=r"(c));
-    return c;
-}
+/* Note: Baochip-1x's VexRiscv omits optional Zicntr `mcycle` CSR (raises illegal-insn);
+ * measure hardware wait iterations directly instead of `csrr mcycle`. */
 
 static void put_hex_byte(uint8_t b) {
     static const char hex[17] = "0123456789abcdef";
@@ -89,20 +86,20 @@ int bao1x_keccak_f1600_hw(const uint32_t state_in[50], uint32_t state_out[50], u
     HW_COMBOHASH_BASE[CH_SFR_CRFUNC]      = HF_SHA3;
     HW_COMBOHASH_BASE[CH_SFR_FR]          = 0x7fu;
 
-    uint32_t c0 = read_mcycle();
+    uint32_t poll_iters = 0u;
     HW_COMBOHASH_BASE[CH_SFR_AR]          = 0x5au;
 
     uint32_t guard = 2000000u;
     while ((HW_COMBOHASH_BASE[CH_SFR_FR] & 1u) == 0u) {
+        poll_iters++;
         if (--guard == 0u) {
             return 1;
         }
     }
-    uint32_t c1 = read_mcycle();
     HW_COMBOHASH_BASE[CH_SFR_FR] = 1u;
 
     if (cycles_out) {
-        *cycles_out = c1 - c0;
+        *cycles_out = poll_iters;
     }
     for (uint32_t i = 0; i < 50u; i++) {
         state_out[i] = HW_SEG_HOUT_MEM[i];
@@ -147,27 +144,28 @@ static void run_wots_grind_bench(void) {
     for (uint32_t i = 0; i < 50u; i++) {
         msg[i] = 0x4C45414Eu ^ (i * 0x9E3779B9u);
     }
-    uint32_t c_start = read_mcycle();
     uint32_t ctr = 0u;
     uint32_t matched = 0u;
+    uint32_t total_polls = 0u;
     for (; ctr < 4096u; ctr++) {
+        uint32_t p = 0u;
         msg[16] = ctr; /* Counter word inside final Keccak block */
-        if (bao1x_keccak_f1600_hw(msg, out, 0u, NULL) != 0) {
+        if (bao1x_keccak_f1600_hw(msg, out, 0u, &p) != 0) {
             usb_cdc_puts("ERR combohash timeout in grind\r\n");
             return;
         }
+        total_polls += p;
         if (leankey_wots_sum64_check(out[0], out[1], out[2], out[3], 128u) == 1u) {
             matched = 1u;
             break;
         }
     }
-    uint32_t total_cyc = read_mcycle() - c_start;
     usb_cdc_puts("wots_grind swn=128 found=");
     put_dec_u32(matched);
     usb_cdc_puts(" counter=");
     put_dec_u32(ctr);
-    usb_cdc_puts(" total_cycles=");
-    put_dec_u32(total_cyc);
+    usb_cdc_puts(" hw_polls=");
+    put_dec_u32(total_polls);
     usb_cdc_puts(" digest128=");
     put_hex_u32(out[0]);
     put_hex_u32(out[1]);

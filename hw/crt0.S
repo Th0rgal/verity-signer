@@ -2,8 +2,12 @@
  * LeanKey Zero-Rust RV32IMAC Startup & Trap Handler for Baochip-1x
  *
  * Linked at 0x60060300 (immediately past the 768-byte SignatureInFlash header).
- * Any unexpected trap invokes `dabao_reboot_to_boot1` (asserts PC13 SE0 low
- * for ~300ms and writes 0x55AA to SFR_RCURST0), returning cleanly to boot1.
+ *
+ * CRITICAL INVARIANT: `_trap_reset` MUST NOT touch any peripheral whose clock
+ * may be gated (such as Corigine USB at 0x50202000), or it would double-fault
+ * before resetting. `boot1` already asserted PC13 SE0 low before jumping here,
+ * so writing 0x55AA directly to `SFR_RCURST0` (0x40040080) cleanly resets into
+ * `boot1`, which re-enumerates USB automatically.
  */
     .section .text.init, "ax"
     .globl _start
@@ -42,14 +46,14 @@ _start:
     call    leankey_hw_entry
     j       _trap_reset
 
-    .p2align 2
+    /* VexRiscv masks the low bits of `mtvec`; align trap entry to 64 bytes! */
+    .p2align 6
     .globl _trap_reset
     .type _trap_reset, @function
 _trap_reset:
-    /* Re-initialize SP safely before calling C reboot helper */
-    .option push
-    .option norelax
-    lui     sp, %hi(_stack_top)
-    addi    sp, sp, %lo(_stack_top)
-    .option pop
-    j       dabao_reboot_to_boot1
+    li      t0, 0x40040080      /* HW_SYSCTRL_BASE (0x40040000) + SFR_RCURST0 (32*4) */
+    li      t1, 0x55AA
+    sw      t1, 0(t0)
+5:
+    wfi
+    j       5b
