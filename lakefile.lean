@@ -6,7 +6,7 @@ package «leankey» where
 
 @[default_target]
 lean_lib «LeanKey» where
-  roots := #[`LeanKey.Params]
+  roots := #[`LeanKey.Params, `LeanKey.BootSelfTest]
   precompileModules := false
 
 @[default_target]

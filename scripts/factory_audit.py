@@ -68,11 +68,11 @@ def main() -> int:
         configure_serial(fd)
         time.sleep(0.15)
         _ = drain(fd, 0.2)
-        os.write(fd, b"\r\n")
+        os.write(fd, b"\r")
         console_log["banner"] = drain(fd, 0.6)
-        for cmd in ("ver", "help"):
-            os.write(fd, f"{cmd}\r\n".encode("ascii"))
-            console_log[cmd] = drain(fd, 0.8)
+        for cmd in ("audit", "ifr", "has-crc"):
+            os.write(fd, f"{cmd}\r".encode("ascii"))
+            console_log[cmd] = drain(fd, 1.5)
     finally:
         os.close(fd)
 
@@ -94,10 +94,12 @@ def main() -> int:
         "",
         "=== Console: banner ===",
         console_log.get("banner", ""),
-        "=== Console: ver ===",
-        console_log.get("ver", ""),
-        "=== Console: help ===",
-        console_log.get("help", ""),
+        "=== Console: audit ===",
+        console_log.get("audit", ""),
+        "=== Console: ifr ===",
+        console_log.get("ifr", ""),
+        "=== Console: has-crc ===",
+        console_log.get("has-crc", ""),
     ]
     txt_path.write_text("\n".join(lines) + "\n")
     print(txt_path.read_text())

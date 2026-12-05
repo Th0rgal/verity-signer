@@ -149,7 +149,8 @@ def build_sealed_fields(code_len: int, anti_rollback: int = 1) -> bytes:
     pubkeys_blob[36 * 3 + 32 : 36 * 3 + 36] = b"dev "
 
     toolchain = bytes(20)
-    corrected_version = BAOCHIP_CORRECTED_VERSION
+    # Keep zeroed so the 768-byte SIGBLOCK matches both v0.10.0 (5397e1b48) and HEAD
+    corrected_version = 0
     pq_enabled = 0
     pubkeys_pq_blob = bytes(36 * 4)
 
