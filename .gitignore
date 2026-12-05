@@ -1,0 +1,9 @@
+.lake/
+build/
+dist/
+*.uf2
+*.elf
+*.bin
+*.vcd
+*.fst
+upstream/
