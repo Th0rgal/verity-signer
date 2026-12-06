@@ -13,3 +13,8 @@ lean_lib «LeanKey» where
 lean_lib «Spec» where
   roots := #[`Spec]
   precompileModules := false
+
+@[default_target]
+lean_lib «Tests» where
+  roots := #[`Tests.Mutants, `Tests.AxiomAudit]
+  precompileModules := false

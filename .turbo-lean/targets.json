@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "lntp-targets-v1",
+  "protocol": "LNTP_V1",
+  "defaultTarget": "bao1x-dabao",
+  "targets": {
+    "bao1x-dabao": {
+      "pluginManifest": "plugins/bao1x/plugin.json",
+      "entrypoint": "plugins/bao1x/bin/ln-target-bao1x",
+      "wireFormat": "LNIR_WIRE_V1",
+      "lnirSchemaVersion": "lean-native-lnir-v1",
+      "arch": "riscv32imac",
+      "triple": "riscv32-unknown-none-elf",
+      "abi": "ilp32",
+      "freestanding": true,
+      "zeroHeap": true,
+      "intrinsics": [
+        "@bao1x.sce.keccak_f1600",
+        "@bao1x.bio.wots_grind4"
+      ]
+    }
+  }
+}

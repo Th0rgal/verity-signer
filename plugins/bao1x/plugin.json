@@ -1,0 +1,171 @@
+{
+  "schemaVersion": "lntp-plugin-v1",
+  "protocol": "LNTP_V1",
+  "name": "ln-target-bao1x",
+  "version": "0.1.0",
+  "target": "bao1x-dabao",
+  "board": {
+    "soc": "Baochip-1x",
+    "board": "Dabao",
+    "usbVidPid": "1d50:6196",
+    "bootloader": "boot1-uf2-ed25519ph",
+    "uf2FamilyId": "0xa7d76373"
+  },
+  "wire": {
+    "format": "LNIR_WIRE_V1",
+    "lnirSchemaVersion": "lean-native-lnir-v1",
+    "standaloneNoLeanImport": true
+  },
+  "cli": {
+    "entrypoint": "plugins/bao1x/bin/ln-target-bao1x",
+    "commands": [
+      "capabilities",
+      "opt-lnir",
+      "emit",
+      "package"
+    ]
+  },
+  "cpu": {
+    "core": "VexRiscv",
+    "isa": "rv32imac",
+    "triple": "riscv32-unknown-none-elf",
+    "abi": "ilp32",
+    "datalayout": "e-m:e-p:32:32-i64:64-n32-S128",
+    "endianness": "little",
+    "pointerWidthBits": 32,
+    "trapVectorAlignBytes": 64,
+    "hasZicntrMcycle": false
+  },
+  "memoryMap": {
+    "rram": {
+      "base": "0x60000000",
+      "lengthBytes": 4194304,
+      "access": "rx"
+    },
+    "baremetalSigHeader": {
+      "base": "0x60060000",
+      "lengthBytes": 768,
+      "functionCode": 6
+    },
+    "firmwareCode": {
+      "base": "0x60060300",
+      "lengthBytes": 261376,
+      "entrySymbol": "_start"
+    },
+    "rramSubtreeCache": {
+      "base": "0x60100000",
+      "lengthBytes": 1179648,
+      "lightBytes": 16384,
+      "standardBytes": 1048560
+    },
+    "onewayCounters": {
+      "base": "0x603DA000",
+      "lengthBytes": 8192,
+      "counterCount": 256,
+      "strideBytes": 32
+    },
+    "sram": {
+      "base": "0x61000000",
+      "lengthBytes": 2097152,
+      "stackTop": "0x611FFFF0",
+      "access": "rwx"
+    },
+    "sceSegMsg": {
+      "base": "0x40020400",
+      "lengthBytes": 512
+    },
+    "sceSegHout": {
+      "base": "0x40020600",
+      "lengthBytes": 256
+    },
+    "sceCombohash": {
+      "base": "0x4002B000",
+      "lengthBytes": 4096
+    },
+    "sysctrl": {
+      "base": "0x40040000",
+      "lengthBytes": 65536,
+      "rcurst0": "0x40040080",
+      "resetMagic": "0x55AA"
+    },
+    "d11ctime": {
+      "base": "0xE0000000",
+      "lengthBytes": 4096
+    },
+    "udcIfram1Dma": {
+      "base": "0x5003B000",
+      "lengthBytes": 20480
+    },
+    "bioBdma": {
+      "base": "0x50124000",
+      "lengthBytes": 4096,
+      "imemBases": [
+        "0x50125000",
+        "0x50126000",
+        "0x50127000",
+        "0x50128000"
+      ],
+      "imemBytesPerCore": 4096,
+      "fifoBases": [
+        "0x50129000",
+        "0x5012A000",
+        "0x5012B000",
+        "0x5012C000"
+      ]
+    },
+    "iox": {
+      "base": "0x5012F000",
+      "lengthBytes": 4096,
+      "userButtonAndUsbSe0Pin": "PC13",
+      "usbPullupPin": "PF5"
+    },
+    "corigineUsb": {
+      "base": "0x50202000",
+      "devOffset": "0x400",
+      "lengthBytes": 4096
+    }
+  },
+  "intrinsics": [
+    {
+      "symbol": "@bao1x.sce.keccak_f1600",
+      "sourceDecl": "LeanKey.Keccak.keccakF1600",
+      "hardwareUnit": "SCE.combohash",
+      "mmioBase": "0x4002B000",
+      "segMsgBase": "0x40020400",
+      "segHoutBase": "0x40020600",
+      "crFunc": 6,
+      "d32Mode": 0,
+      "laneContract": "LeanKey.Spec.ComboHashLaneSpec",
+      "rtlModule": "rtl/modules/crypto_top/rtl/combohasha.sv"
+    },
+    {
+      "symbol": "@bao1x.bio.wots_grind4",
+      "sourceDecl": "LeanKey.WotsC.grindCounter",
+      "hardwareUnit": "BIO.picorv32x4",
+      "mmioBase": "0x50124000",
+      "coreCount": 4,
+      "clockMhz": 700,
+      "fifoRegisters": "x16..x31",
+      "codegen": "Bao1xPlugin.BioAsmEmit",
+      "refinementTheorem": "Bao1xPlugin.Proofs.bio_emit_refines_lnir",
+      "admissibilityContract": "LeanKey.Spec.wotsDigitsValid",
+      "rtlModule": "rtl/modules/bio_bdma/rtl/bio_bdma.sv"
+    }
+  ],
+  "verificationGates": {
+    "zeroHeap": true,
+    "forbiddenSymbols": [
+      "malloc",
+      "free",
+      "calloc",
+      "realloc",
+      "lean_alloc_object",
+      "lean_alloc_ctor",
+      "lean_alloc_sarray",
+      "lean_alloc_closure",
+      "lean_apply_1"
+    ],
+    "requireBoundedStackUsage": true,
+    "symbolicTv": true
+  }
+}
