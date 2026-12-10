@@ -1,9 +1,11 @@
 /-
-  Tests.MutantsEmission: reachability witnesses and kernel-checked refutations of `Spec.Emission`.
+  Tests.MutantsEmission: reachability witnesses and kernel-checked refutations of `Spec.Emission`
+  and `Spec.Lifecycle`.
 
-  The mutants are realistic leak paths of a signer: a public key frame that echoes the seed, a
-  refusal that carries the randomizer secret, a fault path that dumps the scratch buffer, and a step
-  that does not wipe it.
+  The mutants are realistic leak and bookkeeping faults of a signer: a public key frame that
+  echoes the seed, a refusal that carries signing output, a step that moves the seed into a public
+  slot, a step that does not wipe the scratch buffer, a signature on bytes the user did not
+  approve, a reset that gives its reservation back, a second provisioning that resets the budget.
 -/
 
 import Spec.Emission
@@ -18,68 +20,101 @@ open LeanKey.Spec
 /-- A seed of 32 bytes. -/
 def seed : Bytes := List.replicate 32 7
 
-theorem okWitness_emit_key : emit (deviceOf seed 10) .key = [.publicKey (keygen seed 10).1] := rfl
+/-- A provisioned device of the standard profile. -/
+def dev : Device := { wallet := provisioned .standard, seed := seed, scratch := [] }
 
-theorem okWitness_emit_signed (c : Nat) (sig : Bytes) :
-    emit (deviceOf seed 10) (.result (.signed c sig)) = [.counter c, .signature c sig] := rfl
+/-- A request whose displayed bytes the user approved. -/
+def ask : Request := { message := List.replicate MSG_LEN 0, approved := some (List.replicate MSG_LEN 0) }
 
-theorem okWitness_emit_refused :
-    emit (deviceOf seed 10) (.result .rejectedUserDeclined) = [.status 2] := rfl
+theorem okWitness_key : (deviceStep dev .getKey).2 = [.publicKey dev.pk] := rfl
 
-theorem okWitness_wipe : (deviceStep { deviceOf seed 10 with scratch := [1, 2] } .key).1.scratch = [] :=
-  rfl
+theorem okWitness_declined :
+    (deviceStep dev (.sign { ask with approved := none })).2 = [.status 2] := by
+  simp [deviceStep, walletStep, reserve, dev, ask, provisioned, outcomeFrames, MSG_LEN]
 
-/-! ## Part 2: the leak paths -/
+theorem okWitness_wipe : (deviceStep { dev with scratch := [1, 2] } .boot).1.scratch = [] := rfl
 
-/-- The step of an emission. -/
-def stepOf (emit : Device → Reply → List Frame) (d : Device) (r : Reply) : Device × List Frame :=
-  ({ d with scratch := [] }, emit d r)
+theorem okWitness_reset_consumes :
+    (eventStep (fun _ _ => none) (provisioned .standard) (.reset ask)).1.budget = 1 := by decide
+
+/-! ## Part 2: the emission mutants -/
 
 /-- `E1`: the public key frame echoes the seed. -/
-def mutantFramesSeedEcho (d : Device) : Reply → List Frame
-  | .key => [.publicKey (d.pk ++ d.seed)]
-  | r => framesOf d r
+def mutantSeedEcho (d : Device) : Input → Device × List Frame
+  | .getKey => ({ d with scratch := [] }, [.publicKey (d.pk ++ d.seed)])
+  | i => deviceStep d i
 
-theorem refute_E1_seedEcho : ¬ EmissionSpec (mutantFramesSeedEcho) (stepOf mutantFramesSeedEcho) := by
+theorem refute_E1_seedEcho : ¬ EmissionSpec mutantSeedEcho := by
   intro hSpec
-  have h : (keygen seed 10).1 ++ seed = (keygen seed 10).1 :=
-    hSpec.1 (deviceOf seed 10) .key trivial (.publicKey ((keygen seed 10).1 ++ seed))
-      (by simp [mutantFramesSeedEcho, deviceOf])
+  have h : dev.pk ++ seed = dev.pk :=
+    hSpec.1 dev .getKey (by decide) (.publicKey (dev.pk ++ seed)) (by simp [mutantSeedEcho, dev])
   have hlen := congrArg List.length h
-  rw [List.length_append, publicKey_length] at hlen
+  rw [List.length_append] at hlen
   have hseed : seed.length = 32 := List.length_replicate
   omega
 
-/-- `E2`: a refusal carries the randomizer secret in a signature frame. -/
-def mutantFramesPrf (d : Device) : Reply → List Frame
-  | .result .rejectedNoSignature => [.status 5, .signature 0 d.prf]
-  | r => framesOf d r
+/-- `E2`: the boot answer carries the seed in a status frame. -/
+def mutantStatusSeed (d : Device) : Input → Device × List Frame
+  | .boot => ({ d with scratch := [] }, [.status (toNat d.seed)])
+  | i => deviceStep d i
 
-theorem refute_E2_prfOnRefusal : ¬ EmissionSpec (mutantFramesPrf) (stepOf mutantFramesPrf) := by
+theorem refute_E2_statusSeed : ¬ EmissionSpec mutantStatusSeed := by
   intro hSpec
-  have h : ((keygen [] 10).2).prf.length = SIG :=
-    hSpec.1 (deviceOf [] 10) (.result .rejectedNoSignature) trivial
-      (.signature 0 ((keygen [] 10).2).prf) (by simp [mutantFramesPrf, deviceOf])
-  rw [keygen_prf_length] at h
+  have h := hSpec.1 dev .boot (by decide) (.status (toNat seed)) (by simp [mutantStatusSeed, dev])
+  exact absurd h.2 (by decide)
+
+/-- `E6`: a fault path encodes the scratch buffer in the choice of status code: the codes are all
+    legal, but the frames now depend on a secret buffer. -/
+def mutantStatusScratch (d : Device) : Input → Device × List Frame
+  | .boot => ({ d with scratch := [] }, [.status (if d.scratch = [] then 1 else 2)])
+  | i => deviceStep d i
+
+theorem refute_E6_statusScratch : ¬ EmissionSpec mutantStatusScratch := by
+  intro hSpec
+  have h := hSpec.2.1 dev { dev with scratch := [1] } .boot rfl rfl (fun _ => rfl)
   exact absurd h (by decide)
 
-/-- `E3`: the fault path dumps the scratch buffer in a status frame. -/
-def mutantFramesScratch (d : Device) : Reply → List Frame
-  | .result .rejectedNoSignature => [.status 5, .status (toNat d.scratch)]
-  | r => framesOf d r
+/-- `E3`: a step moves the seed into the scratch buffer and keeps it there. -/
+def mutantNoWipe (d : Device) (i : Input) : Device × List Frame :=
+  ({ (deviceStep d i).1 with scratch := d.seed }, (deviceStep d i).2)
 
-theorem refute_E3_scratchDump : ¬ EmissionSpec (mutantFramesScratch) (stepOf mutantFramesScratch) := by
+theorem refute_E3_noWipe : ¬ EmissionSpec mutantNoWipe := by
   intro hSpec
-  have h := hSpec.2.1 { deviceOf [] 10 with scratch := [] } { deviceOf [] 10 with scratch := [1] }
-    (.result .rejectedNoSignature) rfl
+  have h := (hSpec.2.2 dev .boot (by decide)).2.2.2
   exact absurd h (by decide)
 
-/-- `E4`: the step does not wipe the scratch buffer. -/
-def mutantStepNoWipe (d : Device) (r : Reply) : Device × List Frame := (d, emit d r)
+/-- `E4`: a step replaces the seed (for instance by the public key buffer), so the next key frame
+    and every later signature come from another key. -/
+def mutantSeedSwap (d : Device) (i : Input) : Device × List Frame :=
+  ({ (deviceStep d i).1 with seed := [] }, (deviceStep d i).2)
 
-theorem refute_E4_noWipe : ¬ EmissionSpec emit mutantStepNoWipe := by
+theorem refute_E4_seedSwap : ¬ EmissionSpec mutantSeedSwap := by
   intro hSpec
-  have h := (hSpec.2.2 { deviceOf [] 10 with scratch := [1] } .key).1
+  have h := (hSpec.2.2 dev .boot (by decide)).1
+  exact absurd h (by decide)
+
+/-! ## Part 3: the lifecycle mutants -/
+
+/-- `L1`: a reset gives its reservation back. -/
+def mutantResetReleases (signer : Nat → Bytes → Option Bytes) (w : Wallet) :
+    Event → Wallet × Option Outcome
+  | .reset _ => (w, none)
+  | e => eventStep signer w e
+
+theorem refute_L1_resetReleases : ¬ LifecycleSpec mutantResetReleases := by
+  intro hSpec
+  have h := (hSpec.1 (fun _ _ => none) (provisioned .standard) ask 1 (by decide)).1
+  exact absurd h (by decide)
+
+/-- `L2`: a second provisioning starts a fresh budget under a new profile. -/
+def mutantReprovision (signer : Nat → Bytes → Option Bytes) (w : Wallet) :
+    Event → Wallet × Option Outcome
+  | .provision p => (provisioned p, none)
+  | e => eventStep signer w e
+
+theorem refute_L2_reprovision : ¬ LifecycleSpec mutantReprovision := by
+  intro hSpec
+  have h := hSpec.2.1 (fun _ _ => none) { provisioned .standard with used := 5 } .standard rfl
   exact absurd h (by decide)
 
 end LeanKey.Tests.MutantsEmission

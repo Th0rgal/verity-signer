@@ -12,14 +12,14 @@ lean_lib «LeanKey» where
 
 @[default_target]
 lean_lib «Spec» where
-  roots := #[`Spec, `Spec.Bytes, `Spec.Signer, `Spec.Correct.Lists, `Spec.Correct.Wots,
+  roots := #[`Spec, `Spec.Bytes, `Spec.Signer, `Spec.Lifecycle, `Spec.Correct.Lists, `Spec.Correct.Wots,
     `Spec.Correct.Merkle, `Spec.Correct.Fors, `Spec.Correct.Layers, `Spec.Correct, `Spec.Wallet, `Spec.Emission]
   precompileModules := false
 
 @[default_target]
 lean_lib «Tests» where
   roots := #[`Tests.Keccak, `Tests.SchemeVectors, `Tests.Scheme, `Tests.Mutants,
-    `Tests.MutantsEmission, `Tests.SelfTest, `Tests.AxiomAudit]
+    `Tests.MutantsWallet, `Tests.MutantsEmission, `Tests.SelfTest, `Tests.AxiomAudit]
   precompileModules := false
 
 /-- The native run of every check of `Tests.Scheme`, with `--out-dir DIR` for the cross-check. -/

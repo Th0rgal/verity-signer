@@ -8,10 +8,18 @@
 
 import Spec.Bytes
 import Spec.Signer
+import Spec.Correct.Lists
+import Spec.Correct.Wots
+import Spec.Correct.Merkle
+import Spec.Correct.Fors
+import Spec.Correct.Layers
+import Spec.Correct
 import Spec
 import Spec.Wallet
+import Spec.Lifecycle
 import Spec.Emission
 import Tests.Mutants
+import Tests.MutantsWallet
 import Tests.MutantsEmission
 import Tests.SelfTest
 
@@ -65,11 +73,49 @@ import Tests.SelfTest
 #print axioms LeanKey.Spec.keygen_root_length
 #print axioms LeanKey.Spec.publicKey_length
 #print axioms LeanKey.Spec.keygen_prf_length
+#print axioms LeanKey.Spec.Correct.chunks_append
+#print axioms LeanKey.Spec.Correct.chunks_flatten
+#print axioms LeanKey.Spec.Correct.map_zipIdx_map
+#print axioms LeanKey.Spec.Correct.getD_map_zipIdx
+#print axioms LeanKey.Spec.Correct.getD_map_range
+#print axioms LeanKey.Spec.Correct.zip_zipIdx_map
+#print axioms LeanKey.Spec.Correct.flatten_append_map
+#print axioms LeanKey.Spec.Correct.xor_one
+#print axioms LeanKey.Spec.Correct.chain_chain
+#print axioms LeanKey.Spec.Correct.wotsCounter_some
+#print axioms LeanKey.Spec.Correct.digits_lt
+#print axioms LeanKey.Spec.Correct.wots_correct
+#print axioms LeanKey.Spec.Correct.merkle_getD
+#print axioms LeanKey.Spec.Correct.merkle_succ
+#print axioms LeanKey.Spec.Correct.zipIdx_map_range
+#print axioms LeanKey.Spec.Correct.pow_div_lt
+#print axioms LeanKey.Spec.Correct.climb_prefix
+#print axioms LeanKey.Spec.Correct.climb_root
+#print axioms LeanKey.Spec.Correct.path_uniform
+#print axioms LeanKey.Spec.Correct.forsStep_foldl
+#print axioms LeanKey.Spec.Correct.forsLeaves_uniform
+#print axioms LeanKey.Spec.Correct.forsLeaves_length
+#print axioms LeanKey.Spec.Correct.forsOpening_parts
+#print axioms LeanKey.Spec.Correct.forsOpening_length
+#print axioms LeanKey.Spec.Correct.fors_tree
+#print axioms LeanKey.Spec.Correct.fors_correct
+#print axioms LeanKey.Spec.Correct.position_leaf_lt
+#print axioms LeanKey.Spec.Correct.layer_lower
+#print axioms LeanKey.Spec.Correct.climb_surrogates
+#print axioms LeanKey.Spec.Correct.digest_index_lt
+#print axioms LeanKey.Spec.Correct.position_two_tree
+#print axioms LeanKey.Spec.Correct.keygen_rootOf
+#print axioms LeanKey.Spec.Correct.surrogates_uniform
+#print axioms LeanKey.Spec.Correct.layer_top
+#print axioms LeanKey.Spec.Correct.randomizer_digest
+#print axioms LeanKey.Spec.Correct.verify_sign_of
+#print axioms LeanKey.Spec.Correct.verify_sign
 #print axioms LeanKey.Spec.sig_layout
 #print axioms LeanKey.Spec.sig_offsets
 #print axioms LeanKey.Spec.profile_standard
 #print axioms LeanKey.Spec.profile_automated
 #print axioms LeanKey.Spec.address_spec
+#print axioms LeanKey.Spec.address_injective
 #print axioms LeanKey.Spec.sign_message_length
 #print axioms LeanKey.Spec.verify_true_lengths
 #print axioms LeanKey.Spec.signer_spec
@@ -82,20 +128,28 @@ import Tests.SelfTest
 #print axioms LeanKey.Spec.mapping_spec
 #print axioms LeanKey.Spec.comboHash_lane_spec
 #print axioms LeanKey.Spec.walletStep_spec
-#print axioms LeanKey.Spec.run_counters_increasing
-#print axioms LeanKey.Spec.twoPhase_no_counter_reuse
+#print axioms LeanKey.Spec.walletStep_frame
+#print axioms LeanKey.Spec.walletStep_signed
 #print axioms LeanKey.Spec.routing_gate_spec
 #print axioms LeanKey.Spec.shown_nonAmbiguous
-#print axioms LeanKey.Spec.frames_admissible
-#print axioms LeanKey.Spec.emit_nonInterference
-#print axioms LeanKey.Spec.deviceStep_wipes
+#print axioms LeanKey.Spec.shown_faithful
+#print axioms LeanKey.Spec.intentStep_signed
+#print axioms LeanKey.Spec.intentStep_spec
+#print axioms LeanKey.Spec.reserve_frame
+#print axioms LeanKey.Spec.eventStep_frame
+#print axioms LeanKey.Spec.life_spec
+#print axioms LeanKey.Spec.reserve_reserved
+#print axioms LeanKey.Spec.lifecycle_spec
+#print axioms LeanKey.Spec.outcomeFrames_admissible
 #print axioms LeanKey.Spec.emission_spec
-#print axioms LeanKey.Spec.result_wellFormed
-#print axioms LeanKey.Spec.result_frames_admissible
+#print axioms LeanKey.Spec.admissible_leakable
+#print axioms LeanKey.Spec.trace_leakable
+#print axioms LeanKey.Spec.deviceStep_leakable
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_signed
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_declined
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_exhausted
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_notProvisioned
+#print axioms LeanKey.Tests.Mutants.okWitness_wallet_swapped
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_badMessage
 #print axioms LeanKey.Tests.Mutants.okWitness_counters_increase
 #print axioms LeanKey.Tests.Mutants.okWitness_crash_consumes
@@ -104,34 +158,48 @@ import Tests.SelfTest
 #print axioms LeanKey.Tests.Mutants.txC_admitted
 #print axioms LeanKey.Tests.Mutants.okWitness_intents_admitted
 #print axioms LeanKey.Tests.Mutants.okWitness_mapping
+#print axioms LeanKey.Tests.Mutants.collisionFree_AB
 #print axioms LeanKey.Tests.Mutants.admitted_pair
 #print axioms LeanKey.Tests.Mutants.okWitness_footprint
 #print axioms LeanKey.Tests.Mutants.signed_of_spec
-#print axioms LeanKey.Tests.Mutants.bound_of_spec
 #print axioms LeanKey.Tests.Mutants.refute_M1_addressDropsType
+#print axioms LeanKey.Tests.Mutants.refute_M17_addressReversed
 #print axioms LeanKey.Tests.Mutants.refute_M2_keygenEmpty
 #print axioms LeanKey.Tests.Mutants.refute_M3_signReturnsSeed
+#print axioms LeanKey.Tests.Mutants.refute_M3b_signReturnsPaddedSeed
 #print axioms LeanKey.Tests.Mutants.refute_M4_signIgnoresLength
 #print axioms LeanKey.Tests.Mutants.refute_M5_verifyAcceptsAll
 #print axioms LeanKey.Tests.Mutants.refute_M6_mappingFixedChainId
-#print axioms LeanKey.Tests.Mutants.refute_M6_chainSeparation
 #print axioms LeanKey.Tests.Mutants.refute_M7_mappingSignsRaw
 #print axioms LeanKey.Tests.Mutants.refute_M8_mappingDropsData
+#print axioms LeanKey.Tests.Mutants.zeroSig_sum
 #print axioms LeanKey.Tests.Mutants.refute_M16_wotsNoSumCheck
 #print axioms LeanKey.Tests.Mutants.refute_M9_displayDropsChainId
 #print axioms LeanKey.Tests.Mutants.refute_M10_displayDropsData
-#print axioms LeanKey.Tests.Mutants.refute_M11_noCounterAdvance
-#print axioms LeanKey.Tests.Mutants.refute_M12_overBudget
-#print axioms LeanKey.Tests.Mutants.refute_M13_noConfirmation
-#print axioms LeanKey.Tests.Mutants.refute_M14_routingBypass
 #print axioms LeanKey.Tests.Mutants.refute_M15_comboHashSymmetricLE
-#print axioms LeanKey.Tests.MutantsEmission.okWitness_emit_key
-#print axioms LeanKey.Tests.MutantsEmission.okWitness_emit_signed
-#print axioms LeanKey.Tests.MutantsEmission.okWitness_emit_refused
+#print axioms LeanKey.Tests.MutantsWallet.okWitness_shownBytes_nonAmbiguous
+#print axioms LeanKey.Tests.MutantsWallet.refute_M21_displayBytesOnly
+#print axioms LeanKey.Tests.MutantsWallet.okWitness_intent_refusesWrap
+#print axioms LeanKey.Tests.MutantsWallet.fresh_signs
+#print axioms LeanKey.Tests.MutantsWallet.refute_M22_noAdmission
+#print axioms LeanKey.Tests.MutantsWallet.refute_M23_ignoresAccept
+#print axioms LeanKey.Tests.MutantsWallet.refute_M11_noCounterAdvance
+#print axioms LeanKey.Tests.MutantsWallet.refute_M12_overBudget
+#print axioms LeanKey.Tests.MutantsWallet.refute_M13_noConfirmation
+#print axioms LeanKey.Tests.MutantsWallet.refute_M18_approvalNotBound
+#print axioms LeanKey.Tests.MutantsWallet.refute_M19_doubleBurn
+#print axioms LeanKey.Tests.MutantsWallet.refute_M14_routingBypass
+#print axioms LeanKey.Tests.MutantsWallet.refute_M20_hostApproval
+#print axioms LeanKey.Tests.MutantsEmission.okWitness_key
+#print axioms LeanKey.Tests.MutantsEmission.okWitness_declined
 #print axioms LeanKey.Tests.MutantsEmission.okWitness_wipe
+#print axioms LeanKey.Tests.MutantsEmission.okWitness_reset_consumes
 #print axioms LeanKey.Tests.MutantsEmission.refute_E1_seedEcho
-#print axioms LeanKey.Tests.MutantsEmission.refute_E2_prfOnRefusal
-#print axioms LeanKey.Tests.MutantsEmission.refute_E3_scratchDump
-#print axioms LeanKey.Tests.MutantsEmission.refute_E4_noWipe
+#print axioms LeanKey.Tests.MutantsEmission.refute_E2_statusSeed
+#print axioms LeanKey.Tests.MutantsEmission.refute_E6_statusScratch
+#print axioms LeanKey.Tests.MutantsEmission.refute_E3_noWipe
+#print axioms LeanKey.Tests.MutantsEmission.refute_E4_seedSwap
+#print axioms LeanKey.Tests.MutantsEmission.refute_L1_resetReleases
+#print axioms LeanKey.Tests.MutantsEmission.refute_L2_reprovision
 #print axioms LeanKey.Tests.SelfTest.flagOf_fail
 #print axioms LeanKey.Tests.SelfTest.flagOf_pass

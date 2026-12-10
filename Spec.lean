@@ -6,7 +6,7 @@
   functions. `Tests.Mutants` holds a mutant of each clause that does not satisfy it.
 -/
 
-import Spec.Signer
+import Spec.Correct
 
 namespace LeanKey.Spec
 
@@ -45,21 +45,39 @@ theorem profile_automated :
 
 /-! ### 3. Typed addresses and scoped collision freedom -/
 
-/-- A typed address is 22 bytes and injective in its six fields, so two calls with different
-    fields never hash the same input. -/
+/-- A typed address is 22 bytes laid out as FIPS 205 `ADRSc`: the layer on byte 0, the tree on
+    bytes 1 to 8, the type on byte 9, then the key pair and two words on four bytes each, every
+    field big-endian. Two calls with different fields therefore never hash the same input. -/
 def AddressSpec (address : Nat → Nat → Nat → Nat → Nat → Nat → Bytes) : Prop :=
-  (∀ l t y k a b, (address l t y k a b).length = 22) ∧
-  (∀ l₁ t₁ y₁ k₁ a₁ b₁ l₂ t₂ y₂ k₂ a₂ b₂,
-    l₁ < 256 → l₂ < 256 → t₁ < 256 ^ 8 → t₂ < 256 ^ 8 → y₁ < 256 → y₂ < 256 →
-    k₁ < 256 ^ 4 → k₂ < 256 ^ 4 → a₁ < 256 ^ 4 → a₂ < 256 ^ 4 → b₁ < 256 ^ 4 → b₂ < 256 ^ 4 →
-    address l₁ t₁ y₁ k₁ a₁ b₁ = address l₂ t₂ y₂ k₂ a₂ b₂ →
-    l₁ = l₂ ∧ t₁ = t₂ ∧ y₁ = y₂ ∧ k₁ = k₂ ∧ a₁ = a₂ ∧ b₁ = b₂)
+  ∀ l t y k a b, l < 256 → t < 256 ^ 8 → y < 256 → k < 256 ^ 4 → a < 256 ^ 4 → b < 256 ^ 4 →
+    let x := address l t y k a b
+    x.length = 22 ∧ toNat (x.take 1) = l ∧ toNat ((x.drop 1).take 8) = t ∧
+    toNat ((x.drop 9).take 1) = y ∧ toNat ((x.drop 10).take 4) = k ∧
+    toNat ((x.drop 14).take 4) = a ∧ toNat (x.drop 18) = b
+
+private theorem field (w x : Nat) (rest : Bytes) (h : x < 256 ^ w) :
+    toNat ((be w x ++ rest).take w) = x := by
+  rw [take_left_be, toNat_be, Nat.mod_eq_of_lt h]
 
 theorem address_spec : AddressSpec (fun l t y k a b => adrs l t y k a b) := by
-  refine ⟨fun _ _ _ _ _ _ => adrs_length _ _ _ _ _ _, ?_⟩
-  intro l₁ t₁ y₁ k₁ a₁ b₁ l₂ t₂ y₂ k₂ a₂ b₂
-  dsimp only
-  exact adrs_injective
+  intro l t y k a b hl ht hy hk ha hb
+  refine ⟨adrs_length _ _ _ _ _ _, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp only [adrs, List.append_assoc] <;>
+    first
+    | exact field 1 l _ (by simpa using hl)
+    | exact field 8 t _ ht
+    | exact field 1 y _ (by simpa using hy)
+    | exact field 4 k _ hk
+    | exact field 4 a _ ha
+    | exact (show toNat (be 4 b) = b by rw [toNat_be]; exact Nat.mod_eq_of_lt hb)
+
+/-- Distinct fields in range give distinct addresses. -/
+theorem address_injective : ∀ {l₁ t₁ y₁ k₁ a₁ b₁ l₂ t₂ y₂ k₂ a₂ b₂ : Nat},
+    l₁ < 256 → l₂ < 256 → t₁ < 256 ^ 8 → t₂ < 256 ^ 8 → y₁ < 256 → y₂ < 256 →
+    k₁ < 256 ^ 4 → k₂ < 256 ^ 4 → a₁ < 256 ^ 4 → a₂ < 256 ^ 4 → b₁ < 256 ^ 4 → b₂ < 256 ^ 4 →
+    adrs l₁ t₁ y₁ k₁ a₁ b₁ = adrs l₂ t₂ y₂ k₂ a₂ b₂ →
+    l₁ = l₂ ∧ t₁ = t₂ ∧ y₁ = y₂ ∧ k₁ = k₂ ∧ a₁ = a₂ ∧ b₁ = b₂ :=
+  adrs_injective
 
 /-- Collision freedom of Keccak-256 on a finite set of inputs. This is an assumption about the
     hash on the footprint of a run, never a theorem of this development. -/
@@ -86,8 +104,9 @@ theorem verify_true_lengths {pk m sig : Bytes} (h : verify pk m sig = true) :
   · simp [h1] at h
 
 /-- What the signer pair must satisfy on its observable outputs: a public key of `2 N` bytes
-    with a well-formed key behind it, signatures of `SIG` bytes for messages of `MSG_LEN` bytes,
-    and a verifier that accepts nothing else. -/
+    with a well-formed key behind it, signatures of `SIG` bytes for messages of `MSG_LEN` bytes, a
+    verifier that accepts nothing else, and every signature of a key of `keygen` accepted under its
+    public key. -/
 def SignerSpec (keygen : Bytes → Nat → Bytes × SecretKey)
     (sign : SecretKey → Bytes → Option Bytes)
     (verify : Bytes → Bytes → Bytes → Bool) : Prop :=
@@ -95,19 +114,21 @@ def SignerSpec (keygen : Bytes → Nat → Bytes × SecretKey)
     ((keygen S b).2).prf.length = 32) ∧
   (∀ sk m sig, KeyWellFormed sk → sk.b ≤ 18 → sign sk m = some sig →
     sig.length = SIG ∧ m.length = MSG_LEN) ∧
-  (∀ pk m sig, verify pk m sig = true → pk.length = 2 * N ∧ m.length = MSG_LEN ∧ sig.length = SIG)
+  (∀ pk m sig, verify pk m sig = true → pk.length = 2 * N ∧ m.length = MSG_LEN ∧ sig.length = SIG) ∧
+  (∀ S b m sig, b ≤ 18 → sign (keygen S b).2 m = some sig → verify (keygen S b).1 m sig = true)
 
 theorem signer_spec : SignerSpec keygen sign verify :=
   ⟨fun S b => ⟨publicKey_length S b, rfl, keygen_wellFormed S b, keygen_prf_length S b⟩,
    fun _ _ _ hw hb h => ⟨sign_length hw hb h, sign_message_length h⟩,
-   fun _ _ _ h => verify_true_lengths h⟩
+   fun _ _ _ h => verify_true_lengths h,
+   fun S b m sig hb h => Correct.verify_sign S b hb m sig h⟩
 
 /-- WOTS+C digit validity: a one-time public key is recovered from a signature only when the 36
-    digits of the signed bytes under the signature's counter are base-16 digits that sum to `T`. -/
+    digits of the signed bytes under the signature's counter sum to `T` (`digits_lt`: they are
+    base-16 digits by construction). -/
 def WotsDigitSpec (pkFromSig : Bytes → Nat → Nat → Nat → Bytes → Bytes → Option Bytes) : Prop :=
   ∀ P layer tree leaf M sig pk, pkFromSig P layer tree leaf M sig = some pk →
-    (digits P layer tree leaf M (sig.take 4)).sum = T ∧
-      ∀ d ∈ digits P layer tree leaf M (sig.take 4), d < W
+    (digits P layer tree leaf M (sig.take 4)).sum = T
 
 theorem digits_lt (P : Bytes) (layer tree leaf : Nat) (M counter : Bytes) :
     ∀ d ∈ digits P layer tree leaf M counter, d < W := by
@@ -118,7 +139,6 @@ theorem digits_lt (P : Bytes) (layer tree leaf : Nat) (M counter : Bytes) :
 
 theorem wots_digit_spec : WotsDigitSpec wotsPkFromSig := by
   intro P layer tree leaf M sig pk h
-  refine ⟨?_, digits_lt _ _ _ _ _ _⟩
   by_cases hs : (digits P layer tree leaf M (sig.take 4)).sum = T
   · exact hs
   · unfold wotsPkFromSig at h
@@ -188,21 +208,19 @@ theorem intentBytes_injective {tx₁ tx₂ : Intent} (h₁ : Admitted tx₁) (h�
   exact ⟨hto, hvalue, hnonce, hd⟩
 
 /-- A mapping of intents to signed bytes must fix the length, let the host read the chain id back
-    from the first four bytes, separate chain ids with no assumption on the hash, and be injective
+    from the first four bytes (so two chains never sign the same bytes, `appMessage_ne_of_chainId`),
+    and be injective
     on a footprint of intents whose encodings are collision free. -/
 def MappingSpec (message : Intent → Bytes) : Prop :=
   (∀ tx, Admitted tx → (message tx).length = MSG_LEN) ∧
   (∀ tx, Admitted tx → toNat ((message tx).take 4) = tx.chainId) ∧
-  (∀ tx₁ tx₂, Admitted tx₁ → Admitted tx₂ → tx₁.chainId ≠ tx₂.chainId → message tx₁ ≠ message tx₂) ∧
   (∀ txs : List Intent, (∀ tx ∈ txs, Admitted tx) → CollisionFreeOn (txs.map intentBytes) →
     ∀ tx₁ ∈ txs, ∀ tx₂ ∈ txs, tx₁ ≠ tx₂ → message tx₁ ≠ message tx₂)
 
 theorem mapping_spec : MappingSpec appMessage := by
-  refine ⟨fun tx _ => appMessage_length tx, ?_, ?_, ?_⟩
+  refine ⟨fun tx _ => appMessage_length tx, ?_, ?_⟩
   · intro tx h
     rw [appMessage_chainId, Nat.mod_eq_of_lt h.1]
-  · intro tx₁ tx₂ h₁ h₂ hne
-    exact appMessage_ne_of_chainId h₁.1 h₂.1 hne _ _
   · intro txs hadm hcf tx₁ hx₁ tx₂ hx₂ hne heq
     by_cases hc : tx₁.chainId = tx₂.chainId
     · obtain ⟨_, hk⟩ := List.append_inj heq (by simp [be_length])

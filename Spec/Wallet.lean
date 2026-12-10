@@ -29,10 +29,11 @@ structure Wallet where
 /-- The budget consumed so far. -/
 def Wallet.budget (w : Wallet) : Nat := w.used + w.reserved
 
-/-- A signing request: the bytes to sign and the user's answer to the confirmation prompt. -/
+/-- A signing request: the bytes to sign, and the bytes whose display the user approved on the
+    device (`none` when the user declined). A signature needs the two to be the same bytes. -/
 structure Request where
   message : Bytes
-  confirmed : Bool
+  approved : Option Bytes
   deriving DecidableEq
 
 /-- What the wallet answers. -/
@@ -60,7 +61,7 @@ inductive Reservation where
 def reserve (w : Wallet) (req : Request) : Wallet × Reservation :=
   if ¬ w.provisioned then (w, .rejectedNotProvisioned)
   else if req.message.length ≠ MSG_LEN then (w, .rejectedBadMessage)
-  else if ¬ req.confirmed then (w, .rejectedUserDeclined)
+  else if req.approved ≠ some req.message then (w, .rejectedUserDeclined)
   else if w.profile.limit ≤ w.budget then (w, .rejectedBudgetExhausted)
   else ({ w with reserved := w.reserved + 1 }, .reserved (w.budget + 1))
 
@@ -83,170 +84,105 @@ def walletStep (w : Wallet) (req : Request) (signer : Nat → Bytes → Option B
 /-! ### The obligations of one step -/
 
 /-- Every refusal leaves the state untouched. A signature comes out only for a provisioned wallet,
-    a confirmed request of the right length and a budget that is not exhausted, and it carries the
-    next counter value of the budget. -/
+    a request of the right length whose displayed bytes the user approved, and a budget that is not
+    exhausted; it carries the next counter value and moves exactly one unit of budget from free to
+    used. A lost signature moves exactly one unit from free to reserved. -/
 def WalletStepSpec
     (step : Wallet → Request → (Nat → Bytes → Option Bytes) → Wallet × Outcome) : Prop :=
   ∀ (signer : Nat → Bytes → Option Bytes) (w : Wallet) (req : Request),
     w.budget ≤ w.profile.limit →
     let (w', out) := step w req signer
-    w'.profile = w.profile ∧ w'.provisioned = w.provisioned ∧
-    w.budget ≤ w'.budget ∧ w'.budget ≤ w'.profile.limit ∧
     (∀ counter sig, out = .signed counter sig →
-      w.provisioned = true ∧ req.confirmed = true ∧ req.message.length = MSG_LEN ∧
-      counter = w.budget + 1 ∧ counter ≤ w'.budget ∧ w'.used = w.used + 1 ∧
+      w.provisioned = true ∧ req.approved = some req.message ∧ req.message.length = MSG_LEN ∧
+      w.budget < w.profile.limit ∧ counter = w.budget + 1 ∧ w' = { w with used := w.used + 1 } ∧
       signer counter req.message = some sig) ∧
     (out = .rejectedNotProvisioned → w.provisioned = false ∧ w' = w) ∧
     (out = .rejectedBadMessage → w.provisioned = true ∧ req.message.length ≠ MSG_LEN ∧ w' = w) ∧
-    (out = .rejectedUserDeclined → w.provisioned = true ∧ req.confirmed = false ∧ w' = w) ∧
+    (out = .rejectedUserDeclined →
+      w.provisioned = true ∧ req.message.length = MSG_LEN ∧ req.approved ≠ some req.message ∧
+      w' = w) ∧
     (out = .rejectedBudgetExhausted →
-      w.provisioned = true ∧ req.confirmed = true ∧ req.message.length = MSG_LEN ∧
+      w.provisioned = true ∧ req.approved = some req.message ∧ req.message.length = MSG_LEN ∧
       w.profile.limit ≤ w.budget ∧ w' = w) ∧
     (out = .rejectedNoSignature →
-      w.provisioned = true ∧ req.confirmed = true ∧ req.message.length = MSG_LEN ∧
-      signer (w.budget + 1) req.message = none ∧ w'.reserved = w.reserved + 1 ∧ w'.used = w.used)
+      w.provisioned = true ∧ req.approved = some req.message ∧ req.message.length = MSG_LEN ∧
+      w.budget < w.profile.limit ∧ signer (w.budget + 1) req.message = none ∧
+      w' = { w with reserved := w.reserved + 1 })
 
 theorem walletStep_spec : WalletStepSpec walletStep := by
   intro signer w req hb
   by_cases hp : w.provisioned
   · by_cases hm : req.message.length = MSG_LEN
-    · by_cases hc : req.confirmed
+    · by_cases hc : req.approved = some req.message
       · by_cases hl : w.profile.limit ≤ w.budget
-        · simp [walletStep, reserve, hp, hm, hc, hl,
-            -Nat.left_eq_add, -Nat.add_eq_left, -Nat.right_eq_add] <;> omega
-        · simp [walletStep, reserve, commit, hp, hm, hc, hl,
-            -Nat.left_eq_add, -Nat.add_eq_left, -Nat.right_eq_add]
-          cases hs : signer (w.budget + 1) req.message with
-          | none =>
-            simp [Wallet.budget, -Nat.left_eq_add, -Nat.add_eq_left, -Nat.right_eq_add] at hl ⊢ <;> omega
-          | some s =>
-            simp [Wallet.budget, -Nat.left_eq_add, -Nat.add_eq_left, -Nat.right_eq_add] at hl ⊢
-            refine ⟨by omega, by omega, ?_⟩
-            exact hs
-      · simp [walletStep, reserve, hp, hm, hc,
-          -Nat.left_eq_add, -Nat.add_eq_left, -Nat.right_eq_add] <;> omega
-    · simp [walletStep, reserve, hp, hm,
-        -Nat.left_eq_add, -Nat.add_eq_left, -Nat.right_eq_add] <;> omega
-  · simp [walletStep, reserve, hp,
-      -Nat.left_eq_add, -Nat.add_eq_left, -Nat.right_eq_add] <;> omega
+        · simp [walletStep, reserve, hp, hm, hc, hl, -Nat.left_eq_add, -Nat.add_eq_left, -Nat.right_eq_add]
+        · cases hs : signer (w.budget + 1) req.message with
+          | none => simp [walletStep, reserve, commit, hp, hm, hc, hl, hs, -Nat.left_eq_add, -Nat.add_eq_left, -Nat.right_eq_add]; omega
+          | some s => simp [walletStep, reserve, commit, hp, hm, hc, hl, hs, -Nat.left_eq_add, -Nat.add_eq_left, -Nat.right_eq_add]; omega
+      · simp [walletStep, reserve, hp, hm, hc, -Nat.left_eq_add, -Nat.add_eq_left, -Nat.right_eq_add]
+    · simp [walletStep, reserve, hp, hm, -Nat.left_eq_add, -Nat.add_eq_left, -Nat.right_eq_add]
+  · simp [walletStep, reserve, hp, -Nat.left_eq_add, -Nat.add_eq_left, -Nat.right_eq_add]
 
-/-! ### Runs: the budget is monotone and no counter value is used twice -/
+/-- A step keeps the profile and the provisioning flag, never lowers the budget and never passes
+    the limit. -/
+theorem walletStep_frame (signer : Nat → Bytes → Option Bytes) (w : Wallet) (req : Request)
+    (hb : w.budget ≤ w.profile.limit) :
+    (walletStep w req signer).1.profile = w.profile ∧
+    (walletStep w req signer).1.provisioned = w.provisioned ∧
+    w.budget ≤ (walletStep w req signer).1.budget ∧
+    (walletStep w req signer).1.budget ≤ w.profile.limit := by
+  have hs := walletStep_spec signer w req hb
+  cases h : walletStep w req signer with
+  | mk w' out =>
+    simp only [h] at hs
+    rcases hs with ⟨hsg, hnp, hbm, hud, hbe, hns⟩
+    cases out with
+    | signed c s =>
+      obtain ⟨-, -, -, hlt, -, rfl, -⟩ := hsg c s rfl
+      simp [Wallet.budget] at hlt ⊢; omega
+    | rejectedNotProvisioned => obtain ⟨-, rfl⟩ := hnp rfl; exact ⟨rfl, rfl, Nat.le_refl _, hb⟩
+    | rejectedBadMessage => obtain ⟨-, -, rfl⟩ := hbm rfl; exact ⟨rfl, rfl, Nat.le_refl _, hb⟩
+    | rejectedUserDeclined => obtain ⟨-, -, -, rfl⟩ := hud rfl; exact ⟨rfl, rfl, Nat.le_refl _, hb⟩
+    | rejectedBudgetExhausted => obtain ⟨-, -, -, -, rfl⟩ := hbe rfl; exact ⟨rfl, rfl, Nat.le_refl _, hb⟩
+    | rejectedNoSignature =>
+      obtain ⟨-, -, -, hlt, -, rfl⟩ := hns rfl
+      simp [Wallet.budget] at hlt ⊢; omega
 
-/-- A run of the wallet over a list of requests. -/
-def run (signer : Nat → Bytes → Option Bytes) : Wallet → List Request → Wallet × List Outcome
-  | w, [] => (w, [])
-  | w, req :: reqs =>
-      let (w₁, out) := walletStep w req signer
-      let (w₂, outs) := run signer w₁ reqs
-      (w₂, out :: outs)
-
-/-- Two outcomes are ordered when two signatures carry increasing counter values. -/
-def CounterOrder (o₁ o₂ : Outcome) : Prop :=
-  ∀ c₁ s₁ c₂ s₂, o₁ = .signed c₁ s₁ → o₂ = .signed c₂ s₂ → c₁ < c₂
-
-/-- Over a run that starts inside the budget: the profile and the key do not change, the budget
-    never decreases and never passes the limit, every signature carries a counter value above the
-    starting budget and inside the final one, and the counter values of the run increase. -/
-theorem run_counters_increasing (signer : Nat → Bytes → Option Bytes) :
-    ∀ (reqs : List Request) (w : Wallet), w.budget ≤ w.profile.limit →
-      let (w', outs) := run signer w reqs
-      w'.profile = w.profile ∧ w'.provisioned = w.provisioned ∧
-      w.budget ≤ w'.budget ∧ w'.budget ≤ w'.profile.limit ∧
-      (∀ out ∈ outs, ∀ c s, out = .signed c s → w.budget < c ∧ c ≤ w'.budget) ∧
-      List.Pairwise CounterOrder outs
-  | [], w, hb => by simp [run, hb, -Nat.left_eq_add, -Nat.add_eq_left, -Nat.right_eq_add] <;> omega
-  | req :: reqs, w, hb => by
-      have hs := walletStep_spec signer w req hb
-      cases hstep : walletStep w req signer with
-      | mk w₁ out =>
-        simp only [hstep] at hs
-        have ih := run_counters_increasing signer reqs w₁ hs.2.2.2.1
-        cases hrun : run signer w₁ reqs with
-        | mk w₂ outs =>
-          simp only [hrun] at ih
-          simp only [run, hstep, hrun]
-          rcases hs with ⟨hprof, hprov, hmono, hbound, hsigned, _, _, _, _, _⟩
-          rcases ih with ⟨hprof', hprov', hmono', hbound', hmem', hpair'⟩
-          refine ⟨by rw [hprof', hprof], by rw [hprov', hprov], by omega, hbound', ?_, ?_⟩
-          · intro o ho c s hcs
-            rcases List.mem_cons.mp ho with rfl | ho'
-            · have h := hsigned c s hcs
-              exact ⟨by omega, by omega⟩
-            · have h := hmem' o ho' c s hcs
-              exact ⟨by omega, by omega⟩
-          · rw [List.pairwise_cons]
-            refine ⟨?_, hpair'⟩
-            intro o' ho' c₁ s₁ c₂ s₂ h₁ h₂
-            have h := hsigned c₁ s₁ h₁
-            have h' := hmem' o' ho' c₂ s₂ h₂
-            omega
-
-/-- Two requests in a row never share a counter value: not when the first one signed, not when it
-    reserved and lost its signature, and a refusal consumes nothing at all. -/
-theorem twoPhase_no_counter_reuse (signer : Nat → Bytes → Option Bytes)
-    (w : Wallet) (req₁ req₂ : Request) (hb : w.budget ≤ w.profile.limit) :
-    let (w₁, out₁) := walletStep w req₁ signer
-    let (_, out₂) := walletStep w₁ req₂ signer
-    (∀ c₁ s₁ c₂ s₂, out₁ = .signed c₁ s₁ → out₂ = .signed c₂ s₂ → c₁ < c₂) ∧
-    (out₁ = .rejectedNoSignature → ∀ c₂ s₂, out₂ = .signed c₂ s₂ → w.budget + 1 < c₂) ∧
-    (∀ r, out₁ = r →
-      (r = .rejectedNotProvisioned ∨ r = .rejectedBadMessage ∨ r = .rejectedUserDeclined ∨
-        r = .rejectedBudgetExhausted) →
-      ∀ c₂ s₂, out₂ = .signed c₂ s₂ → c₂ = w.budget + 1) := by
-  have hs₁ := walletStep_spec signer w req₁ hb
-  cases h₁ : walletStep w req₁ signer with
-  | mk w₁ out₁ =>
-    simp only [h₁] at hs₁
-    have hs₂ := walletStep_spec signer w₁ req₂ hs₁.2.2.2.1
-    cases h₂ : walletStep w₁ req₂ signer with
-    | mk w₂ out₂ =>
-      simp only [h₂] at hs₂
-      simp only [h₂]
-      rcases hs₁ with ⟨_, _, hmono, _, hsigned, hnp, hbm, hud, hbe, hns⟩
-      rcases hs₂ with ⟨_, _, _, _, hsigned₂, _, _, _, _, _⟩
-      refine ⟨?_, ?_, ?_⟩
-      · intro c₁ s₁ c₂ s₂ e₁ e₂
-        have h := hsigned c₁ s₁ e₁
-        have h' := hsigned₂ c₂ s₂ e₂
-        simp only [Wallet.budget] at h h'
-        omega
-      · intro e₁ c₂ s₂ e₂
-        have h := hns e₁
-        have h' := hsigned₂ c₂ s₂ e₂
-        simp only [Wallet.budget] at h h' ⊢
-        omega
-      · intro r e₁ hr c₂ s₂ e₂
-        have h' := hsigned₂ c₂ s₂ e₂
-        have hw : w₁ = w := by
-          rcases hr with rfl | rfl | rfl | rfl
-          · exact (hnp e₁).2
-          · exact (hbm e₁).2.2
-          · exact (hud e₁).2.2
-          · exact (hbe e₁).2.2.2.2
-        rw [hw] at h'
-        omega
+/-- The signed case of `walletStep_spec`, read off a step. -/
+theorem walletStep_signed {signer : Nat → Bytes → Option Bytes} {w w' : Wallet} {req : Request}
+    {c : Nat} {sig : Bytes} (hb : w.budget ≤ w.profile.limit)
+    (h : walletStep w req signer = (w', .signed c sig)) :
+    req.approved = some req.message ∧ c = w.budget + 1 ∧ signer c req.message = some sig := by
+  have hs := walletStep_spec signer w req hb
+  simp only [h] at hs
+  obtain ⟨-, ha, -, -, hc, -, hsig⟩ := hs.1 c sig rfl
+  exact ⟨ha, hc, hsig⟩
 
 /-! ### The routing gate: a frame is either parsed or refused, and nothing else reaches the wallet -/
 
-/-- `extract` is the parser of the wire format and belongs to the trusted base. A frame it
-    refuses leaves the wallet untouched; a frame it accepts is routed to exactly one step. -/
-def RoutingGateSpec (extract : Bytes → Option Request)
-    (rawStep : Wallet → Bytes → (Nat → Bytes → Option Bytes) → Wallet × Outcome) : Prop :=
-  ∀ signer w raw,
+/-- `extract` is the parser of the wire format and belongs to the trusted base. It yields the
+    message bytes only: the approval never comes from the host. It is the bytes the device showed
+    and the user approved on the device's own button (`none` when declined). A frame the parser
+    refuses leaves the wallet untouched; a frame it accepts is routed to exactly one step, with the
+    device's approval. -/
+def RoutingGateSpec (extract : Bytes → Option Bytes)
+    (rawStep : Wallet → Bytes → Option Bytes → (Nat → Bytes → Option Bytes) → Wallet × Outcome) :
+    Prop :=
+  ∀ signer w raw approved,
     match extract raw with
-    | none => rawStep w raw signer = (w, .rejectedBadMessage)
-    | some req => rawStep w raw signer = walletStep w req signer
+    | none => rawStep w raw approved signer = (w, .rejectedBadMessage)
+    | some m => rawStep w raw approved signer = walletStep w ⟨m, approved⟩ signer
 
-def rawStep (extract : Bytes → Option Request) (w : Wallet) (raw : Bytes)
+def rawStep (extract : Bytes → Option Bytes) (w : Wallet) (raw : Bytes) (approved : Option Bytes)
     (signer : Nat → Bytes → Option Bytes) : Wallet × Outcome :=
   match extract raw with
   | none => (w, .rejectedBadMessage)
-  | some req => walletStep w req signer
+  | some m => walletStep w ⟨m, approved⟩ signer
 
-theorem routing_gate_spec (extract : Bytes → Option Request) :
+theorem routing_gate_spec (extract : Bytes → Option Bytes) :
     RoutingGateSpec extract (rawStep extract) := by
-  intro signer w raw
-  cases h : extract raw <;> simp [rawStep, h]
+  intro signer w raw approved
+  cases h : extract raw <;> simp only [rawStep, h]
 
 /-! ### What the user sees: the display determines the signed bytes -/
 
@@ -276,7 +212,55 @@ theorem shown_nonAmbiguous (txs : List Intent) : DisplayNonAmbiguousOn shown txs
     simp_all
   exact hne (congrArg appMessage h)
 
-/-- The request a confirmed intent produces: the 36 bytes of `appMessage`, nothing else. -/
-def requestOf (tx : Intent) (confirmed : Bool) : Request := ⟨appMessage tx, confirmed⟩
+/-- The display is faithful when it determines the intent: two intents that look the same are the
+    same intent, so they mean the same and sign the same bytes. No hash assumption is needed. -/
+def DisplayFaithful (render : Intent → Shown) : Prop :=
+  ∀ tx₁ tx₂, render tx₁ = render tx₂ → tx₁ = tx₂
+
+theorem shown_faithful : DisplayFaithful shown := by
+  intro tx₁ tx₂ h
+  cases tx₁; cases tx₂
+  simp only [shown, Shown.mk.injEq] at h
+  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := h
+  rfl
+
+instance (tx : Intent) : Decidable (Admitted tx) := by unfold Admitted; infer_instance
+
+/-- One signing step on an intent shown on the device. An intent outside the wire widths is
+    refused (so two intents that differ only above a field's width never sign the same bytes);
+    otherwise the request is the 36 bytes of `appMessage`, approved when the user pressed accept
+    on the display of that intent. -/
+def intentStep (w : Wallet) (tx : Intent) (accept : Bool) (signer : Nat → Bytes → Option Bytes) :
+    Wallet × Outcome :=
+  if Admitted tx then
+    walletStep w ⟨appMessage tx, if accept then some (appMessage tx) else none⟩ signer
+  else (w, .rejectedBadMessage)
+
+/-- A signature on an intent step signs exactly the bytes of an admitted intent the user accepted
+    on its display. -/
+theorem intentStep_signed {signer : Nat → Bytes → Option Bytes} {w w' : Wallet} {tx : Intent}
+    {accept : Bool} {c : Nat} {sig : Bytes} (hb : w.budget ≤ w.profile.limit)
+    (h : intentStep w tx accept signer = (w', .signed c sig)) :
+    Admitted tx ∧ accept = true ∧ c = w.budget + 1 ∧ signer c (appMessage tx) = some sig := by
+  unfold intentStep at h
+  split at h
+  · rename_i ha
+    obtain ⟨happ, hc, hsig⟩ := walletStep_signed hb h
+    refine ⟨ha, ?_, hc, hsig⟩
+    cases accept
+    · exact nomatch happ
+    · rfl
+  · exact nomatch (congrArg Prod.snd h)
+
+/-- What an intent step owes: a signature only for an admitted intent the user accepted, under the
+    next counter value, on its `appMessage`. -/
+def IntentStepSpec
+    (step : Wallet → Intent → Bool → (Nat → Bytes → Option Bytes) → Wallet × Outcome) : Prop :=
+  ∀ signer w tx accept w' c sig, w.budget ≤ w.profile.limit →
+    step w tx accept signer = (w', .signed c sig) →
+    Admitted tx ∧ accept = true ∧ c = w.budget + 1 ∧ signer c (appMessage tx) = some sig
+
+theorem intentStep_spec : IntentStepSpec intentStep :=
+  fun _ _ _ _ _ _ _ hb h => intentStep_signed hb h
 
 end LeanKey.Spec
