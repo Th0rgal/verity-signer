@@ -105,8 +105,10 @@ theorem verify_true_lengths {pk m sig : Bytes} (h : verify pk m sig = true) :
 
 /-- What the signer pair must satisfy on its observable outputs: a public key of `2 N` bytes
     with a well-formed key behind it, signatures of `SIG` bytes for messages of `MSG_LEN` bytes, a
-    verifier that accepts nothing else, and every signature of a key of `keygen` accepted under its
-    public key. -/
+    verifier that accepts nothing else, every signature of a key of `keygen` accepted under its
+    public key, and (the pin) the three functions equal the port of upstream `formal/Scheme/Spec.lean`
+    on every input, so the signer cannot pick another scheme that happens to meet the clauses
+    above. -/
 def SignerSpec (keygen : Bytes → Nat → Bytes × SecretKey)
     (sign : SecretKey → Bytes → Option Bytes)
     (verify : Bytes → Bytes → Bytes → Bool) : Prop :=
@@ -115,13 +117,16 @@ def SignerSpec (keygen : Bytes → Nat → Bytes × SecretKey)
   (∀ sk m sig, KeyWellFormed sk → sk.b ≤ 18 → sign sk m = some sig →
     sig.length = SIG ∧ m.length = MSG_LEN) ∧
   (∀ pk m sig, verify pk m sig = true → pk.length = 2 * N ∧ m.length = MSG_LEN ∧ sig.length = SIG) ∧
-  (∀ S b m sig, b ≤ 18 → sign (keygen S b).2 m = some sig → verify (keygen S b).1 m sig = true)
+  (∀ S b m sig, b ≤ 18 → sign (keygen S b).2 m = some sig → verify (keygen S b).1 m sig = true) ∧
+  (∀ S b, keygen S b = LeanKey.keygen S b) ∧ (∀ sk m, sign sk m = LeanKey.sign sk m) ∧
+  (∀ pk m sig, verify pk m sig = LeanKey.verify pk m sig)
 
 theorem signer_spec : SignerSpec keygen sign verify :=
   ⟨fun S b => ⟨publicKey_length S b, rfl, keygen_wellFormed S b, keygen_prf_length S b⟩,
    fun _ _ _ hw hb h => ⟨sign_length hw hb h, sign_message_length h⟩,
    fun _ _ _ h => verify_true_lengths h,
-   fun S b m sig hb h => Correct.verify_sign S b hb m sig h⟩
+   fun S b m sig hb h => Correct.verify_sign S b hb m sig h,
+   fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl⟩
 
 /-- WOTS+C digit validity: a one-time public key is recovered from a signature only when the 36
     digits of the signed bytes under the signature's counter sum to `T` (`digits_lt`: they are

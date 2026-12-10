@@ -183,6 +183,16 @@ python3 scripts/axiom_audit.py --check    # 180 theorems, axioms within {propext
 | Fable section 4 | M8, M10, M16 unconditional |
 | Astra F10, Fable D1 to D7 | this dossier pinned at a clean commit; gate covers all `Spec` files; audit-spec described as heuristic; `BootSelfTest` scope stated; port differences listed; LOC recomputed; README rewritten |
 
+## Round 2 findings (Astra, BLOCK) and their disposition
+
+| Finding | Tier | Disposition |
+|---|---|---|
+| R2-A1: `EmissionSpec` admits a step that parks a secret bit in the wallet state and reports it on a later step (`AstraStateLeak`) | confirmed defect, kernel-checked | Clause 2 of `EmissionSpec` now also requires the next wallet state to depend only on the public view. New theorem `trace_noninterference` (and `deviceStep_noninterference`): two devices with the same wallet, public key and signing function send identical frames on every run of inputs. Mutant E7 (the reviewer's) is refuted. |
+| R2-A2: PLAN's "every PRF output stays inside" contradicts FORS openings in the signature | confirmed defect in the requirement text, source-derived | PLAN Q1 now states the declassification policy explicitly: seed-derived bytes leave only inside the public key and `sign` of the device key on approved bytes, plus noninterference. Decision recorded here: the literal clause is unsatisfiable by any SPHINCS signer, so it is replaced, not weakened against a satisfiable alternative. |
+| R2-A3: `SignerSpec` is met by a zero signer with a length-only verifier, and by an always-failing pair | confirmed defect, kernel-checked | `SignerSpec` now pins the three functions to the port of upstream `formal/Scheme/Spec.lean` (which itself is tied to upstream by the KATs and the Python cross-check). Mutant M24 (length-only verifier) is refuted, conditional on a `#guard` as for M3b. |
+| R2-A4: rollback assumed | boundary warning | kept in the trusted base (limit 4). |
+| R2-A5: `receipts/host/probe-main/K.lean` contains `sorry` | grey assumption, documentation | That file is a lowering probe outside the build roots and the audit; "0 sorry" applies to the build roots only. |
+
 ## Questions for the reviewers
 
 1. Is each clause adequate for its PLAN item, and are the clauses independent?

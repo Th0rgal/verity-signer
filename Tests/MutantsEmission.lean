@@ -71,8 +71,22 @@ def mutantStatusScratch (d : Device) : Input → Device × List Frame
 
 theorem refute_E6_statusScratch : ¬ EmissionSpec mutantStatusScratch := by
   intro hSpec
-  have h := hSpec.2.1 dev { dev with scratch := [1] } .boot rfl rfl (fun _ => rfl)
+  have h := (hSpec.2.1 dev { dev with scratch := [1] } .boot rfl rfl (fun _ => rfl)).1
   exact absurd h (by decide)
+
+/-- `E7` (Astra, Q1 round 2): a step parks a secret bit (is the scratch buffer empty?) in the
+    public wallet state and reports it on the next step. Each frame is admissible and depends only
+    on the public view, but the next wallet state does not. -/
+def mutantParkScratch (d : Device) (_ : Input) : Device × List Frame :=
+  ({ wallet := { d.wallet with used := (if d.scratch = [] then 0 else 1), reserved := 0 },
+      seed := d.seed, scratch := [] },
+   [.status (if d.wallet.used = 0 then 1 else 2)])
+
+theorem refute_E7_parkScratch : ¬ EmissionSpec mutantParkScratch := by
+  intro hSpec
+  have h := (hSpec.2.1 dev { dev with scratch := [1] } .boot rfl rfl (fun _ => rfl)).2
+  have h' : (0 : Nat) = 1 := congrArg Wallet.used h
+  exact absurd h' (by decide)
 
 /-- `E3`: a step moves the seed into the scratch buffer and keeps it there. -/
 def mutantNoWipe (d : Device) (i : Input) : Device × List Frame :=

@@ -78,14 +78,16 @@ def Admissible (d : Device) (i : Input) : Frame → Prop
 
 /-- What the device owes on every step:
     * every frame is admissible;
-    * the frames depend on the wallet state, the public key and the signing function only: two
-      devices that agree on those send the same frames, whatever their seed and scratch hold;
+    * the frames and the next wallet state depend on the wallet state, the public key and the
+      signing function only: two devices that agree on those send the same frames and move to
+      the same wallet state, whatever their seed and scratch hold (so no secret can be parked in
+      the wallet state and sent on a later step);
     * the step keeps the seed and the profile (so the key), stays inside the budget, and leaves
       the scratch buffer wiped. -/
 def EmissionSpec (step : Device → Input → Device × List Frame) : Prop :=
   (∀ d i, d.wallet.budget ≤ d.wallet.profile.limit → ∀ f ∈ (step d i).2, Admissible d i f) ∧
   (∀ d₁ d₂ i, d₁.wallet = d₂.wallet → d₁.pk = d₂.pk → (∀ m, sign d₁.key.2 m = sign d₂.key.2 m) →
-    (step d₁ i).2 = (step d₂ i).2) ∧
+    (step d₁ i).2 = (step d₂ i).2 ∧ (step d₁ i).1.wallet = (step d₂ i).1.wallet) ∧
   (∀ d i, d.wallet.budget ≤ d.wallet.profile.limit →
     (step d i).1.seed = d.seed ∧ (step d i).1.wallet.profile = d.wallet.profile ∧
     (step d i).1.wallet.budget ≤ (step d i).1.wallet.profile.limit ∧ (step d i).1.scratch = [])
@@ -118,12 +120,12 @@ theorem emission_spec : EmissionSpec deviceStep := by
     | boot => simp only [deviceStep, List.mem_singleton] at hf; subst hf; rfl
   · intro d₁ d₂ i hw hpk hsign
     cases i with
-    | getKey => simp only [deviceStep, hw, hpk]
+    | getKey => simp only [deviceStep, hw, hpk, and_self]
     | sign req =>
       have : (fun (_ : Nat) m => sign d₁.key.2 m) = (fun _ m => sign d₂.key.2 m) :=
         funext fun _ => funext hsign
-      simp only [deviceStep, hw, this]
-    | boot => rfl
+      simp only [deviceStep, hw, this, and_self]
+    | boot => exact ⟨rfl, hw⟩
   · intro d i hb
     cases i with
     | getKey => exact ⟨rfl, rfl, hb, rfl⟩
@@ -170,6 +172,35 @@ theorem trace_leakable {step : Device → Input → Device × List Frame} (hS : 
         | publicKey out => exact (h.trans (congrArg Prod.fst hkey))
         | signature c sig => rw [Leakable, hkey] at h; exact h
         | _ => trivial
+
+/-- The public view of a device: its wallet state, its public key and its signing function. -/
+def SameView (d₁ d₂ : Device) : Prop :=
+  d₁.wallet = d₂.wallet ∧ d₁.pk = d₂.pk ∧ ∀ m, sign d₁.key.2 m = sign d₂.key.2 m
+
+/-- Noninterference over whole traces: two devices with the same public view send the same frames
+    on every run of inputs, whatever their seeds and scratch buffers hold. So the only secret
+    bytes that ever leave are those inside the public key and the signatures. -/
+theorem trace_noninterference {step : Device → Input → Device × List Frame}
+    (hS : EmissionSpec step) :
+    ∀ (is : List Input) (d₁ d₂ : Device), d₁.wallet.budget ≤ d₁.wallet.profile.limit →
+      d₂.wallet.budget ≤ d₂.wallet.profile.limit → SameView d₁ d₂ →
+      trace step d₁ is = trace step d₂ is
+  | [], _, _, _, _, _ => rfl
+  | i :: is, d₁, d₂, h₁, h₂, ⟨hw, hpk, hsg⟩ => by
+      obtain ⟨hf, hw'⟩ := hS.2.1 d₁ d₂ i hw hpk hsg
+      obtain ⟨hs₁, hp₁, hb₁, -⟩ := hS.2.2 d₁ i h₁
+      obtain ⟨hs₂, hp₂, hb₂, -⟩ := hS.2.2 d₂ i h₂
+      have k₁ : (step d₁ i).1.key = d₁.key := by simp only [Device.key, hs₁, hp₁]
+      have k₂ : (step d₂ i).1.key = d₂.key := by simp only [Device.key, hs₂, hp₂]
+      have hv : SameView (step d₁ i).1 (step d₂ i).1 :=
+        ⟨hw', by simp only [Device.pk, k₁, k₂]; exact hpk, fun m => by rw [k₁, k₂]; exact hsg m⟩
+      simp only [trace, hf, trace_noninterference hS is _ _ hb₁ hb₂ hv]
+
+theorem deviceStep_noninterference (is : List Input) (d₁ d₂ : Device)
+    (h₁ : d₁.wallet.budget ≤ d₁.wallet.profile.limit)
+    (h₂ : d₂.wallet.budget ≤ d₂.wallet.profile.limit) (hv : SameView d₁ d₂) :
+    trace deviceStep d₁ is = trace deviceStep d₂ is :=
+  trace_noninterference emission_spec is d₁ d₂ h₁ h₂ hv
 
 theorem deviceStep_leakable (is : List Input) (d : Device)
     (hb : d.wallet.budget ≤ d.wallet.profile.limit) :

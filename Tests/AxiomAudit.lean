@@ -154,6 +154,8 @@ import Spec.Fast.Sponge
 #print axioms LeanKey.Spec.emission_spec
 #print axioms LeanKey.Spec.admissible_leakable
 #print axioms LeanKey.Spec.trace_leakable
+#print axioms LeanKey.Spec.trace_noninterference
+#print axioms LeanKey.Spec.deviceStep_noninterference
 #print axioms LeanKey.Spec.deviceStep_leakable
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_signed
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_declined
@@ -177,6 +179,7 @@ import Spec.Fast.Sponge
 #print axioms LeanKey.Tests.Mutants.refute_M2_keygenEmpty
 #print axioms LeanKey.Tests.Mutants.refute_M3_signReturnsSeed
 #print axioms LeanKey.Tests.Mutants.refute_M3b_signReturnsPaddedSeed
+#print axioms LeanKey.Tests.Mutants.refute_M24_lengthOnlyVerifier
 #print axioms LeanKey.Tests.Mutants.refute_M4_signIgnoresLength
 #print axioms LeanKey.Tests.Mutants.refute_M5_verifyAcceptsAll
 #print axioms LeanKey.Tests.Mutants.refute_M6_mappingFixedChainId
@@ -207,6 +210,7 @@ import Spec.Fast.Sponge
 #print axioms LeanKey.Tests.MutantsEmission.refute_E1_seedEcho
 #print axioms LeanKey.Tests.MutantsEmission.refute_E2_statusSeed
 #print axioms LeanKey.Tests.MutantsEmission.refute_E6_statusScratch
+#print axioms LeanKey.Tests.MutantsEmission.refute_E7_parkScratch
 #print axioms LeanKey.Tests.MutantsEmission.refute_E3_noWipe
 #print axioms LeanKey.Tests.MutantsEmission.refute_E4_seedSwap
 #print axioms LeanKey.Tests.MutantsEmission.refute_L1_resetReleases

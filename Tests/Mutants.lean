@@ -192,8 +192,29 @@ theorem refute_M3b_signReturnsPaddedSeed
       some (seed32 ++ List.replicate (SIG - 32) 0) := by
     simp only [mutantSignSeedPadded, msg0, List.length_replicate, ↓reduceIte]
     rfl
-  have h := hSpec.2.2.2 seed32 0 msg0 _ (by decide) hs
+  have h := hSpec.2.2.2.1 seed32 0 msg0 _ (by decide) hs
   rw [hv] at h
+  exact absurd h (by decide)
+
+/-- `M24` (Astra, Q1 round 2): a signer that answers `SIG` zero bytes and a verifier that checks
+    lengths only. Every clause but the pin holds; the pin refutes it, because `verify` of the port
+    rejects the zero signature (checked natively with `#guard`, as for `M3b`). -/
+def mutantVerifyLengths (pk m sig : Bytes) : Bool :=
+  pk.length = 2 * N && m.length = MSG_LEN && sig.length = SIG
+
+def zeroSigFull : Bytes := List.replicate SIG 0
+
+#guard verify (keygen seed32 0).1 msg0 zeroSigFull = false
+
+theorem refute_M24_lengthOnlyVerifier (hv : verify (keygen seed32 0).1 msg0 zeroSigFull = false) :
+    ¬ SignerSpec keygen sign mutantVerifyLengths := by
+  intro hSpec
+  have h := hSpec.2.2.2.2.2.2 (keygen seed32 0).1 msg0 zeroSigFull
+  rw [hv] at h
+  have hl : mutantVerifyLengths (keygen seed32 0).1 msg0 zeroSigFull = true := by
+    simp only [mutantVerifyLengths, zeroSigFull, msg0, List.length_replicate,
+      publicKey_length, decide_true, Bool.and_self]
+  rw [hl] at h
   exact absurd h (by decide)
 
 /-- `M4`: the signer answers for a message of any length. -/
