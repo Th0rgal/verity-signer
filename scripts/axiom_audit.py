@@ -36,6 +36,11 @@ SOURCES = [
     "Tests/MutantsWallet.lean",
     "Tests/MutantsEmission.lean",
     "Tests/SelfTest.lean",
+    "LeanKey/Fast/Lanes.lean",
+    "LeanKey/Fast/Permute.lean",
+    "Spec/Fast/Linear.lean",
+    "Spec/Fast/Loops.lean",
+    "Spec/Fast/Permute.lean",
 ]
 IMPORTS = [
     "Spec.Bytes",
@@ -54,6 +59,11 @@ IMPORTS = [
     "Tests.MutantsWallet",
     "Tests.MutantsEmission",
     "Tests.SelfTest",
+    "LeanKey.Fast.Lanes",
+    "LeanKey.Fast.Permute",
+    "Spec.Fast.Linear",
+    "Spec.Fast.Loops",
+    "Spec.Fast.Permute",
 ]
 OUT = "Tests/AxiomAudit.lean"
 ALLOWED = {"propext", "Quot.sound"}
@@ -122,7 +132,7 @@ def main() -> int:
     seen: set[str] = set()
     bad: list[str] = []
     for line in output.splitlines():
-        match = re.match(r"'([^']+)' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)", line)
+        match = re.match(r"'(.+?)' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)", line)
         if not match:
             continue
         seen.add(match.group(1))

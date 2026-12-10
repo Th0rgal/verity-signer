@@ -22,6 +22,11 @@ import Tests.Mutants
 import Tests.MutantsWallet
 import Tests.MutantsEmission
 import Tests.SelfTest
+import LeanKey.Fast.Lanes
+import LeanKey.Fast.Permute
+import Spec.Fast.Linear
+import Spec.Fast.Loops
+import Spec.Fast.Permute
 
 #print axioms LeanKey.Spec.uniform_map_on
 #print axioms LeanKey.Spec.flatten_uniform
@@ -203,3 +208,53 @@ import Tests.SelfTest
 #print axioms LeanKey.Tests.MutantsEmission.refute_L2_reprovision
 #print axioms LeanKey.Tests.SelfTest.flagOf_fail
 #print axioms LeanKey.Tests.SelfTest.flagOf_pass
+#print axioms LeanKey.Fast.size_uset
+#print axioms LeanKey.Fast.uget_uset
+#print axioms LeanKey.Fast.off
+#print axioms LeanKey.Fast.off_lt
+#print axioms LeanKey.Fast.off_eq
+#print axioms LeanKey.Fast.byte_put
+#print axioms LeanKey.Fast.packBit
+#print axioms LeanKey.Fast.pack_bytes
+#print axioms LeanKey.Fast.ld_st
+#print axioms LeanKey.Fast.all25
+#print axioms LeanKey.Fast.piDst_lt
+#print axioms LeanKey.Fast.nb1_lt
+#print axioms LeanKey.Fast.nb2_lt
+#print axioms Spec.Fast.go_size
+#print axioms Spec.Fast.go_prefix
+#print axioms Spec.Fast.go_get
+#print axioms Spec.Fast.getElem_ofFn'
+#print axioms Spec.Fast.lane_eq
+#print axioms Spec.Fast.scatter
+#print axioms Spec.Fast.piInjF
+#print axioms Spec.Fast.piLt
+#print axioms Spec.Fast.getD_ofFn
+#print axioms Spec.Fast.linear_pi
+#print axioms Spec.Fast.piDst_inj
+#print axioms Spec.Fast.u32_of_fin
+#print axioms Spec.Fast.piDst_inj'
+#print axioms Spec.Fast.piDst_lt25
+#print axioms Spec.Fast.theta_congr
+#print axioms Spec.Fast.untouched_low
+#print axioms Spec.Fast.trp_spec
+#print axioms Spec.Fast.nb1_lt25
+#print axioms Spec.Fast.nb2_lt25
+#print axioms Spec.Fast.chiF_spec
+#print axioms Spec.Fast.ofNat_lt50
+#print axioms Spec.Fast.lane_view
+#print axioms Spec.Fast.lane_view'
+#print axioms Spec.Fast.rho_lt
+#print axioms Spec.Fast.tabs
+#print axioms Spec.Fast.rot_eq
+#print axioms Spec.Fast.col_view
+#print axioms Spec.Fast.theta_view
+#print axioms Spec.Fast.vec_ext
+#print axioms Spec.Fast.piSurj
+#print axioms Spec.Fast.chi_trp_view
+#print axioms Spec.Fast.rcs
+#print axioms Spec.Fast.setIfInBounds_lane
+#print axioms Spec.Fast.round_view
+#print axioms Spec.Fast.keccakRC_len
+#print axioms Spec.Fast.roundsF_view
+#print axioms Spec.Fast.permute_view
