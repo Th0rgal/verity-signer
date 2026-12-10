@@ -12,7 +12,8 @@ lean_lib «LeanKey» where
 
 @[default_target]
 lean_lib «Spec» where
-  roots := #[`Spec, `Spec.Bytes, `Spec.Signer, `Spec.Wallet, `Spec.Emission]
+  roots := #[`Spec, `Spec.Bytes, `Spec.Signer, `Spec.Correct.Lists, `Spec.Correct.Wots,
+    `Spec.Correct.Merkle, `Spec.Correct.Fors, `Spec.Correct.Layers, `Spec.Correct, `Spec.Wallet, `Spec.Emission]
   precompileModules := false
 
 @[default_target]
