@@ -1,0 +1,63 @@
+# date: 2026-12-09T13:54:01Z
+# host: Linux 7.3.0 aarch64
+# lean: Lean (version 4.35.0, aarch64-unknown-linux-gnu, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)
+# openssl: OpenSSL 3.5.9 29 Sep 2026 (Library: OpenSSL 3.5.9 29 Sep 2026)
+# python: Python 3.14.10
+
+## lake build LeanKey.Keccak Tests.Keccak (clean rebuild)
+Build completed successfully (3 jobs).
+exit=0
+
+## negative control: one expected digest byte changed in a copy of Tests/Keccak.lean
+/tmp/opencode/kk/sanity/Mutant.lean:47:0: error: Expression
+  decide (digestBytes abcDigest = hex "4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c46")
+did not evaluate to `true`
+exit=1
+
+## python3 scripts/keccak_kat.py (OpenSSL keccak-256 and hashlib.shake_256 oracles)
+PASS  keccak256 [] words
+PASS  keccak256 "abc" words
+PASS  keccak256 (ramp 135) words
+PASS  keccak256 (ramp 136) words
+PASS  keccak256 (ramp 137) words
+PASS  keccak256 (ramp 272) words
+PASS  keccak256 (ramp 300) words
+PASS  keccak256 (ramp 0) bytes
+PASS  keccak256 (ramp 84) bytes
+PASS  keccak256 (ramp 135) bytes
+PASS  keccak256 (ramp 136) bytes
+PASS  keccak256 (ramp 137) bytes
+PASS  keccak256 (ramp 272) bytes
+PASS  keccak256 (ramp 300) bytes
+PASS  shake256 shake126Empty
+PASS  shake256 shake126Abc
+PASS  shake256 (ramp 72) 126
+PASS  shake256 (ramp 80) 126
+PASS  shake256 (ramp 82) 126
+PASS  shake256 (ramp 84) 126
+PASS  shake256 (ramp 135) 126
+PASS  shake256 (ramp 136) 126
+PASS  shake256 (ramp 137) 126
+PASS  shake256 (ramp 272) 126
+PASS  shake256 (ramp 300) 126
+PASS  shake256 (ramp 0) 136
+PASS  shake256 (ramp 0) 137
+PASS  shake256 (ramp 3) 272
+PASS  shake256 (ramp 82) 273
+PASS  shake256 (ramp 82) 300
+PASS  shake256 (ramp 135) 300
+PASS  shake256 (ramp 136) 300
+PASS  shake256 (ramp 300) 408
+PASS  shake256 (ramp 82) 648 at 0
+PASS  shake256 (ramp 82) 648 at 126
+PASS  shake256 (ramp 82) 648 at 262
+PASS  shake256 (ramp 82) 648 at 534
+PASS  shake256 (ramp 82) 648 at 630
+PASS  shake256 (ramp 82) 18432 at 0
+PASS  shake256 (ramp 82) 18432 at 126
+PASS  shake256 (ramp 82) 18432 at 9238
+PASS  shake256 (ramp 82) 18432 at 18350
+PASS  shake256 (ramp 82) 18432 at 18414
+
+43/43 checks passed
+exit=0

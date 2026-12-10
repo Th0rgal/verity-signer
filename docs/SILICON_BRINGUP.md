@@ -1,9 +1,9 @@
-# LeanKey — Silicon Bring-Up & Pure Lean 4 Compilation Architecture
+# LeanKey: Silicon Bring-Up & Pure Lean 4 Compilation Architecture
 
 ## 1. Current Pure Lean 4 vs. Bare-Metal Compilation Status
 
 ### Did we modify `Th0rgal/turbo-lean` (`lean-native`) yet?
-**No — `Th0rgal/turbo-lean` is currently unmodified (zero-fork discipline).**
+**No. `Th0rgal/turbo-lean` is currently unmodified (zero-fork discipline).**
 
 Today, `lean-native v0.5.0` (as installed on `m2air` at `/nix/store/...-turbo-lean-0.1.0-aee2d17/bin/lean-native`) natively supports `x86_64`, `arm64`, `wasm32`, `nvptx64`, and `apple_metal` in `compile-llvm`, and does **not** yet have a named `--arch riscv32imac` CLI flag on `main` (the freestanding `riscv32imac` linear-buffer backend used in `Th0rgal/lean-ledger-bitcoin` lives on `turbo-lean` branch `feat/freestanding-linear-buffers`).
 

@@ -1,21 +1,17 @@
 # LeanKey
 
-A freestanding Lean 4 hardware signer for parameterized `leanSPHINCS` (`SPHINCS-`) targeting the open-source Baochip-1x (`Dabao`, RV32IMAC + silicon `Keccak-f[1600]` `combohash` + 4x 700 MHz `BIO` PicoRV32 cores).
-
-Target codegen, silicon offloads, the freestanding C99/RV32 HAL, and SystemVerilog RTL proofs are isolated in a self-contained `lean-native` target plugin (`plugins/bao1x/`), keeping `Th0rgal/turbo-lean` target-agnostic and zero-fork. There is no Rust in the repository.
+LeanKey targets the standard profile of ethereum/lean-sphincs on the Baochip-1x Dabao. The planned signer accepts a 36-byte message and emits a 5,646-byte signature. The repository currently contains board bring-up and contracts for an earlier signing scheme.
 
 ## What to read
 
-| File | What it is |
+| File | Purpose |
 | --- | --- |
-| [`Spec.lean`](Spec.lean) | Top-level Lean 4 specification: parameterized signature sizes, §14 RRAM cache footprints, WOTS+C digit-sum validity, `WalletStepSpec` (`counter_monotone_and_bounded`), and `DisplayNonAmbiguousOn`. |
-| [`LeanKey/Params.lean`](LeanKey/Params.lean) | Parameterized `leanSPHINCS` configurations (`leanSphincs-s`, `leanSphincs-f`, `leanSphincs`, Light 16 KiB and Standard 1 MiB RRAM subtree caches), ready for final Ethereum Foundation parameters. |
-| [`LeanKey/BootSelfTest.lean`](LeanKey/BootSelfTest.lean) | Freestanding Lean 4 on-device kernel (`Keccak-f[1600](0)` verifier and 64-chain base-4 WOTS+C sum checker) compiled to RV32IMAC via `lean-native`. |
-| [`PLAN.md`](PLAN.md) | Campaign plan: `plugins/bao1x/` (`LNTP v1`) refactoring, minimal signer scope, mutant backtesting (`M1..M5`), 3-model quorum gates (`Fable` + `Astra` + `Carbon`), and subagent wave DAG. |
-| [`AGENTS.md`](AGENTS.md) | Architectural charter, Summit specification criteria, style rules, local toolchain paths, and `KAX62A` hardware lock protocol. |
-| [`docs/SILICON_BRINGUP.md`](docs/SILICON_BRINGUP.md) | Dabao `KAX62A` factory audit receipt, zero-Rust `Ed25519ph` UF2 signing, `boot1` developer-mode bring-up, and pure Lean 4 compilation boundary. |
+| [PLAN.md](PLAN.md) | Pinned upstream design, migration steps and acceptance gates |
+| [AGENTS.md](AGENTS.md) | Target constraints, review process and hardware access |
+| [Silicon bring-up](docs/SILICON_BRINGUP.md) | Factory audit and signed boot image |
+| [Spec.lean](Spec.lean) and [parameters](LeanKey/Params.lean) | Previous scheme contracts awaiting migration |
 
-## Human Spec Card (Current Baseline, Pre-Wave 1)
+## Human Spec Card (Legacy Wave 0 and Board Evidence)
 
 **Sources.** `Spec.lean`, `LeanKey/Params.lean`, `LeanKey/BootSelfTest.lean`, `hw/`, and `scripts/` at `Th0rgal/leankey@main`.
 
@@ -25,7 +21,7 @@ Target codegen, silicon offloads, the freestanding C99/RV32 HAL, and SystemVeril
 
 ## What is not part of the claim yet
 
-- Full `leanSPHINCS` keygen/signing (`Keccak.lean`, `WotsC.lean`, `Fors.lean`, `Xmss.lean`, `Wallet.lean`), `plugins/bao1x/` (`LNTP v1`), hands-free Corigine xUDC USB re-enumeration on `KAX62A`, and SymbiYosys RTL harnesses (`bio_bdma.sv`, `combohasha.sv`, `scedma_ac.sv`) are scheduled across Waves 0 to 3 in [`PLAN.md`](PLAN.md).
+- Upstream-compatible signing, host and device vector matches, the operational target plugin, and accelerator proofs are open gates in [PLAN.md](PLAN.md).
 - `lean-native` extraction to `LNIR_WIRE_V1`, `clang`/`ld.lld` linking, physical power/EM side channels, and glitch resistance outside the modeled monotonic counter step are trusted or out of scope unless explicitly discharged in `receipts/rtl/`.
 
 ## Checks

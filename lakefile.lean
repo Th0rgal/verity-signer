@@ -6,15 +6,21 @@ package «leankey» where
 
 @[default_target]
 lean_lib «LeanKey» where
-  roots := #[`LeanKey.Params, `LeanKey.BootSelfTest]
+  roots := #[`LeanKey.Keccak, `LeanKey.Params, `LeanKey.Wots, `LeanKey.Fors, `LeanKey.Scheme,
+    `LeanKey.SelfTest]
   precompileModules := false
 
 @[default_target]
 lean_lib «Spec» where
-  roots := #[`Spec]
+  roots := #[`Spec, `Spec.Bytes, `Spec.Signer, `Spec.Wallet, `Spec.Emission]
   precompileModules := false
 
 @[default_target]
 lean_lib «Tests» where
-  roots := #[`Tests.Mutants, `Tests.AxiomAudit]
+  roots := #[`Tests.Keccak, `Tests.SchemeVectors, `Tests.Scheme, `Tests.Mutants,
+    `Tests.MutantsEmission, `Tests.SelfTest, `Tests.AxiomAudit]
   precompileModules := false
+
+/-- The native run of every check of `Tests.Scheme`, with `--out-dir DIR` for the cross-check. -/
+lean_exe «scheme-kat» where
+  root := `Tests.Scheme

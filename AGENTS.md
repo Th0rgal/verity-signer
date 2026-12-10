@@ -1,6 +1,6 @@
 # AGENTS.md: LeanKey Architectural & Verification Charter
 
-`LeanKey` is a freestanding Lean 4 hardware signer for parameterized `leanSPHINCS` (`SPHINCS-`) on the open-source Baochip-1x (`Dabao`, RV32IMAC + SCE `combohash` + 4x 700 MHz BIO PicoRV32 cores). All hardware codegen, silicon offloads, freestanding C99/RV32 HAL files, and RTL proofs live inside the self-contained target plugin `plugins/bao1x/` (`LNTP v1`), keeping `Th0rgal/turbo-lean` (`lean-native`) target-agnostic and zero-fork.
+`LeanKey` is a freestanding Lean 4 hardware signer for the ethereum/lean-sphincs revision pinned in [PLAN.md](PLAN.md) on the open-source Baochip-1x (`Dabao`, RV32IMAC + SCE `combohash` + 4x 700 MHz BIO PicoRV32 cores). All hardware codegen, silicon offloads, freestanding C99/RV32 HAL files, and RTL proofs live inside the self-contained target plugin `plugins/bao1x/` (`LNTP v1`), keeping `Th0rgal/turbo-lean` (`lean-native`) target-agnostic and zero-fork.
 
 ---
 
@@ -18,11 +18,11 @@
 
 3. **Concise Algebraic Proofs & Simplicity Ratchet (`<= 350 LOC` per Lean Module)**:
    - Prefer short algebraic proofs (`decide`, `omega`, `rcases`, `split <;> simp_all`, `simpa`). Delete dead helpers, unused abstractions, and micro-optimizations that do not improve measured wall-clock signing latency or RRAM/SRAM footprint on `KAX62A`.
-   - Keep `LeanKey/Params.lean` parameterized across `leanSphincs-s`, `leanSphincs-f`, `leanSphincs`, and future final EF parameter sets (one `Params` record addition, zero structural rewrites).
+   - Model the pinned standard and automated profiles with explicit pruning and lifetime bounds. Target standard on silicon first.
 
 4. **Bilateral Mutant & Differential Backtesting (`kp-47c739bec662419d8d05f283de607b9e` & `formal-specs` Layer 3)**:
-   - Every core security property in `Spec.lean` must be paired with (a) a deductive theorem for the real implementation and (b) a kernel-checked refutation (`¬ Spec mutant`) on a realistic bug mutant (`Tests/Mutants.lean`), including the `nconsigny/SPHINCS-` `B-01` tweak-position forgery class, WOTS+C sum/base bypass, pre-increment fault rollback on the hardware monotonic counter, confirmation display collision, and `hashcore.sv:183` 32-bit word-swap mismatch.
-   - Every signature emitted by host Lean 4 and by physical `KAX62A` silicon must verify byte-for-byte against `nconsigny/SPHINCS-` (`LeanSphincs-SAsm.sol` / Python KAT oracle).
+   - Every core security property in `Spec.lean` must be paired with (a) a deductive theorem for the real implementation and (b) a kernel-checked refutation (`¬ Spec mutant`) on a realistic bug mutant (`Tests/Mutants.lean`), including address-domain separation, WOTS+C digit validity, durable counter reservation, confirmation binding, secret non-revelation and hardware lane order.
+   - Compare host and silicon signatures with the pinned standard-profile vectors and verify with upstream `evm/sphincs.py`, the independent Python implementation of the same spec.
 
 5. **Documentation & Prose Style (`kp-writing-style-guide`)**:
    - **Zero em dashes anywhere**: never write the em dash character in `README.md`, `PLAN.md`, `AGENTS.md`, docs, comments, or commit messages. Use commas, parentheses `(...)`, colons `:`, or periods.

@@ -1,5 +1,5 @@
 /-
-  LeanKey.BootSelfTest — Pure freestanding Lean 4 RV32IMAC entry kernel.
+  LeanKey.BootSelfTest: pure freestanding Lean 4 RV32IMAC entry kernel.
 
   Compiled via `lean-native` -> LLVM IR -> RV32IMAC machine code with zero
   heap allocations, zero runtime dependencies, and zero Rust.

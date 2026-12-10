@@ -1,191 +1,102 @@
 /-
-  LeanKey.Params: Parameterized leanSPHINCS family configuration.
+  LeanKey.Params: the parameters of leanSphincs, its byte encodings and its keyed hashes.
 
-  Kept fully parametric so experimental profiles (`leanSphincsS`, `leanSphincs`,
-  `leanSphincsF`, `leanSphincsLayered`) run on Baochip-1x silicon now and swap
-  cleanly for final Ethereum Foundation constants without structural rewrites.
+  Port of the first part of `formal/Scheme/Spec.lean` of ethereum/lean-sphincs at
+  86b9b9b59cb34ffb167fa28fb883d322c7a8bb67. Each definition keeps the upstream name and body. One
+  change: the permutation oracle of `Perm` is fixed to Keccak-f[1600] of `LeanKey.Keccak`, so every
+  definition is a pure function (no oracle monad, no Mathlib).
 -/
+
+import LeanKey.Keccak
 
 namespace LeanKey
 
-/-- Address / tweak encoding style across SPHINCS- and leanSPHINCS families. -/
-inductive TweakLayout where
-  /-- `keccak256(P || tweak16 || payload)` truncated to `n` bytes (`leanSphincs` / `-s` / `-f`). -/
-  | lean16
-  /-- EthLib PR #152 layered 16-byte address `lo || hi || type+step || layer || tree || 0^3`. -/
-  | ethLibLayered16
-  /-- FIPS 205 section 4.2 32-byte uncompressed ADRS (`C7` / `C13` / `SLH-DSA-Keccak`). -/
-  | fips32
-  deriving DecidableEq, Repr
+abbrev Bytes := List UInt8
 
-/-- Message-digest extraction layout (`leanSphincs-S-keccak.md` section 5 vs `leanSphincs-keccak.md`). -/
-inductive DigestLayout where
-  /-- Single `keccak256` call (`hi = 0`), FORS indices in words 0..2, leaf index in word 3 (`leanSphincs-s` / `-f`). -/
-  | oneCall
-  /-- Upstream two-call `keccak256` (`hi = 0, 1`), leaf index in call 0 word 2 (`leanSphincs`). -/
-  | upstreamTwoCall
-  deriving DecidableEq, Repr
+/-! ### Parameters -/
 
-/-- Parameter set for a stateless / RRAM-cached hash-based signature instance. -/
-structure Params where
-  /-- Hash and secret element width in bytes (`16` for 128-bit security). -/
-  n : Nat
-  /-- Total hypertree height (`26` for `leanSphincs*`). -/
-  h : Nat
-  /-- Number of hypertree layers (`1` for single-tree `leanSphincs*`, `3` for layered). -/
-  d : Nat
-  /-- Height of each FORS tree. -/
-  a : Nat
-  /-- Number of FORS trees. -/
-  k : Nat
-  /-- Winternitz base (`w = 4` gives base-4 digits in `0..3`). -/
-  w : Nat
-  /-- Number of WOTS+C chains (`64` for `n = 16, w = 4` without checksum chains). -/
-  l : Nat
-  /-- WOTS+C target digit sum (`swn`) enforced by counter grinding. -/
-  swn : Nat
-  /-- Kept subtree height `b <= h` (`13` for Light, `20` for Standard, `26` for Full). -/
-  keptSubtreeHeight : Nat
-  /-- Lowest cached tree level (`3` for Light level-3-only, `5` for Standard levels 5..20). -/
-  cacheMinLevel : Nat
-  /-- Whether the cache stores all levels `cacheMinLevel .. keptSubtreeHeight` (`true`) or only `cacheMinLevel` (`false`). -/
-  cacheAllUpperLevels : Bool
-  /-- Hardware-enforced per-key signature budget cap via Baochip one-way counters. -/
-  maxSignatureBudget : Nat
-  /-- Tweak / address layout. -/
-  tweakLayout : TweakLayout
-  /-- Message-digest call layout (`oneCall` vs `upstreamTwoCall`). -/
-  digestLayout : DigestLayout
-  deriving DecidableEq, Repr
+/-- The bytes of a hash value. -/
+def N : Nat := 18
+/-- The heights of the three layers of trees, the bottom layer first: 28 in all. -/
+def LAYERS : List Nat := [5, 5, 18]
+/-- FORS: `K` trees of height `A`. -/
+def K : Nat := 16
+def A : Nat := 10
+/-- WOTS+C: `V` chains of `W` positions, digits of sum `T`. -/
+def V : Nat := 36
+def W : Nat := 16
+def T : Nat := 340
+/-- The bytes of a message. -/
+def MSG_LEN : Nat := 36
+/-- The bytes of a signature: 5,646. -/
+def SIG : Nat := N + K * (A + 1) * N + (LAYERS.map fun h => 4 + V * N + h * N).sum
+/-- The two searches of the signer stop after this many attempts. -/
+def ATTEMPTS : Nat := 2 ^ 32
 
-namespace Params
+/-- A pruning profile: the signer keeps the first `2^b` leaves of the top tree. -/
+inductive Profile where
+  | standard
+  | automated
+deriving DecidableEq
 
-/-- Byte offset of the `n`-byte randomizer `rho` (`leanSphincs-S-keccak.md` section 11). -/
-def offRho (_ : Params) : Nat := 0
+def Profile.b : Profile → Nat
+  | .standard => 10
+  | .automated => 18
 
-/-- Byte offset of the `k` FORS openings (`sk` + `a`-node path per tree). -/
-def offFors (p : Params) : Nat := p.n
+/-- The signatures a key may make. -/
+def Profile.limit : Profile → Nat
+  | .standard => 340_000
+  | .automated => 32_610_000
 
-/-- Byte offset of the 4-byte little-endian WOTS+C counter `c`. -/
-def offCounter (p : Params) : Nat := p.offFors + p.k * (p.a + 1) * p.n
+def TAG : Bytes := "leanSPHINCS".toUTF8.toList
+/-- The context of a message, 40 bytes: the parameter set. -/
+def CONTEXT : Bytes := "leanSPHINCS:n18:h5.5.18:k16a10w16v36T340".toUTF8.toList
+/-- FIPS 205's framing of a message under a context: `0x00 || len(CONTEXT) || CONTEXT`. -/
+def FRAME : Bytes := [0x00, 0x28] ++ CONTEXT
 
-/-- Byte offset of the `l` WOTS+C chain values `sigma_0 .. sigma_{l-1}`. -/
-def offWots (p : Params) : Nat := p.offCounter + 4
+/-! ### Address types: 0 to 6 are FIPS 205's -/
 
-/-- Byte offset of the `h`-node XMSS authentication path. -/
-def offAuth (p : Params) : Nat := p.offWots + p.l * p.n
+def CHAIN : Nat := 0
+def WOTS_PK : Nat := 1
+def TREE : Nat := 2
+def FORS_TREE : Nat := 3
+def FORS_ROOTS : Nat := 4
+def WOTS_PRF : Nat := 5
+def FORS_PRF : Nat := 6
+def ENCODING : Nat := 7
+def SURROGATE : Nat := 8
+def KEYS : Nat := 9
 
-/-- Total serialized signature size in bytes (`offAuth + h * n`). -/
-def sigBytes (p : Params) : Nat := p.offAuth + p.h * p.n
+/-! ### Hashes -/
 
-/-- Alias kept for compatibility with single-layer signature size callers. -/
-abbrev singleLayerSigBytes (p : Params) : Nat := p.sigBytes
+/-- Keccak-256. -/
+def keccak256 (data : Bytes) : Bytes := Keccak.digestBytes (Keccak.keccak256 data)
 
-/-- Number of `Keccak-f[1600]` permutations (`rate = 136` bytes) for one `keccak256` call on `inputBytes`. -/
-def keccakPerms (inputBytes : Nat) : Nat :=
-  inputBytes / 136 + 1
+/-- SHAKE256, read to `length` bytes. -/
+def shake256 (data : Bytes) (length : Nat) : Bytes := Keccak.shake256 data length
 
-/-- Number of `keccak256` calls used to derive the message digest (`1` or `2`). -/
-def digestCalls (p : Params) : Nat :=
-  match p.digestLayout with
-  | .oneCall => 1
-  | .upstreamTwoCall => 2
+/-- `x` on `width` bytes, big-endian. -/
+def be (width x : Nat) : Bytes :=
+  (List.range width).reverse.map fun i => (x / 256 ^ i).toUInt8
 
-/-- Constant WOTS+C chain hash steps performed by the verifier (`l * (w - 1) - swn`). -/
-def verifyChainSteps (p : Params) : Nat :=
-  p.l * (p.w - 1) - p.swn
+/-- The number of a byte string, big-endian. -/
+def toNat (x : Bytes) : Nat := x.foldl (fun n byte => 256 * n + byte.toNat) 0
 
-/-- Exact constant `keccak256` call count for an admissible signature (`leanSphincs-S-keccak.md` section 1):
-    `digestCalls + k * a (unrooted FORS leaf + a-1 nodes) + 1 (WOTS+C encoding) + verifyChainSteps + 1 (WOTS leaf) + h (XMSS path)`. -/
-def verifyCalls (p : Params) : Nat :=
-  p.digestCalls + p.k * p.a + 1 + p.verifyChainSteps + 1 + p.h
+/-- `x` cut into consecutive blocks of `size` bytes; the last block holds the remainder. This is
+`List.toChunks` of Lean 4.36, which the pinned upstream file uses and 4.35 does not have. -/
+def chunks (x : Bytes) (size : Nat) : List Bytes :=
+  if size = 0 then [] else
+  (List.range ((x.length + size - 1) / size)).map fun i => (x.drop (i * size)).take size
 
-/-- Exact constant `Keccak-f[1600]` permutation count for an admissible signature:
-    each call over `L` input bytes costs `L / 136 + 1` permutations (`P || address` prefix is `p.n + 16` bytes). -/
-def verifyPerms (p : Params) : Nat :=
-  let prefixBytes := p.n + 16
-  let digestPerms := p.digestCalls * keccakPerms (prefixBytes + 32 + p.n)
-  let forsLeafPerms := p.k * keccakPerms (prefixBytes + p.n)
-  let forsNodePerms := p.k * (p.a - 1) * keccakPerms (prefixBytes + 2 * p.n)
-  let encPerms := keccakPerms (prefixBytes + 2 * p.k * p.n + 4)
-  let wotsChainPerms := p.verifyChainSteps * keccakPerms (prefixBytes + p.n)
-  let wotsLeafPerms := keccakPerms (prefixBytes + p.l * p.n)
-  let xmssPathPerms := p.h * keccakPerms (prefixBytes + 2 * p.n)
-  digestPerms + forsLeafPerms + forsNodePerms + encPerms + wotsChainPerms + wotsLeafPerms + xmssPathPerms
+/-- The 22-byte compressed address of FIPS 205 (`ADRSc`, Section 11.2): layer (1 byte), tree (8),
+type (1), then the key pair and two words (4 each), big-endian. -/
+def adrs (layer tree typ : Nat) (keypair word2 word3 : Nat := 0) : Bytes :=
+  be 1 layer ++ be 8 tree ++ be 1 typ ++ be 4 keypair ++ be 4 word2 ++ be 4 word3
 
-/-- Exact number of cached `n`-byte tree nodes under the section 14 cache plan. -/
-def cachedNodeCount (p : Params) : Nat :=
-  let levels := p.keptSubtreeHeight - p.cacheMinLevel
-  if p.cacheAllUpperLevels then
-    (2 ^ (levels + 1)) - 1
-  else
-    2 ^ levels
+def th (P address x : Bytes) : Bytes := (keccak256 (P ++ address ++ x)).take N
 
-/-- Cached RRAM node footprint in bytes (`cachedNodeCount * n`). -/
-def cachedSubtreeBytes (p : Params) : Nat :=
-  p.cachedNodeCount * p.n
+/-- `count` secrets from one SHAKE256 call, `N` bytes each, in order. -/
+def secrets (P S : Bytes) (count : Nat) (address : Bytes) : List Bytes :=
+  chunks (shake256 (P ++ address ++ S) (count * N)) N
 
-/-- Primary baseline: `leanSphincs-s` Light RRAM tier (`b = 13`, level 3 only: 1,024 nodes = 16 KiB, 4,164 B sig). -/
-def leanSphincsS_Light : Params := {
-  n := 16
-  h := 26
-  d := 1
-  a := 12
-  k := 13
-  w := 4
-  l := 64
-  swn := 128
-  keptSubtreeHeight := 13
-  cacheMinLevel := 3
-  cacheAllUpperLevels := false
-  maxSignatureBudget := 20000
-  tweakLayout := .lean16
-  digestLayout := .oneCall
-}
-
-/-- `leanSphincs-s` Standard RRAM tier (`b = 20`, levels 5..20: 65,535 nodes = 1,048,560 B <= 1 MiB in Baochip-1x 4 MiB RRAM). -/
-def leanSphincsS_Standard : Params :=
-  { leanSphincsS_Light with
-    keptSubtreeHeight := 20
-    cacheMinLevel := 5
-    cacheAllUpperLevels := true
-    maxSignatureBudget := 2 ^ 21 }
-
-/-- `leanSphincs-f` fast-signing profile (Light RRAM tier: 16 KiB cache, 4,660 B sig, 279 calls / 290 perms). -/
-def leanSphincsF_Light : Params := {
-  n := 16
-  h := 26
-  d := 1
-  a := 9
-  k := 20
-  w := 4
-  l := 64
-  swn := 122
-  keptSubtreeHeight := 13
-  cacheMinLevel := 3
-  cacheAllUpperLevels := false
-  maxSignatureBudget := 20000
-  tweakLayout := .lean16
-  digestLayout := .oneCall
-}
-
-/-- Upstream `leanSphincs` baseline (Light RRAM tier: 16 KiB cache, 5,684 B sig, 342 calls / 354 perms). -/
-def leanSphincs_Light : Params := {
-  n := 16
-  h := 26
-  d := 1
-  a := 10
-  k := 24
-  w := 4
-  l := 64
-  swn := 120
-  keptSubtreeHeight := 13
-  cacheMinLevel := 3
-  cacheAllUpperLevels := false
-  maxSignatureBudget := 210000
-  tweakLayout := .lean16
-  digestLayout := .upstreamTwoCall
-}
-
-end Params
 end LeanKey

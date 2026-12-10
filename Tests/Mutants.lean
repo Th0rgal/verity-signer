@@ -1,330 +1,308 @@
 /-
-  Tests.Mutants: Non-vacuity `okWitness` proofs and bilateral `M1..M5` mutant refutations.
+  Tests.Mutants: reachability witnesses and kernel-checked refutations of the clauses of the spec.
+
+  Every clause of `Spec` and `Spec.Wallet` has a mutant here that does not satisfy it. The kernel
+  never evaluates a hash: the refutations use the length lemmas of `Spec.Signer`, small arithmetic,
+  or the collision-freedom hypothesis the clause itself carries. `Tests.MutantsEmission` does the
+  same for `Spec.Emission`.
 -/
 
-import Spec
+import Spec.Wallet
 
 namespace LeanKey.Tests.Mutants
 
 open LeanKey
 open LeanKey.Spec
 
-/-! ## Part 1: Concrete Reference Implementations & Satisfiability Witnesses (`okWitness`) -/
+/-! ## Part 1: the clauses are reachable -/
 
-def refForsAddr (leafIdx k l j : Nat) : List UInt8 :=
-  encodeAddress16 8 0 (forsPos k l j) leafIdx
+/-- A fresh wallet of the standard profile. -/
+def fresh : Wallet := { provisioned := true, profile := .standard, used := 0, reserved := 0 }
 
-theorem okWitness_ForsAddressSpec : ForsAddressSpec refForsAddr := by
-  refine ⟨fun _ _ _ _ _ => ⟨rfl, rfl⟩, ?_⟩
-  intro leafIdx₁ k₁ l₁ j₁ leafIdx₂ k₂ l₂ j₂ h₁ h₂ hEq
-  exact forsAddress_injective h₁.1 h₁.2.1 h₁.2.2.1 h₁.2.2.2 h₂.1 h₂.2.1 h₂.2.2.1 h₂.2.2.2 hEq
+/-- A wallet whose budget is exactly the lifetime limit of the standard profile. -/
+def full : Wallet := { provisioned := true, profile := .standard, used := 340000, reserved := 0 }
 
-def sampleQuery0 : HashDomain :=
-  { pkSeed := List.replicate 16 1, adrs16 := refForsAddr 0 0 0 0, payload := List.replicate 32 2 }
+/-- A confirmed request of `MSG_LEN` bytes. -/
+def ask : Request := { message := List.replicate MSG_LEN 0, confirmed := true }
 
-def sampleQuery1 : HashDomain :=
-  { pkSeed := List.replicate 16 1, adrs16 := refForsAddr 1 0 0 0, payload := List.replicate 32 2 }
+/-- The same request, declined. -/
+def declined : Request := { ask with confirmed := false }
 
-theorem okWitness_CollisionFreeOn :
-    sampleQuery0 ≠ sampleQuery1 ∧
-    CollisionFreeOn (fun q : HashDomain => q.adrs16) [sampleQuery0, sampleQuery1] := by
-  refine ⟨by decide, ?_⟩
-  intro x hx y hy hEq
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hx hy
-  rcases hx with rfl | rfl <;> rcases hy with rfl | rfl
-  · rfl
-  · exfalso
-    revert hEq
-    decide
-  · exfalso
-    revert hEq
-    decide
-  · rfl
+/-- A signer that answers with a zero-length signature. -/
+def stub (_ : Nat) (_ : Bytes) : Option Bytes := some []
 
-theorem okWitness_wotsDigitsValid :
-    wotsDigitsValid Params.leanSphincsS_Light (List.replicate 64 2) := by
-  refine ⟨by decide, ?_, by decide⟩
-  intro d hd
-  rw [List.mem_replicate] at hd
-  rcases hd with ⟨_, rfl⟩
+/-- A signer that fails. -/
+def dead (_ : Nat) (_ : Bytes) : Option Bytes := none
+
+theorem okWitness_wallet_signed :
+    (walletStep fresh ask stub).2 = .signed 1 [] ∧ (walletStep fresh ask stub).1.used = 1 := by
   decide
 
-def refWotsCheck (p : Params) (digits : List Nat) : Bool :=
-  decide (digits.length = p.l) && digits.all (fun d => decide (d < p.w)) && decide (digits.sum = p.swn)
+theorem okWitness_wallet_declined :
+    (walletStep fresh declined stub).2 = .rejectedUserDeclined ∧
+      (walletStep fresh declined stub).1 = fresh := by
+  decide
 
-theorem okWitness_WotsCheckSpec (p : Params) : WotsCheckSpec p (refWotsCheck p) := by
-  intro digits
-  simp only [refWotsCheck, wotsDigitsValid, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq,
-             and_assoc]
+theorem okWitness_wallet_exhausted :
+    (walletStep full ask stub).2 = .rejectedBudgetExhausted ∧
+      (walletStep full ask stub).1 = full := by
+  decide
 
-def dummySigBytes (p : Params) : ByteArray :=
-  ByteArray.mk (Array.replicate p.sigBytes 0)
+theorem okWitness_wallet_notProvisioned :
+    (walletStep { fresh with provisioned := false } ask stub).2 = .rejectedNotProvisioned := by
+  decide
 
-private theorem dummySigBytes_size (p : Params) : (dummySigBytes p).size = p.sigBytes := by
-  simp [dummySigBytes, ByteArray.size]
+theorem okWitness_wallet_badMessage :
+    (walletStep fresh { ask with message := [] } stub).2 = .rejectedBadMessage := by
+  decide
 
-def refSignStep (p : Params) (s : WalletState) (req : SignRequest) : WalletState × SignOutcome :=
-  if !s.provisioned then
-    (s, .rejectedNotProvisioned)
-  else if !req.userConfirmedButton then
-    (s, .rejectedUserDeclined)
-  else if s.sigCounter < p.maxSignatureBudget then
-    ({ s with sigCounter := s.sigCounter + 1 }, .signed (dummySigBytes p))
-  else
-    (s, .rejectedBudgetExhausted)
+/-- Two signatures in a row carry the counter values 1 and 2. -/
+theorem okWitness_counters_increase :
+    (walletStep (walletStep fresh ask stub).1 ask stub).2 = .signed 2 [] := by
+  decide
 
-theorem okWitness_WalletStepSpec (p : Params) : WalletStepSpec p (refSignStep p) := by
-  intro ⟨prov, ctr, pk⟩ ⟨payload, btn⟩
-  unfold refSignStep
-  cases prov <;> cases btn
-  · simp
-  · simp
-  · simp
-  · by_cases hLt : ctr < p.maxSignatureBudget
-    · simp [hLt, dummySigBytes_size]
-    · have hGe : p.maxSignatureBudget ≤ ctr := by omega
-      simp [hLt, hGe]
+/-- A crash between the reservation and the signature consumes the counter value 1. -/
+theorem okWitness_crash_consumes :
+    (walletStep (walletStep fresh ask dead).1 ask stub).2 = .signed 2 [] := by
+  decide
 
-theorem okWitness_WalletStep_reachable :
-    let s₀ : WalletState := { provisioned := true, sigCounter := 0, publicKey := ByteArray.empty }
-    let req : SignRequest := { txPayload := ByteArray.empty, userConfirmedButton := true }
-    let (s₁, out) := refSignStep Params.leanSphincsS_Light s₀ req
-    s₁.sigCounter = 1 ∧ out = .signed (dummySigBytes Params.leanSphincsS_Light) :=
-  ⟨rfl, rfl⟩
+/-- An admitted intent. -/
+def txA : Intent :=
+  { chainId := 1, to := List.replicate 20 0x11, value := 10 ^ 18, nonce := 7, data := [0xde, 0xad] }
 
-def refCommitCounter (p : Params) (faultPre : Bool) (s : WalletState) (req : SignRequest) :
-    WalletState × CommitOutcome :=
-  if faultPre then (s, .faultBeforeCommit)
-  else if !s.provisioned then (s, .rejectedNotProvisioned)
-  else if !req.userConfirmedButton then (s, .rejectedUserDeclined)
-  else if s.sigCounter < p.maxSignatureBudget then
-    ({ s with sigCounter := s.sigCounter + 1 }, .committed s.sigCounter)
-  else (s, .rejectedBudgetExhausted)
+/-- The same intent with other calldata. -/
+def txB : Intent := { txA with data := [0xbe, 0xef] }
 
-def refComputeSig (p : Params) (faultPost : Bool) (_ : WalletState) (_ : SignRequest) (_ : Nat) :
-    Option ByteArray :=
-  if faultPost then none else some (dummySigBytes p)
+/-- The same intent on another chain. -/
+def txC : Intent := { txA with chainId := 11155111 }
 
-theorem okWitness_TwoPhaseCounterSpec (p : Params) (faultPre faultPost : Bool) :
-    TwoPhaseCounterSpec p (refCommitCounter p faultPre) (refComputeSig p faultPost) := by
-  refine ⟨?_, ?_⟩
-  · intro ⟨prov, ctr, pk⟩ ⟨payload, btn⟩
-    unfold refCommitCounter
-    cases faultPre
-    · cases prov <;> cases btn
-      · simp
-      · simp
-      · simp
-      · by_cases hLt : ctr < p.maxSignatureBudget
-        · simp [hLt]
-        · have hGe : p.maxSignatureBudget ≤ ctr := by omega
-          simp [hLt, hGe]
-    · simp
-  · intro _ _ _ sig hSome
-    unfold refComputeSig at hSome
-    cases faultPost <;> simp only [ite_false, ite_true, reduceCtorEq, Option.some.injEq] at hSome
-    rw [← hSome]
-    exact dummySigBytes_size p
+theorem txA_admitted : Admitted txA := by unfold Admitted; decide
 
-abbrev DisplaySummary := Nat × List UInt8 × List UInt8 × Nat × List UInt8 × Nat × Nat
+theorem txB_admitted : Admitted txB := by unfold Admitted; decide
 
-def refTxDigest (tx : TxIntent) : DisplaySummary :=
-  (tx.chainId, tx.account, tx.target, tx.valueWei, tx.dataHash, tx.nonce, tx.maxFee)
+theorem txC_admitted : Admitted txC := by unfold Admitted; decide
 
-def refRenderDisplay (tx : TxIntent) : DisplaySummary :=
-  (tx.chainId, tx.account, tx.target, tx.valueWei, tx.dataHash, tx.nonce, tx.maxFee)
+theorem okWitness_intents_admitted : Admitted txA ∧ Admitted txB ∧ Admitted txC :=
+  ⟨txA_admitted, txB_admitted, txC_admitted⟩
 
-def sampleTxMainnet : TxIntent := {
-  chainId := 1, account := List.replicate 20 0x11, target := List.replicate 20 0x22,
-  valueWei := 1000000000000000000, dataHash := List.replicate 32 0xaa,
-  nonce := 7, maxFee := 21000000000
-}
+theorem okWitness_mapping :
+    (appMessage txA).length = MSG_LEN ∧ toNat ((appMessage txA).take 4) = 1 ∧
+      appMessage txA ≠ appMessage txC := by
+  refine ⟨appMessage_length txA, ?_, ?_⟩
+  · rw [appMessage_chainId]; decide
+  · exact appMessage_ne_of_chainId (by decide) (by decide) (by decide) _ _
 
-def sampleTxSepolia : TxIntent := { sampleTxMainnet with chainId := 11155111 }
-def sampleTxAltCalldata : TxIntent := { sampleTxMainnet with dataHash := List.replicate 32 0xbb }
+theorem admitted_pair : ∀ tx ∈ [txA, txB], Admitted tx := by
+  intro tx h
+  simp at h
+  rcases h with rfl | rfl
+  · exact txA_admitted
+  · exact txB_admitted
 
-theorem okWitness_DisplayNonAmbiguousOn :
-    TxIntentAdmitted sampleTxMainnet ∧
-    DisplayNonAmbiguousOn TxIntentAdmitted refTxDigest refRenderDisplay := by
-  refine ⟨by unfold TxIntentAdmitted sampleTxMainnet; decide, ?_⟩
-  intro _ _ _ _ hNeq
-  exact hNeq
+/-- On a footprint of two intents with distinct encodings, the signed bytes differ under the
+    collision-freedom assumption. -/
+theorem okWitness_footprint (hcf : CollisionFreeOn [intentBytes txA, intentBytes txB]) :
+    appMessage txA ≠ appMessage txB :=
+  mapping_spec.2.2.2 [txA, txB] admitted_pair hcf txA (by simp) txB (by simp) (by decide)
 
-def refExtractInTcb (raw : ByteArray) : Option SignRequest :=
-  if 2 ≤ raw.size then
-    some { userConfirmedButton := decide ((raw.get! 0).toNat = 1), txPayload := raw.extract 1 raw.size }
-  else none
+/-! ## Part 2: the obligations of a signed step, read off the spec -/
 
-def refRawStep (p : Params) (s : WalletState) (raw : ByteArray) : WalletState × RawStepOutcome :=
-  match refExtractInTcb raw with
-  | none => (s, .rejectedMalformedFrame)
-  | some req => let (s', out) := refSignStep p s req; (s', .routed out)
+theorem signed_of_spec {step : Wallet → Request → (Nat → Bytes → Option Bytes) → Wallet × Outcome}
+    (hSpec : WalletStepSpec step) (signer : Nat → Bytes → Option Bytes) (w : Wallet) (req : Request)
+    (hb : w.budget ≤ w.profile.limit) (w' : Wallet) (c : Nat) (s : Bytes)
+    (h : step w req signer = (w', .signed c s)) :
+    w.provisioned = true ∧ req.confirmed = true ∧ req.message.length = MSG_LEN ∧
+      c = w.budget + 1 ∧ c ≤ w'.budget ∧ w'.used = w.used + 1 ∧ signer c req.message = some s := by
+  have hs := hSpec signer w req hb
+  simp only [h] at hs
+  exact hs.2.2.2.2.1 c s rfl
 
-theorem okWitness_RoutingGateSpec (p : Params) :
-    RoutingGateSpec p refExtractInTcb (refSignStep p) (refRawStep p) := by
-  refine ⟨okWitness_WalletStepSpec p, ?_⟩
-  intro s raw
-  unfold refRawStep
-  cases refExtractInTcb raw <;> rfl
+theorem bound_of_spec {step : Wallet → Request → (Nat → Bytes → Option Bytes) → Wallet × Outcome}
+    (hSpec : WalletStepSpec step) (signer : Nat → Bytes → Option Bytes) (w : Wallet) (req : Request)
+    (hb : w.budget ≤ w.profile.limit) (w' : Wallet) (out : Outcome)
+    (h : step w req signer = (w', out)) :
+    w.budget ≤ w'.budget ∧ w'.budget ≤ w'.profile.limit := by
+  have hs := hSpec signer w req hb
+  simp only [h] at hs
+  exact ⟨hs.2.2.1, hs.2.2.2.1⟩
 
-def refPackMsgLane (opt3MsgSwap : Bool) (lane : UInt64) : UInt32 × UInt32 :=
-  let hi32 := (lane >>> 32).toUInt32
-  let lo32 := lane.toUInt32
-  if opt3MsgSwap then (hi32, lo32) else (lo32, hi32)
+/-! ## Part 3: the address, the signer pair and the mapping -/
 
-def refUnpackHoutLane (opt3HoutSwap : Bool) (wEven wOdd : UInt32) : UInt64 :=
-  if opt3HoutSwap then (wOdd.toUInt64 <<< 32) ||| wEven.toUInt64
-  else (wEven.toUInt64 <<< 32) ||| wOdd.toUInt64
+/-- `M1`: the address drops the type byte, so `WOTS_PK` and `TREE` addresses collide. -/
+def mutantAddress (l t _y k a b : Nat) : Bytes := adrs l t 0 k a b
 
-theorem okWitness_ComboHashLaneSpec : ComboHashLaneSpec refPackMsgLane refUnpackHoutLane :=
-  ⟨fun _ _ => rfl, fun _ _ _ => rfl⟩
-
-theorem okWitness_ComboHashLane_roundtrip (lane : UInt64) :
-    let (mEven, mOdd) := refPackMsgLane false lane
-    refUnpackHoutLane false mOdd mEven = lane := by
-  change (((lane >>> 32).toUInt32.toUInt64 <<< 32) ||| lane.toUInt32.toUInt64) = lane
-  apply UInt64.eq_of_toBitVec_eq
-  apply BitVec.eq_of_toNat_eq
-  have hlt : lane.toNat < 18446744073709551616 := lane.toNat_lt
-  have h32 : UInt64.toNat 32 = 32 := rfl
-  simp only [UInt64.toNat_toBitVec, UInt64.toNat_or, UInt64.toNat_shiftLeft,
-             UInt64.toNat_shiftRight, UInt32.toNat_toUInt64, UInt64.toNat_toUInt32,
-             Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq, h32, Nat.reduceMod, Nat.reducePow]
-  have hSimpl : lane.toNat / 4294967296 % 4294967296 * 4294967296 % 18446744073709551616 =
-                2 ^ 32 * (lane.toNat / 2 ^ 32) := by omega
-  rw [hSimpl]
-  have hMod : lane.toNat % 4294967296 = lane.toNat % 2 ^ 32 := rfl
-  rw [hMod]
-  apply Nat.eq_of_testBit_eq
-  intro i
-  rw [Nat.testBit_or, Nat.testBit_two_pow_mul, Nat.testBit_mod_two_pow]
-  rcases Nat.lt_or_ge i 32 with hi | hi
-  · have hnot : ¬(32 ≤ i) := by omega
-    simp [hi, hnot]
-  · have hnot : ¬(i < 32) := by omega
-    simp only [hi, hnot, decide_true, decide_false, Bool.true_and, Bool.false_and, Bool.or_false]
-    change (lane.toNat / 2 ^ 32).testBit (i - 32) = lane.toNat.testBit i
-    rw [Nat.testBit_div_two_pow]
-    congr 1
-    omega
-
-/-! ## Part 2: Kernel-Checked Refutations (`¬ Spec M_i`) on Realistic Bug Mutants `M1..M5` -/
-
-/-- `M1` (`nconsigny/SPHINCS-` B-01): drops `leafIdx` (`lo := 0`) in FORS `FTS_PRF` address. -/
-def mutantM1_forsDropLeafIdx (_leafIdx k l j : Nat) : List UInt8 :=
-  encodeAddress16 8 0 (forsPos k l j) 0
-
-theorem refute_M1_forsDropLeafIdx : ¬ ForsAddressSpec mutantM1_forsDropLeafIdx := by
+theorem refute_M1_addressDropsType :
+    ¬ AddressSpec (fun l t y k a b => mutantAddress l t y k a b) := by
   intro hSpec
-  have hB₀ : ForsTupleBounded 0 0 0 0 := by unfold ForsTupleBounded; decide
-  have hB₁ : ForsTupleBounded 1 0 0 0 := by unfold ForsTupleBounded; decide
-  have hInj := hSpec.2 0 0 0 0 1 0 0 0 hB₀ hB₁ rfl
-  omega
+  have h := hSpec.2 0 0 WOTS_PK 0 0 0 0 0 TREE 0 0 0 (by decide) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) rfl
+  exact absurd h.2.2.1 (by decide)
 
-/-- `M2a` (WOTS+C range bypass): checks length and sum `swn` without per-digit `< w` bound. -/
-def mutantM2a_wotsRangeBypass (p : Params) (digits : List Nat) : Bool :=
-  decide (digits.length = p.l) && decide (digits.sum = p.swn)
+/-- `M2`: key generation returns an empty public key. -/
+def mutantKeygenEmpty (S : Bytes) (b : Nat) : Bytes × SecretKey :=
+  ([], { S := S, P := [], prf := [], root := [], b := b, kept := [], surrogates := [] })
 
-theorem refute_M2a_wotsRangeBypass :
-    ¬ WotsCheckSpec Params.leanSphincsS_Light
-        (mutantM2a_wotsRangeBypass Params.leanSphincsS_Light) := by
+theorem refute_M2_keygenEmpty : ¬ SignerSpec mutantKeygenEmpty sign verify := by
   intro hSpec
-  let bad := 128 :: List.replicate 63 0
-  have hOk : mutantM2a_wotsRangeBypass Params.leanSphincsS_Light bad = true := by decide
-  have hValid := (hSpec bad).mp hOk
-  have hLt := hValid.2.1 128 (by simp [bad])
-  have hw : Params.leanSphincsS_Light.w = 4 := rfl
-  omega
+  exact absurd (hSpec.1 [] 10).1 (by decide)
 
-/-- `M2b` (WOTS+C sum bypass): checks length and `< w` range without enforcing `digits.sum = swn`. -/
-def mutantM2b_wotsSumBypass (p : Params) (digits : List Nat) : Bool :=
-  decide (digits.length = p.l) && digits.all (fun d => decide (d < p.w))
+/-- `M3`: the signer answers with the seed. -/
+def mutantSignSeed (sk : SecretKey) (_ : Bytes) : Option Bytes := some sk.S
 
-theorem refute_M2b_wotsSumBypass :
-    ¬ WotsCheckSpec Params.leanSphincsS_Light
-        (mutantM2b_wotsSumBypass Params.leanSphincsS_Light) := by
+theorem refute_M3_signReturnsSeed : ¬ SignerSpec keygen mutantSignSeed verify := by
   intro hSpec
-  let bad := List.replicate 64 0
-  have hOk : mutantM2b_wotsSumBypass Params.leanSphincsS_Light bad = true := by decide
-  have hValid := (hSpec bad).mp hOk
-  have hSum : bad.sum = 0 := by decide
-  have hSwn : Params.leanSphincsS_Light.swn = 128 := rfl
-  have hEq := hValid.2.2
-  omega
+  have h := hSpec.2.1 (keygen [] 10).2 [] [] (keygen_wellFormed [] 10) (by decide) rfl
+  exact absurd h.1 (by decide)
 
-/-- `M3a` (Wallet step without counter advance): emits `.signed` while leaving `sigCounter` unchanged. -/
-def mutantM3a_noCounterAdvance (p : Params) (s : WalletState) (req : SignRequest) :
-    WalletState × SignOutcome :=
-  if !s.provisioned then (s, .rejectedNotProvisioned)
-  else if !req.userConfirmedButton then (s, .rejectedUserDeclined)
-  else if s.sigCounter < p.maxSignatureBudget then (s, .signed (dummySigBytes p))
-  else (s, .rejectedBudgetExhausted)
+/-- `M4`: the signer answers for a message of any length. -/
+def mutantSignAnyLength (sk : SecretKey) (m : Bytes) : Option Bytes :=
+  if m.length = MSG_LEN then sign sk m else some (List.replicate SIG 0)
 
-theorem refute_M3a_noCounterAdvance :
-    ¬ WalletStepSpec Params.leanSphincsS_Light
-        (mutantM3a_noCounterAdvance Params.leanSphincsS_Light) := by
+theorem refute_M4_signIgnoresLength : ¬ SignerSpec keygen mutantSignAnyLength verify := by
   intro hSpec
-  let s₀ : WalletState := { provisioned := true, sigCounter := 0, publicKey := ByteArray.empty }
-  let req : SignRequest := { txPayload := ByteArray.empty, userConfirmedButton := true }
-  rcases hSpec s₀ req with ⟨_, _, hOut⟩
-  dsimp only [mutantM3a_noCounterAdvance, s₀, req, Params.leanSphincsS_Light] at hOut
-  simp only [Nat.zero_lt_succ] at hOut
-  omega
+  have h := hSpec.2.1 (keygen [] 10).2 [] (List.replicate SIG 0) (keygen_wellFormed [] 10)
+    (by decide) rfl
+  exact absurd h.2 (by decide)
 
-/-- `M3b` (Wallet step over-budget off-by-one): allows signing when `sigCounter == maxSignatureBudget`. -/
-def mutantM3b_overBudget (p : Params) (s : WalletState) (req : SignRequest) :
-    WalletState × SignOutcome :=
-  if !s.provisioned then (s, .rejectedNotProvisioned)
-  else if !req.userConfirmedButton then (s, .rejectedUserDeclined)
-  else if s.sigCounter ≤ p.maxSignatureBudget then
-    ({ s with sigCounter := s.sigCounter + 1 }, .signed (dummySigBytes p))
-  else (s, .rejectedBudgetExhausted)
+/-- `M5`: the verifier accepts everything. -/
+def mutantVerifyAll (_ _ _ : Bytes) : Bool := true
 
-theorem refute_M3b_overBudget :
-    ¬ WalletStepSpec Params.leanSphincsS_Light
-        (mutantM3b_overBudget Params.leanSphincsS_Light) := by
+theorem refute_M5_verifyAcceptsAll : ¬ SignerSpec keygen sign mutantVerifyAll := by
   intro hSpec
-  let sCap : WalletState :=
-    { provisioned := true, sigCounter := 20000, publicKey := ByteArray.empty }
-  let req : SignRequest := { txPayload := ByteArray.empty, userConfirmedButton := true }
-  rcases hSpec sCap req with ⟨_, _, hOut⟩
-  dsimp only [mutantM3b_overBudget, sCap, req, Params.leanSphincsS_Light] at hOut
-  omega
+  exact absurd (hSpec.2.2 [] [] [] rfl).1 (by decide)
 
-/-- `M4a` (Display renderer dropping `chainId`): allows cross-chain replay ambiguity. -/
-def mutantM4a_dropChainId (tx : TxIntent) : DisplaySummary :=
-  (0, tx.account, tx.target, tx.valueWei, tx.dataHash, tx.nonce, tx.maxFee)
+/-- `M6`: the signed bytes carry a fixed chain id, so the host cannot read the chain back and two
+    chains sign the same bytes. -/
+def mutantMessageFixedChain (tx : Intent) : Bytes := be 4 1 ++ keccak256 (intentBytes tx)
 
-theorem refute_M4a_dropChainId :
-    ¬ DisplayNonAmbiguousOn TxIntentAdmitted refTxDigest mutantM4a_dropChainId := by
+theorem refute_M6_mappingFixedChainId : ¬ MappingSpec mutantMessageFixedChain := by
   intro hSpec
-  have hAdm₁ : TxIntentAdmitted sampleTxMainnet := by unfold TxIntentAdmitted sampleTxMainnet; decide
-  have hAdm₂ : TxIntentAdmitted sampleTxSepolia := by
-    unfold TxIntentAdmitted sampleTxSepolia sampleTxMainnet; decide
-  have hDiff : refTxDigest sampleTxMainnet ≠ refTxDigest sampleTxSepolia := by decide
-  exact hSpec sampleTxMainnet sampleTxSepolia hAdm₁ hAdm₂ hDiff rfl
+  have h := hSpec.2.1 txC txC_admitted
+  rw [mutantMessageFixedChain, take_left_be, toNat_be] at h
+  exact absurd h (by decide)
 
-/-- `M4b` (Display renderer dropping `dataHash`): allows blind calldata substitution. -/
-def mutantM4b_dropDataHash (tx : TxIntent) : DisplaySummary :=
-  (tx.chainId, tx.account, tx.target, tx.valueWei, [], tx.nonce, tx.maxFee)
-
-theorem refute_M4b_dropDataHash :
-    ¬ DisplayNonAmbiguousOn TxIntentAdmitted refTxDigest mutantM4b_dropDataHash := by
+theorem refute_M6_chainSeparation : ¬ MappingSpec mutantMessageFixedChain := by
   intro hSpec
-  have hAdm₁ : TxIntentAdmitted sampleTxMainnet := by unfold TxIntentAdmitted sampleTxMainnet; decide
-  have hAdm₂ : TxIntentAdmitted sampleTxAltCalldata := by
-    unfold TxIntentAdmitted sampleTxAltCalldata sampleTxMainnet; decide
-  have hDiff : refTxDigest sampleTxMainnet ≠ refTxDigest sampleTxAltCalldata := by decide
-  exact hSpec sampleTxMainnet sampleTxAltCalldata hAdm₁ hAdm₂ hDiff rfl
+  have h := hSpec.2.2.1 txA txC txA_admitted txC_admitted (by decide)
+  exact h rfl
 
-/-- `M5` (SCE `combohash` symmetric LE bug): assumes `SEG_HOUT` (`opt3 = 0`) places `lo32` in `wEven`
-    and `hi32` in `wOdd`, violating `hashcore.sv:183` (`~d64tog ? ramwdat[63:32] : ramwdat[31:0]`). -/
-def mutantM5_unpackSymmetricLE (opt3HoutSwap : Bool) (wEven wOdd : UInt32) : UInt64 :=
-  if opt3HoutSwap then (wEven.toUInt64 <<< 32) ||| wOdd.toUInt64
+/-- `M7`: the wallet signs the raw encoding of the intent. -/
+def mutantMessageRaw (tx : Intent) : Bytes := intentBytes tx
+
+theorem refute_M7_mappingSignsRaw : ¬ MappingSpec mutantMessageRaw := by
+  intro hSpec
+  have h := hSpec.1 txA txA_admitted
+  simp [mutantMessageRaw, intentBytes, txA, List.length_append, be_length, MSG_LEN] at h
+
+/-- `M8`: the signed bytes drop the calldata. The refutation carries the collision-freedom
+    hypothesis of the clause it violates. -/
+def mutantMessageNoData (tx : Intent) : Bytes :=
+  be 4 tx.chainId ++ keccak256 (tx.to ++ be 32 tx.value ++ be 8 tx.nonce)
+
+theorem refute_M8_mappingDropsData (hcf : CollisionFreeOn [intentBytes txA, intentBytes txB]) :
+    ¬ MappingSpec mutantMessageNoData :=
+  fun hSpec => hSpec.2.2.2 [txA, txB] admitted_pair hcf txA (by simp) txB (by simp) (by decide) rfl
+
+/-- `M16`: the one-time verifier skips the digit-sum check. The refutation carries the fact that
+    the zero counter does not reach `T` on the zero inputs; `Tests.Mutants` checks it with `#guard`
+    (the kernel does not evaluate Keccak). -/
+def mutantWotsNoSumCheck (P : Bytes) (layer tree leaf : Nat) (M sig : Bytes) : Option Bytes :=
+  let x := digits P layer tree leaf M (sig.take 4)
+  let ends := (chunks (sig.drop 4) N).zipIdx.map fun (value, i) =>
+    chain P layer tree leaf i value (x.getD i 0) (W - 1)
+  some (th P (adrs layer tree WOTS_PK leaf) ends.flatten)
+
+/-- The zero inputs of `M16`. -/
+def zeroSig : Bytes := List.replicate (4 + V * N) 0
+
+#guard decide ((digits [] 0 0 0 [] (zeroSig.take 4)).sum ≠ T)
+
+theorem refute_M16_wotsNoSumCheck (hsum : (digits [] 0 0 0 [] (zeroSig.take 4)).sum ≠ T) :
+    ¬ WotsDigitSpec mutantWotsNoSumCheck :=
+  fun hSpec => hsum (hSpec [] 0 0 0 [] zeroSig _ rfl).1
+
+/-! ## Part 4: the display -/
+
+/-- `M9`: the display drops the chain id. -/
+def mutantShownNoChain (tx : Intent) : Shown := ⟨0, tx.to, tx.value, tx.nonce, tx.data⟩
+
+theorem refute_M9_displayDropsChainId :
+    ¬ DisplayNonAmbiguousOn mutantShownNoChain [txA, txC] :=
+  fun hSpec => hSpec txA (by simp) txC (by simp)
+    (appMessage_ne_of_chainId (by decide) (by decide) (by decide) _ _) rfl
+
+/-- `M10`: the display drops the calldata. The refutation carries the collision-freedom hypothesis
+    under which the two intents sign different bytes. -/
+def mutantShownNoData (tx : Intent) : Shown := ⟨tx.chainId, tx.to, tx.value, tx.nonce, []⟩
+
+theorem refute_M10_displayDropsData (hcf : CollisionFreeOn [intentBytes txA, intentBytes txB]) :
+    ¬ DisplayNonAmbiguousOn mutantShownNoData [txA, txB] :=
+  fun hSpec => hSpec txA (by simp) txB (by simp) (okWitness_footprint hcf) rfl
+
+/-! ## Part 5: the wallet step and the routing gate -/
+
+/-- `M11`: the wallet signs without advancing its counter. -/
+def mutantStepNoAdvance (w : Wallet) (req : Request) (signer : Nat → Bytes → Option Bytes) :
+    Wallet × Outcome :=
+  if ¬ w.provisioned then (w, .rejectedNotProvisioned)
+  else if req.message.length ≠ MSG_LEN then (w, .rejectedBadMessage)
+  else if ¬ req.confirmed then (w, .rejectedUserDeclined)
+  else if w.profile.limit ≤ w.budget then (w, .rejectedBudgetExhausted)
+  else (w, .signed (w.budget + 1) ((signer (w.budget + 1) req.message).getD []))
+
+theorem refute_M11_noCounterAdvance : ¬ WalletStepSpec mutantStepNoAdvance := by
+  intro hSpec
+  have h := signed_of_spec hSpec stub fresh ask (by decide) fresh 1 [] (by decide)
+  simp [fresh, -Nat.left_eq_add, -Nat.add_eq_left, -Nat.right_eq_add] at h <;> omega
+
+/-- `M12`: the budget check is off by one: the wallet signs at the limit. -/
+def mutantStepOverBudget (w : Wallet) (req : Request) (signer : Nat → Bytes → Option Bytes) :
+    Wallet × Outcome :=
+  if ¬ w.provisioned then (w, .rejectedNotProvisioned)
+  else if req.message.length ≠ MSG_LEN then (w, .rejectedBadMessage)
+  else if ¬ req.confirmed then (w, .rejectedUserDeclined)
+  else if w.profile.limit < w.budget then (w, .rejectedBudgetExhausted)
+  else ({ w with used := w.used + 1 }, .signed (w.budget + 1) ((signer (w.budget + 1) req.message).getD []))
+
+theorem refute_M12_overBudget : ¬ WalletStepSpec mutantStepOverBudget := by
+  intro hSpec
+  have h := bound_of_spec hSpec stub full ask (by decide) { full with used := 340001 }
+    (.signed 340001 []) (by decide)
+  simp [full, Wallet.budget, Profile.limit] at h
+
+/-- `M13`: the wallet signs without the confirmation of the user. -/
+def mutantStepNoConfirm (w : Wallet) (req : Request) (signer : Nat → Bytes → Option Bytes) :
+    Wallet × Outcome :=
+  if ¬ w.provisioned then (w, .rejectedNotProvisioned)
+  else if req.message.length ≠ MSG_LEN then (w, .rejectedBadMessage)
+  else if w.profile.limit ≤ w.budget then (w, .rejectedBudgetExhausted)
+  else ({ w with used := w.used + 1 }, .signed (w.budget + 1) ((signer (w.budget + 1) req.message).getD []))
+
+theorem refute_M13_noConfirmation : ¬ WalletStepSpec mutantStepNoConfirm := by
+  intro hSpec
+  have h := signed_of_spec hSpec stub fresh declined (by decide) { fresh with used := 1 } 1 []
+    (by decide)
+  simp [declined, ask, -Nat.left_eq_add, -Nat.add_eq_left, -Nat.right_eq_add] at h
+
+/-- `M14`: the routing gate ignores the parser and signs every frame of the right length. -/
+def mutantRawStep (w : Wallet) (raw : Bytes) (signer : Nat → Bytes → Option Bytes) :
+    Wallet × Outcome :=
+  walletStep w ⟨raw, true⟩ signer
+
+theorem refute_M14_routingBypass : ¬ RoutingGateSpec (fun _ => none) mutantRawStep := by
+  intro hSpec
+  have h := hSpec stub fresh (List.replicate MSG_LEN 0)
+  dsimp only at h
+  exact absurd h (by decide)
+
+/-! ## Part 6: the lane order of the hash core -/
+
+/-- `M15`: the lane mapping of the hash core is symmetric. -/
+def mutantUnpackSymmetric (swap : Bool) (wEven wOdd : UInt32) : UInt64 :=
+  if swap then (wEven.toUInt64 <<< 32) ||| wOdd.toUInt64
   else (wOdd.toUInt64 <<< 32) ||| wEven.toUInt64
 
-theorem refute_M5_comboHashSymmetricLE :
-    ¬ ComboHashLaneSpec refPackMsgLane mutantM5_unpackSymmetricLE := by
+theorem refute_M15_comboHashSymmetricLE : ¬ ComboHashLaneSpec packLane mutantUnpackSymmetric := by
   intro hSpec
   have hEq := hSpec.2 false 0xF1258F79 0x40E1DDE7
   revert hEq

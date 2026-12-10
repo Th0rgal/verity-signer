@@ -1,338 +1,223 @@
 /-
-  Spec.lean: Top-level observable specifications for LeanKey (`formal-specs` Summit criteria).
+  Spec.lean: the observable contract of the LeanKey signer at the pinned revision.
+
+  Four clauses: the signature layout, the typed address, the signer pair, and the mapping of an
+  application intent to the 36 bytes that are signed. Each clause is a plain predicate over
+  functions. `Tests.Mutants` holds a mutant of each clause that does not satisfy it.
 -/
 
-import LeanKey.Params
+import Spec.Signer
 
 namespace LeanKey.Spec
 
-/-! ## 1. Wire Sizes, Field Offsets, Verifier Cost & RRAM Cache Footprints -/
+open LeanKey
 
-theorem leanSphincsS_wire_layout :
-    Params.leanSphincsS_Light.offRho = 0 ∧ Params.leanSphincsS_Light.offFors = 16 ∧
-    Params.leanSphincsS_Light.offCounter = 2720 ∧ Params.leanSphincsS_Light.offWots = 2724 ∧
-    Params.leanSphincsS_Light.offAuth = 3748 ∧ Params.leanSphincsS_Light.sigBytes = 4164 := by decide
-theorem leanSphincsS_sigBytes :
-    Params.leanSphincsS_Light.sigBytes = 4164 ∧ Params.leanSphincsS_Standard.sigBytes = 4164 := by decide
-theorem leanSphincsF_sigBytes : Params.leanSphincsF_Light.sigBytes = 4660 := by decide
-theorem leanSphincs_sigBytes : Params.leanSphincs_Light.sigBytes = 5684 := by decide
-theorem leanSphincsS_verify_cost :
-    Params.leanSphincsS_Light.verifyCalls = 249 ∧ Params.leanSphincsS_Light.verifyPerms = 259 ∧
-    Params.leanSphincsS_Standard.verifyCalls = 249 ∧ Params.leanSphincsS_Standard.verifyPerms = 259 := by decide
-theorem leanSphincsF_verify_cost :
-    Params.leanSphincsF_Light.verifyCalls = 279 ∧
-    Params.leanSphincsF_Light.verifyPerms = 290 := by decide
-theorem leanSphincs_verify_cost :
-    Params.leanSphincs_Light.verifyCalls = 342 ∧
-    Params.leanSphincs_Light.verifyPerms = 354 := by decide
-theorem leanSphincsS_light_cache_fits_16KiB :
-    Params.leanSphincsS_Light.cachedNodeCount = 1024 ∧
-    Params.leanSphincsS_Light.cachedSubtreeBytes = 16384 := by decide
-theorem leanSphincsS_standard_cache_fits_1MiB :
-    Params.leanSphincsS_Standard.cachedNodeCount = 65535 ∧
-    Params.leanSphincsS_Standard.cachedSubtreeBytes = 1048560 ∧
-    Params.leanSphincsS_Standard.cachedSubtreeBytes ≤ 1048576 := by decide
+/-! ### 1. The signature layout, derived from its parts -/
 
-/-! ## 2. 16-Byte Address, FORS B-01 Domain Separation & Trace-Scoped Collision-Freeness -/
+/-- The offset of the FORS part of a signature: after the randomizer. -/
+def offFors : Nat := N
 
-/-- `leanSphincs` 16-byte tweak address (`LE32(lo) || LE24(hi) || (t | step << 5) || 0^8`). -/
-def encodeAddress16 (t step hi lo : Nat) : List UInt8 :=
-  [ UInt8.ofNat (lo % 256), UInt8.ofNat ((lo / 256) % 256),
-    UInt8.ofNat ((lo / 65536) % 256), UInt8.ofNat ((lo / 16777216) % 256),
-    UInt8.ofNat (hi % 256), UInt8.ofNat ((hi / 256) % 256),
-    UInt8.ofNat ((hi / 65536) % 256), UInt8.ofNat ((t % 32) + 32 * (step % 8)),
-    0, 0, 0, 0, 0, 0, 0, 0 ]
+/-- The offset of a hypertree layer: the randomizer, FORS and the layers below it. -/
+def offLayer (layer : Nat) : Nat :=
+  N + K * (A + 1) * N + ((LAYERS.take layer).map fun h => 4 + V * N + h * N).sum
 
-theorem encodeAddress16_test_vector :
-    encodeAddress16 10 5 0x123456 0x89abcdef =
-      [0xef, 0xcd, 0xab, 0x89, 0x56, 0x34, 0x12, 0xaa, 0, 0, 0, 0, 0, 0, 0, 0] := by decide
-def forsPos (k l j : Nat) : Nat := k + 32 * l + 512 * j
-theorem forsPos_injective
-    {k₁ l₁ j₁ k₂ l₂ j₂ : Nat}
-    (hk₁ : k₁ < 32) (hl₁ : l₁ < 16) (hj₁ : j₁ < 4096)
-    (hk₂ : k₂ < 32) (hl₂ : l₂ < 16) (hj₂ : j₂ < 4096)
-    (hEq : forsPos k₁ l₁ j₁ = forsPos k₂ l₂ j₂) :
-    k₁ = k₂ ∧ l₁ = l₂ ∧ j₁ = j₂ := by
-  have _ : j₁ < 4096 ∧ j₂ < 4096 := ⟨hj₁, hj₂⟩
-  unfold forsPos at hEq
-  exact ⟨by omega, by omega, by omega⟩
-def ForsTupleBounded (leafIdx k l j : Nat) : Prop :=
-  leafIdx < 2 ^ 32 ∧ k < 32 ∧ l < 16 ∧ j < 4096
+/-- 5,646 bytes: the randomizer, 16 FORS openings of 11 nodes, then three layers of a four-byte
+    counter, 36 WOTS+C nodes and a path of 5, 5 and 18 nodes. -/
+theorem sig_layout :
+    SIG = N + K * (A + 1) * N + (4 + V * N + 5 * N) + (4 + V * N + 5 * N) + (4 + V * N + 18 * N) := by
+  decide
 
-def ForsAddressSpec (forsAddr : Nat → Nat → Nat → Nat → List UInt8) : Prop :=
-  (∀ leafIdx k l j, ForsTupleBounded leafIdx k l j →
-    (forsAddr leafIdx k l j).length = 16 ∧ (forsAddr leafIdx k l j)[7]? = some 8) ∧
-  (∀ leafIdx₁ k₁ l₁ j₁ leafIdx₂ k₂ l₂ j₂,
-    ForsTupleBounded leafIdx₁ k₁ l₁ j₁ → ForsTupleBounded leafIdx₂ k₂ l₂ j₂ →
-    forsAddr leafIdx₁ k₁ l₁ j₁ = forsAddr leafIdx₂ k₂ l₂ j₂ →
-    leafIdx₁ = leafIdx₂ ∧ k₁ = k₂ ∧ l₁ = l₂ ∧ j₁ = j₂)
+theorem sig_offsets :
+    offFors = 18 ∧ offLayer 0 = 3186 ∧ offLayer 1 = 3928 ∧ offLayer 2 = 4670 := by decide
 
-theorem forsAddress_injective
-    {leafIdx₁ k₁ l₁ j₁ leafIdx₂ k₂ l₂ j₂ : Nat}
-    (hL₁ : leafIdx₁ < 2 ^ 32) (hk₁ : k₁ < 32) (hl₁ : l₁ < 16) (hj₁ : j₁ < 4096)
-    (hL₂ : leafIdx₂ < 2 ^ 32) (hk₂ : k₂ < 32) (hl₂ : l₂ < 16) (hj₂ : j₂ < 4096)
-    (hEq : encodeAddress16 8 0 (forsPos k₁ l₁ j₁) leafIdx₁ =
-           encodeAddress16 8 0 (forsPos k₂ l₂ j₂) leafIdx₂) :
-    leafIdx₁ = leafIdx₂ ∧ k₁ = k₂ ∧ l₁ = l₂ ∧ j₁ = j₂ := by
-  have h0 := congrArg (fun xs => (xs[0]?.getD 0).toNat) hEq
-  have h1 := congrArg (fun xs => (xs[1]?.getD 0).toNat) hEq
-  have h2 := congrArg (fun xs => (xs[2]?.getD 0).toNat) hEq
-  have h3 := congrArg (fun xs => (xs[3]?.getD 0).toNat) hEq
-  have h4 := congrArg (fun xs => (xs[4]?.getD 0).toNat) hEq
-  have h5 := congrArg (fun xs => (xs[5]?.getD 0).toNat) hEq
-  have h6 := congrArg (fun xs => (xs[6]?.getD 0).toNat) hEq
-  simp only [encodeAddress16, forsPos, List.getElem?_cons_zero, List.getElem?_cons_succ,
-             Option.getD_some, UInt8.toNat_ofNat', Nat.reducePow] at h0 h1 h2 h3 h4 h5 h6
-  exact ⟨by omega, by omega, by omega, by omega⟩
+/-! ### 2. Profiles: the pruning exponent, the lifetime and the kept tree -/
 
-structure HashDomain where
-  pkSeed : List UInt8
-  adrs16 : List UInt8
-  payload : List UInt8
-  deriving DecidableEq, Repr
+/-- The nodes of the top tree a key keeps: `2 ^ (b + 1) - 1`, leaves and inner nodes. -/
+def keptNodes (p : Profile) : Nat := 2 ^ (p.b + 1) - 1
 
-/-- Finite trace-scoped collision-freeness (never universal hash injectivity). -/
-def CollisionFreeOn {α β : Type} (hash : α → β) (trace : List α) : Prop :=
-  ∀ ⦃x⦄, x ∈ trace → ∀ ⦃y⦄, y ∈ trace → hash x = hash y → x = y
+theorem profile_standard :
+    Profile.standard.b = 10 ∧ Profile.standard.limit = 340000 ∧
+      keptNodes .standard * N = 36846 := by decide
 
-/-! ## 3. WOTS+C Digit-Sum Validity & Constant Verification Chain Steps -/
+theorem profile_automated :
+    Profile.automated.b = 18 ∧ Profile.automated.limit = 32610000 ∧
+      keptNodes .automated * N = 9437166 := by decide
 
-def wotsDigitsValid (p : Params) (digits : List Nat) : Prop :=
-  digits.length = p.l ∧ (∀ d ∈ digits, d < p.w) ∧ digits.sum = p.swn
+/-! ### 3. Typed addresses and scoped collision freedom -/
 
-def WotsCheckSpec (p : Params) (checkDigits : List Nat → Bool) : Prop :=
-  ∀ digits : List Nat, checkDigits digits = true ↔ wotsDigitsValid p digits
+/-- A typed address is 22 bytes and injective in its six fields, so two calls with different
+    fields never hash the same input. -/
+def AddressSpec (address : Nat → Nat → Nat → Nat → Nat → Nat → Bytes) : Prop :=
+  (∀ l t y k a b, (address l t y k a b).length = 22) ∧
+  (∀ l₁ t₁ y₁ k₁ a₁ b₁ l₂ t₂ y₂ k₂ a₂ b₂,
+    l₁ < 256 → l₂ < 256 → t₁ < 256 ^ 8 → t₂ < 256 ^ 8 → y₁ < 256 → y₂ < 256 →
+    k₁ < 256 ^ 4 → k₂ < 256 ^ 4 → a₁ < 256 ^ 4 → a₂ < 256 ^ 4 → b₁ < 256 ^ 4 → b₂ < 256 ^ 4 →
+    address l₁ t₁ y₁ k₁ a₁ b₁ = address l₂ t₂ y₂ k₂ a₂ b₂ →
+    l₁ = l₂ ∧ t₁ = t₂ ∧ y₁ = y₂ ∧ k₁ = k₂ ∧ a₁ = a₂ ∧ b₁ = b₂)
 
-private theorem map_sub_sum_add_sum (m : Nat) :
-    ∀ (xs : List Nat), (∀ d ∈ xs, d ≤ m) →
-      (xs.map (fun d => m - d)).sum + xs.sum = xs.length * m
-  | [], _ => by simp
-  | x :: xs, h => by
-      have hx : x ≤ m := h x (by simp)
-      have ih := map_sub_sum_add_sum m xs (fun d hd => h d (by simp [hd]))
-      simp only [List.map_cons, List.sum_cons, List.length_cons]
-      have hMul : (xs.length + 1) * m = xs.length * m + m := Nat.succ_mul xs.length m
-      omega
+theorem address_spec : AddressSpec (fun l t y k a b => adrs l t y k a b) := by
+  refine ⟨fun _ _ _ _ _ _ => adrs_length _ _ _ _ _ _, ?_⟩
+  intro l₁ t₁ y₁ k₁ a₁ b₁ l₂ t₂ y₂ k₂ a₂ b₂
+  dsimp only
+  exact adrs_injective
 
-theorem wots_verify_steps_constant
-    (p : Params) (digits : List Nat) (hw : p.w > 0) (hValid : wotsDigitsValid p digits) :
-    (digits.map (fun d => (p.w - 1) - d)).sum = p.l * (p.w - 1) - p.swn := by
-  rcases hValid with ⟨hLen, hBound, hSum⟩
-  have hAdd := map_sub_sum_add_sum (p.w - 1) digits (fun d hd => by have := hBound d hd; omega)
-  rw [hLen, hSum] at hAdd; omega
+/-- Collision freedom of Keccak-256 on a finite set of inputs. This is an assumption about the
+    hash on the footprint of a run, never a theorem of this development. -/
+def CollisionFreeOn (inputs : List Bytes) : Prop :=
+  ∀ x ∈ inputs, ∀ y ∈ inputs, x ≠ y → keccak256 x ≠ keccak256 y
 
-theorem leanSphincsS_wots_verify_steps_eq_64
-    (digits : List Nat) (hValid : wotsDigitsValid Params.leanSphincsS_Light digits) :
-    (digits.map (fun d => 3 - d)).sum = 64 :=
-  wots_verify_steps_constant Params.leanSphincsS_Light digits (by decide) hValid
+/-! ### 4. The signer pair -/
 
-/-! ## 4. Hardware Wallet Signing State Machine & Two-Phase Counter Fault Safety -/
+theorem sign_message_length {sk : SecretKey} {m sig : Bytes} (h : sign sk m = some sig) :
+    m.length = MSG_LEN := by
+  by_cases hm : m.length = MSG_LEN
+  · exact hm
+  · simp [sign, hm] at h
 
-structure WalletState where
-  provisioned : Bool
-  sigCounter : Nat
-  publicKey : ByteArray
-  deriving DecidableEq
+theorem verify_true_lengths {pk m sig : Bytes} (h : verify pk m sig = true) :
+    pk.length = 2 * N ∧ m.length = MSG_LEN ∧ sig.length = SIG := by
+  unfold verify at h
+  by_cases h1 : pk.length = 2 * N
+  · by_cases h2 : m.length = MSG_LEN
+    · by_cases h3 : sig.length = SIG
+      · exact ⟨h1, h2, h3⟩
+      · simp [h1, h2, h3] at h
+    · simp [h1, h2] at h
+  · simp [h1] at h
 
-structure SignRequest where
-  txPayload : ByteArray
-  userConfirmedButton : Bool
-  deriving DecidableEq
+/-- What the signer pair must satisfy on its observable outputs: a public key of `2 N` bytes
+    with a well-formed key behind it, signatures of `SIG` bytes for messages of `MSG_LEN` bytes,
+    and a verifier that accepts nothing else. -/
+def SignerSpec (keygen : Bytes → Nat → Bytes × SecretKey)
+    (sign : SecretKey → Bytes → Option Bytes)
+    (verify : Bytes → Bytes → Bytes → Bool) : Prop :=
+  (∀ S b, (keygen S b).1.length = 2 * N ∧ ((keygen S b).2).b = b ∧ KeyWellFormed (keygen S b).2 ∧
+    ((keygen S b).2).prf.length = 32) ∧
+  (∀ sk m sig, KeyWellFormed sk → sk.b ≤ 18 → sign sk m = some sig →
+    sig.length = SIG ∧ m.length = MSG_LEN) ∧
+  (∀ pk m sig, verify pk m sig = true → pk.length = 2 * N ∧ m.length = MSG_LEN ∧ sig.length = SIG)
 
-inductive SignOutcome where
-  | signed (sig : ByteArray)
-  | rejectedNotProvisioned
-  | rejectedUserDeclined
-  | rejectedBudgetExhausted
-  deriving DecidableEq
+theorem signer_spec : SignerSpec keygen sign verify :=
+  ⟨fun S b => ⟨publicKey_length S b, rfl, keygen_wellFormed S b, keygen_prf_length S b⟩,
+   fun _ _ _ hw hb h => ⟨sign_length hw hb h, sign_message_length h⟩,
+   fun _ _ _ h => verify_true_lengths h⟩
 
-def WalletStepSpec
-    (p : Params) (signStep : WalletState → SignRequest → WalletState × SignOutcome) : Prop :=
-  ∀ (s : WalletState) (req : SignRequest),
-    let (s', out) := signStep s req
-    s'.provisioned = s.provisioned ∧ s'.publicKey = s.publicKey ∧
-    match out with
-    | .signed sig =>
-        s.provisioned = true ∧ req.userConfirmedButton = true ∧
-        s.sigCounter < p.maxSignatureBudget ∧ s'.sigCounter = s.sigCounter + 1 ∧
-        sig.size = p.sigBytes
-    | .rejectedNotProvisioned => s.provisioned = false ∧ s'.sigCounter = s.sigCounter
-    | .rejectedUserDeclined =>
-        s.provisioned = true ∧ req.userConfirmedButton = false ∧ s'.sigCounter = s.sigCounter
-    | .rejectedBudgetExhausted =>
-        s.provisioned = true ∧ req.userConfirmedButton = true ∧
-        p.maxSignatureBudget ≤ s.sigCounter ∧ s'.sigCounter = s.sigCounter
+/-- WOTS+C digit validity: a one-time public key is recovered from a signature only when the 36
+    digits of the signed bytes under the signature's counter are base-16 digits that sum to `T`. -/
+def WotsDigitSpec (pkFromSig : Bytes → Nat → Nat → Nat → Bytes → Bytes → Option Bytes) : Prop :=
+  ∀ P layer tree leaf M sig pk, pkFromSig P layer tree leaf M sig = some pk →
+    (digits P layer tree leaf M (sig.take 4)).sum = T ∧
+      ∀ d ∈ digits P layer tree leaf M (sig.take 4), d < W
 
-theorem counter_monotone_and_bounded
-    (p : Params) (signStep : WalletState → SignRequest → WalletState × SignOutcome)
-    (hSpec : WalletStepSpec p signStep) (s : WalletState) (req : SignRequest)
-    (hBounded : s.sigCounter ≤ p.maxSignatureBudget) :
-    let (s', _) := signStep s req
-    s.sigCounter ≤ s'.sigCounter ∧ s'.sigCounter ≤ p.maxSignatureBudget := by
-  rcases hSpec s req with ⟨_, _, hOut⟩
-  dsimp only at hOut ⊢
-  cases hCase : (signStep s req).2 <;> simp only [hCase] at hOut
-  · rcases hOut with ⟨_, _, _, _, _⟩
-    exact ⟨by omega, by omega⟩
-  · exact ⟨Nat.le_of_eq hOut.2.symm, hOut.2 ▸ hBounded⟩
-  · exact ⟨Nat.le_of_eq hOut.2.2.symm, hOut.2.2 ▸ hBounded⟩
-  · exact ⟨Nat.le_of_eq hOut.2.2.2.symm, hOut.2.2.2 ▸ hBounded⟩
+theorem digits_lt (P : Bytes) (layer tree leaf : Nat) (M counter : Bytes) :
+    ∀ d ∈ digits P layer tree leaf M counter, d < W := by
+  intro d hd
+  simp only [digits, List.mem_map] at hd
+  obtain ⟨_, _, rfl⟩ := hd
+  exact Nat.mod_lt _ (by decide)
 
-inductive CommitOutcome where
-  | committed (reservedIdx : Nat)
-  | rejectedNotProvisioned
-  | rejectedUserDeclined
-  | rejectedBudgetExhausted
-  | faultBeforeCommit
-  deriving DecidableEq
+theorem wots_digit_spec : WotsDigitSpec wotsPkFromSig := by
+  intro P layer tree leaf M sig pk h
+  refine ⟨?_, digits_lt _ _ _ _ _ _⟩
+  by_cases hs : (digits P layer tree leaf M (sig.take 4)).sum = T
+  · exact hs
+  · unfold wotsPkFromSig at h
+    rw [ite_cond_eq_true _ _ (eq_true hs)] at h
+    exact absurd h (by simp)
 
-inductive TwoPhaseOutcome where
-  | signed (usedIdx : Nat) (sig : ByteArray)
-  | rejectedNotProvisioned
-  | rejectedUserDeclined
-  | rejectedBudgetExhausted
-  | abortedNoSig
-  deriving DecidableEq
+/-! ### 5. From an application intent to the 36 signed bytes -/
 
-def runTwoPhase
-    (commitCounter : WalletState → SignRequest → WalletState × CommitOutcome)
-    (computeSig : WalletState → SignRequest → Nat → Option ByteArray)
-    (s : WalletState) (req : SignRequest) : WalletState × TwoPhaseOutcome :=
-  let (s₁, cOut) := commitCounter s req
-  (s₁, match cOut with
-    | .committed idx =>
-        match computeSig s₁ req idx with
-        | some sig => .signed idx sig
-        | none => .abortedNoSig
-    | .rejectedNotProvisioned => .rejectedNotProvisioned
-    | .rejectedUserDeclined => .rejectedUserDeclined
-    | .rejectedBudgetExhausted => .rejectedBudgetExhausted
-    | .faultBeforeCommit => .abortedNoSig)
-
-def TwoPhaseCounterSpec
-    (p : Params)
-    (commitCounter : WalletState → SignRequest → WalletState × CommitOutcome)
-    (computeSig : WalletState → SignRequest → Nat → Option ByteArray) : Prop :=
-  (∀ s req,
-    let (s₁, cOut) := commitCounter s req
-    s₁.provisioned = s.provisioned ∧ s₁.publicKey = s.publicKey ∧
-    match cOut with
-    | .committed idx =>
-        s.provisioned = true ∧ req.userConfirmedButton = true ∧
-        s.sigCounter < p.maxSignatureBudget ∧ idx = s.sigCounter ∧
-        s₁.sigCounter = s.sigCounter + 1
-    | .rejectedNotProvisioned => s.provisioned = false ∧ s₁.sigCounter = s.sigCounter
-    | .rejectedUserDeclined =>
-        s.provisioned = true ∧ req.userConfirmedButton = false ∧ s₁.sigCounter = s.sigCounter
-    | .rejectedBudgetExhausted =>
-        s.provisioned = true ∧ req.userConfirmedButton = true ∧
-        p.maxSignatureBudget ≤ s.sigCounter ∧ s₁.sigCounter = s.sigCounter
-    | .faultBeforeCommit => s₁.sigCounter = s.sigCounter) ∧
-  (∀ s₁ req idx sig, computeSig s₁ req idx = some sig → sig.size = p.sigBytes)
-
-private theorem runTwoPhase_signed_step
-    {p : Params} {commitCounter : WalletState → SignRequest → WalletState × CommitOutcome}
-    {computeSig : WalletState → SignRequest → Nat → Option ByteArray}
-    (hSpec : TwoPhaseCounterSpec p commitCounter computeSig)
-    {s : WalletState} {req : SignRequest} {idx : Nat} {sig : ByteArray}
-    (hSig : (runTwoPhase commitCounter computeSig s req).2 = .signed idx sig) :
-    idx = s.sigCounter ∧ (commitCounter s req).1.sigCounter = s.sigCounter + 1 := by
-  rcases hSpec.1 s req with ⟨_, _, hOut⟩
-  dsimp only [runTwoPhase] at hSig
-  cases hC : (commitCounter s req).2 <;> simp only [hC, reduceCtorEq] at hOut hSig
-  rename_i r
-  cases hComp : computeSig (commitCounter s req).1 req r <;>
-    simp only [hComp, reduceCtorEq, TwoPhaseOutcome.signed.injEq] at hSig
-  rcases hOut with ⟨_, _, _, _, _⟩
-  exact ⟨by omega, by omega⟩
-
-theorem twoPhase_no_counter_reuse
-    (p : Params) (commitCounter : WalletState → SignRequest → WalletState × CommitOutcome)
-    (computeSig₁ computeSig₂ : WalletState → SignRequest → Nat → Option ByteArray)
-    (hSpec₁ : TwoPhaseCounterSpec p commitCounter computeSig₁)
-    (hSpec₂ : TwoPhaseCounterSpec p commitCounter computeSig₂)
-    (s₀ : WalletState) (req₁ req₂ : SignRequest) :
-    let (s₁, out₁) := runTwoPhase commitCounter computeSig₁ s₀ req₁
-    let (_, out₂) := runTwoPhase commitCounter computeSig₂ s₁ req₂
-    ((commitCounter s₀ req₁).2 = .faultBeforeCommit →
-      out₁ = .abortedNoSig ∧ s₁.sigCounter = s₀.sigCounter) ∧
-    (∀ idx₁ sig₁ idx₂ sig₂,
-      out₁ = .signed idx₁ sig₁ → out₂ = .signed idx₂ sig₂ → idx₁ < idx₂) ∧
-    (∀ idx₁ idx₂ sig₂,
-      (commitCounter s₀ req₁).2 = .committed idx₁ →
-      out₁ = .abortedNoSig → out₂ = .signed idx₂ sig₂ → idx₁ < idx₂) := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro hF
-    rcases hSpec₁.1 s₀ req₁ with ⟨_, _, hOut₁⟩
-    rw [hF] at hOut₁ ⊢
-    exact ⟨rfl, hOut₁⟩
-  · intro idx₁ sig₁ idx₂ sig₂ hS₁ hS₂
-    have ⟨_, _⟩ := runTwoPhase_signed_step hSpec₁ hS₁
-    have ⟨_, _⟩ := runTwoPhase_signed_step hSpec₂ hS₂
-    omega
-  · intro idx₁ idx₂ sig₂ hComm₁ _ hS₂
-    rcases hSpec₁.1 s₀ req₁ with ⟨_, _, hOut₁⟩
-    simp only [hComm₁] at hOut₁
-    have ⟨_, _⟩ := runTwoPhase_signed_step hSpec₂ hS₂
-    omega
-
-/-! ## 5. Transaction Intent, Display Non-Ambiguity & Explicit USB `extractInTcb` Gate -/
-
-structure TxIntent where
+/-- What the host asks the wallet to sign. -/
+structure Intent where
   chainId : Nat
-  account : List UInt8
-  target : List UInt8
-  valueWei : Nat
-  dataHash : List UInt8
+  to : Bytes
+  value : Nat
   nonce : Nat
-  maxFee : Nat
+  data : Bytes
   deriving DecidableEq, Repr
 
-def TxIntentAdmitted (tx : TxIntent) : Prop :=
-  tx.chainId < 2 ^ 64 ∧ tx.account.length = 20 ∧ tx.target.length = 20 ∧
-  tx.valueWei < 2 ^ 256 ∧ tx.dataHash.length = 32 ∧
-  tx.nonce < 2 ^ 64 ∧ tx.maxFee < 2 ^ 128
+/-- An intent is admitted when every field fits its wire width. -/
+def Admitted (tx : Intent) : Prop :=
+  tx.chainId < 2 ^ 32 ∧ tx.to.length = 20 ∧ tx.value < 2 ^ 256 ∧ tx.nonce < 2 ^ 64
 
-def DisplayNonAmbiguousOn
-    {Tx Summary Digest : Type}
-    (admitted : Tx → Prop) (txDigest : Tx → Digest) (renderDisplay : Tx → Summary) : Prop :=
-  ∀ tx₁ tx₂, admitted tx₁ → admitted tx₂ →
-    txDigest tx₁ ≠ txDigest tx₂ → renderDisplay tx₁ ≠ renderDisplay tx₂
+/-- The canonical encoding of an intent: every field at its fixed width, in order. -/
+def intentBytes (tx : Intent) : Bytes :=
+  tx.to ++ be 32 tx.value ++ be 8 tx.nonce ++ tx.data
 
-inductive RawStepOutcome where
-  | routed (out : SignOutcome)
-  | rejectedMalformedFrame
-  deriving DecidableEq
+/-- The 36 bytes the wallet signs: the chain id, then the Keccak-256 digest of the intent. -/
+def appMessage (tx : Intent) : Bytes := be 4 tx.chainId ++ keccak256 (intentBytes tx)
 
-def RoutingGateSpec
-    (p : Params) (extractInTcb : ByteArray → Option SignRequest)
-    (signStep : WalletState → SignRequest → WalletState × SignOutcome)
-    (rawStep : WalletState → ByteArray → WalletState × RawStepOutcome) : Prop :=
-  WalletStepSpec p signStep ∧
-  ∀ (s : WalletState) (raw : ByteArray),
-    match extractInTcb raw with
-    | none => rawStep s raw = (s, .rejectedMalformedFrame)
-    | some req => let (s', out) := signStep s req; rawStep s raw = (s', .routed out)
+theorem appMessage_length (tx : Intent) : (appMessage tx).length = MSG_LEN := by
+  simp [appMessage, be_length, keccak256_length, MSG_LEN]
 
-theorem routingGate_counter_monotone_and_bounded
-    (p : Params) (extractInTcb : ByteArray → Option SignRequest)
-    (signStep : WalletState → SignRequest → WalletState × SignOutcome)
-    (rawStep : WalletState → ByteArray → WalletState × RawStepOutcome)
-    (hGate : RoutingGateSpec p extractInTcb signStep rawStep)
-    (s : WalletState) (raw : ByteArray) (hBounded : s.sigCounter ≤ p.maxSignatureBudget) :
-    let (s', _) := rawStep s raw
-    s.sigCounter ≤ s'.sigCounter ∧ s'.sigCounter ≤ p.maxSignatureBudget := by
-  rcases hGate with ⟨hStep, hRoute⟩
-  have hR := hRoute s raw
-  cases hExt : extractInTcb raw <;> simp only [hExt] at hR
-  · rw [hR]
-    exact ⟨Nat.le_refl _, hBounded⟩
-  · rename_i req
-    rw [hR]
-    exact counter_monotone_and_bounded p signStep hStep s req hBounded
+theorem appMessage_chainId (tx : Intent) :
+    toNat ((appMessage tx).take 4) = tx.chainId % 2 ^ 32 := by
+  rw [appMessage, take_left_be, toNat_be]
 
-/-! ## 6. SCE `combohash` (`hashcore.sv` `HT_SHA3`, `d32 == 0`) Asymmetric 64-Bit Lane Mapping -/
+/-- Two admitted intents on different chains sign different bytes, with no assumption on the
+    hash: the first four bytes carry the chain id. -/
+theorem appMessage_ne_of_chainId {c₁ c₂ : Nat} (h₁ : c₁ < 2 ^ 32) (h₂ : c₂ < 2 ^ 32)
+    (hne : c₁ ≠ c₂) (i₁ i₂ : Bytes) :
+    be 4 c₁ ++ keccak256 i₁ ≠ be 4 c₂ ++ keccak256 i₂ := by
+  intro h
+  have h' := congrArg (fun xs => toNat (xs.take 4)) h
+  simp only [take_left_be, toNat_be, Nat.mod_eq_of_lt h₁, Nat.mod_eq_of_lt h₂] at h'
+  exact hne h'
 
+private theorem pow256_32 : 256 ^ 32 = 2 ^ 256 := by decide
+
+private theorem pow256_8 : 256 ^ 8 = 2 ^ 64 := by decide
+
+/-- The encoding of an intent fixes its four hashed fields. -/
+theorem intentBytes_injective {tx₁ tx₂ : Intent} (h₁ : Admitted tx₁) (h₂ : Admitted tx₂)
+    (h : intentBytes tx₁ = intentBytes tx₂) :
+    tx₁.to = tx₂.to ∧ tx₁.value = tx₂.value ∧ tx₁.nonce = tx₂.nonce ∧ tx₁.data = tx₂.data := by
+  have hto : tx₁.to = tx₂.to := by
+    have h' := congrArg (fun xs => xs.take 20) h
+    simpa [intentBytes, List.take_left, h₁.2.1, h₂.2.1] using h'
+  have hrest : be 32 tx₁.value ++ be 8 tx₁.nonce ++ tx₁.data =
+      be 32 tx₂.value ++ be 8 tx₂.nonce ++ tx₂.data := by
+    have h' := congrArg (fun xs => xs.drop 20) h
+    simpa [intentBytes, List.drop_left, h₁.2.1, h₂.2.1] using h'
+  obtain ⟨hvn, hd⟩ := List.append_inj hrest (by simp [be_length])
+  obtain ⟨hv, hn⟩ := List.append_inj hvn (by simp [be_length])
+  have hvalue : tx₁.value = tx₂.value :=
+    be_injective (by rw [← pow256_32]; exact h₁.2.2.1) (by rw [← pow256_32]; exact h₂.2.2.1) hv
+  have hnonce : tx₁.nonce = tx₂.nonce :=
+    be_injective (by rw [← pow256_8]; exact h₁.2.2.2) (by rw [← pow256_8]; exact h₂.2.2.2) hn
+  exact ⟨hto, hvalue, hnonce, hd⟩
+
+/-- A mapping of intents to signed bytes must fix the length, let the host read the chain id back
+    from the first four bytes, separate chain ids with no assumption on the hash, and be injective
+    on a footprint of intents whose encodings are collision free. -/
+def MappingSpec (message : Intent → Bytes) : Prop :=
+  (∀ tx, Admitted tx → (message tx).length = MSG_LEN) ∧
+  (∀ tx, Admitted tx → toNat ((message tx).take 4) = tx.chainId) ∧
+  (∀ tx₁ tx₂, Admitted tx₁ → Admitted tx₂ → tx₁.chainId ≠ tx₂.chainId → message tx₁ ≠ message tx₂) ∧
+  (∀ txs : List Intent, (∀ tx ∈ txs, Admitted tx) → CollisionFreeOn (txs.map intentBytes) →
+    ∀ tx₁ ∈ txs, ∀ tx₂ ∈ txs, tx₁ ≠ tx₂ → message tx₁ ≠ message tx₂)
+
+theorem mapping_spec : MappingSpec appMessage := by
+  refine ⟨fun tx _ => appMessage_length tx, ?_, ?_, ?_⟩
+  · intro tx h
+    rw [appMessage_chainId, Nat.mod_eq_of_lt h.1]
+  · intro tx₁ tx₂ h₁ h₂ hne
+    exact appMessage_ne_of_chainId h₁.1 h₂.1 hne _ _
+  · intro txs hadm hcf tx₁ hx₁ tx₂ hx₂ hne heq
+    by_cases hc : tx₁.chainId = tx₂.chainId
+    · obtain ⟨_, hk⟩ := List.append_inj heq (by simp [be_length])
+      have hb₁ : intentBytes tx₁ ∈ txs.map intentBytes := List.mem_map.mpr ⟨tx₁, hx₁, rfl⟩
+      have hb₂ : intentBytes tx₂ ∈ txs.map intentBytes := List.mem_map.mpr ⟨tx₂, hx₂, rfl⟩
+      have hdiff : intentBytes tx₁ ≠ intentBytes tx₂ := fun h => by
+        obtain ⟨hto, hv, hn, hd⟩ := intentBytes_injective (hadm tx₁ hx₁) (hadm tx₂ hx₂) h
+        exact hne (by cases tx₁; cases tx₂; simp_all)
+      exact hcf _ hb₁ _ hb₂ hdiff hk
+    · exact appMessage_ne_of_chainId (hadm tx₁ hx₁).1 (hadm tx₂ hx₂).1 hc _ _ heq
+
+/-! ### 6. The lane order of the hash core -/
+
+/-- The 64-bit lanes of the `combohash` core are split into two 32-bit words; the order depends
+    on the swap option, and it is not symmetric. -/
 def ComboHashLaneSpec
     (packMsgLane : Bool → UInt64 → UInt32 × UInt32)
     (unpackHoutLane : Bool → UInt32 → UInt32 → UInt64) : Prop :=
@@ -344,5 +229,16 @@ def ComboHashLaneSpec
     unpackHoutLane opt3HoutSwap wEven wOdd =
       if opt3HoutSwap then (wOdd.toUInt64 <<< 32) ||| wEven.toUInt64
       else (wEven.toUInt64 <<< 32) ||| wOdd.toUInt64)
+
+/-- The lane mapping of the firmware. -/
+def packLane (swap : Bool) (lane : UInt64) : UInt32 × UInt32 :=
+  if swap then ((lane >>> 32).toUInt32, lane.toUInt32) else (lane.toUInt32, (lane >>> 32).toUInt32)
+
+def unpackLane (swap : Bool) (wEven wOdd : UInt32) : UInt64 :=
+  if swap then (wOdd.toUInt64 <<< 32) ||| wEven.toUInt64
+  else (wEven.toUInt64 <<< 32) ||| wOdd.toUInt64
+
+theorem comboHash_lane_spec : ComboHashLaneSpec packLane unpackLane :=
+  ⟨fun _ _ => rfl, fun _ _ _ => rfl⟩
 
 end LeanKey.Spec

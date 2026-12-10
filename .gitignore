@@ -7,3 +7,4 @@ dist/
 *.vcd
 *.fst
 upstream/
+__pycache__/

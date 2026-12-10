@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# build_rv32.sh — Zero-Rust Lean 4 -> LLVM IR -> RV32IMAC ELF -> Signed Baochip-1x UF2
+# build_rv32.sh: Zero-Rust Lean 4 -> LLVM IR -> RV32IMAC ELF -> Signed Baochip-1x UF2
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
