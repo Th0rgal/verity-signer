@@ -2,10 +2,12 @@
   LeanKey.Keccak: Keccak-f[1600], Keccak-256 and SHAKE256 as pure functions.
 
   Port of `formal/Scheme/Keccak.lean` and `formal/Scheme/Shake.lean` of ethereum/lean-sphincs at
-  37ee4a1e0ac6d0f803c811fc1fd82c3f60a09a35. Each definition keeps the upstream name and body. Two
-  changes: the permutation argument `π` of the `...With` sponges is fixed to `keccakF1600` (no
-  oracle monad, no Mathlib), and `shake256` returns `List UInt8` and truncates with `List.take`
-  (upstream indexes the same concatenated blocks with `Vector.ofFn`).
+  86b9b9b59cb34ffb167fa28fb883d322c7a8bb67 (both files are byte-identical at 37ee4a1, where the
+  port was first written). Thirteen definitions keep the upstream name and body. The changes: the
+  permutation argument `π` of the `...With` sponges is fixed to `keccakF1600` (no oracle monad, no
+  Mathlib), `rateBytes` is rewritten over lists, and `shake256` returns `List UInt8` and truncates
+  with `List.take` (upstream indexes the same concatenated blocks with `Vector.ofFn`). Agreement
+  with upstream on these rests on the KATs.
 -/
 
 namespace LeanKey.Keccak

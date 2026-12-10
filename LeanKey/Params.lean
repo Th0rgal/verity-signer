@@ -82,8 +82,11 @@ def be (width x : Nat) : Bytes :=
 /-- The number of a byte string, big-endian. -/
 def toNat (x : Bytes) : Nat := x.foldl (fun n byte => 256 * n + byte.toNat) 0
 
-/-- `x` cut into consecutive blocks of `size` bytes; the last block holds the remainder. This is
-`List.toChunks` of Lean 4.36, which the pinned upstream file uses and 4.35 does not have. -/
+/-- `x` cut into consecutive blocks of `size` bytes; the last block holds the remainder. Upstream
+uses Batteries `List.toChunks`, which is not in Lean core; this is a reimplementation with no
+equivalence proof. It agrees with `toChunks` for every size the scheme uses (checked by the KATs
+and by an external comparison over lengths 0 to 450 and sizes 1 to 40); it differs at size 0,
+which the scheme never uses. -/
 def chunks (x : Bytes) (size : Nat) : List Bytes :=
   if size = 0 then [] else
   (List.range ((x.length + size - 1) / size)).map fun i => (x.drop (i * size)).take size
