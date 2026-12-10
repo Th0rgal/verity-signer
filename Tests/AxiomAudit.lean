@@ -27,6 +27,11 @@ import LeanKey.Fast.Permute
 import Spec.Fast.Linear
 import Spec.Fast.Loops
 import Spec.Fast.Permute
+import LeanKey.Fast.Sponge
+import Spec.Fast.Frame
+import Spec.Fast.Blocks
+import Spec.Fast.Absorb
+import Spec.Fast.Sponge
 
 #print axioms LeanKey.Spec.uniform_map_on
 #print axioms LeanKey.Spec.flatten_uniform
@@ -258,3 +263,59 @@ import Spec.Fast.Permute
 #print axioms Spec.Fast.keccakRC_len
 #print axioms Spec.Fast.roundsF_view
 #print axioms Spec.Fast.permute_view
+#print axioms LeanKey.Fast.region_lt
+#print axioms LeanKey.Fast.whole_iff
+#print axioms LeanKey.Fast.absorb_dec
+#print axioms LeanKey.Fast.lane_lt
+#print axioms LeanKey.Fast.squeeze_dec
+#print axioms LeanKey.Fast.pos_succ
+#print axioms Spec.Fast.Hi
+#print axioms Spec.Fast.Hi
+#print axioms Spec.Fast.getD_set
+#print axioms Spec.Fast.at_uset
+#print axioms Spec.Fast.put_hi
+#print axioms Spec.Fast.st_hi
+#print axioms Spec.Fast.trp_hi
+#print axioms Spec.Fast.chiF_hi
+#print axioms Spec.Fast.roundsF_hi
+#print axioms Spec.Fast.permute_hi
+#print axioms Spec.Fast.uget_at
+#print axioms Spec.Fast.ld_lo
+#print axioms Spec.Fast.view_lo
+#print axioms Spec.Fast.msgL_hi
+#print axioms Spec.Fast.rd_at
+#print axioms Spec.Fast.rdz_msg
+#print axioms Spec.Fast.getD_modify
+#print axioms Spec.Fast.getD_pad0
+#print axioms Spec.Fast.length_pad0
+#print axioms Spec.Fast.ite_symm_eq
+#print axioms Spec.Fast.getD_padBlock
+#print axioms Spec.Fast.getD_take_drop
+#print axioms Spec.Fast.getD_drop
+#print axioms Spec.Fast.len_flatMap8
+#print axioms Spec.Fast.getD_flatMap8
+#print axioms Spec.Fast.inB_hi
+#print axioms Spec.Fast.lw_hi
+#print axioms Spec.Fast.lw_eq
+#print axioms Spec.Fast.xorLanes_spec
+#print axioms Spec.Fast.view_eq_ofFn
+#print axioms Spec.Fast.absorb_step
+#print axioms Spec.Fast.len_msgL
+#print axioms Spec.Fast.absorbF_spec
+#print axioms Spec.Fast.getD_wordBytes
+#print axioms Spec.Fast.getD_rateBytes
+#print axioms Spec.Fast.getD_squeeze
+#print axioms Spec.Fast.take_squeeze
+#print axioms Spec.Fast.sb_lane
+#print axioms Spec.Fast.wr_lo
+#print axioms Spec.Fast.wr_at
+#print axioms Spec.Fast.fIter_succ
+#print axioms Spec.Fast.squeeze_glue
+#print axioms Spec.Fast.squeezeF_spec
+#print axioms Spec.Fast.zeroF_spec
+#print axioms Spec.Fast.view_zeroF
+#print axioms Spec.Fast.sponge_at
+#print axioms Spec.Fast.sponge_out
+#print axioms Spec.Fast.sponge_shake256
+#print axioms Spec.Fast.digest_take
+#print axioms Spec.Fast.sponge_keccak256
