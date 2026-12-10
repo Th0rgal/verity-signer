@@ -2,13 +2,13 @@ import LeanKey.Keccak
 import LeanKey.Fast.Sponge
 open LeanKey
 instance : Inhabited Fast.Buf := ⟨⟨⟨(List.replicate 4096 0).toArray⟩, by simp only [ByteArray.size, List.size_toArray, List.length_replicate]⟩⟩
-instance : Inhabited Fast.Region := ⟨⟨400, 0, by decide, by decide⟩⟩
+instance : Inhabited Fast.Region := ⟨Fast.Region.mk' 400 0 (by decide) (by decide)⟩
 def mkBuf (msg : List UInt8) : Fast.Buf :=
   let d : ByteArray := ⟨(List.replicate 400 0 ++ msg ++ List.replicate (4096 - 400 - msg.length) 0).toArray⟩
   if h : d.size = 4096 then ⟨d, h⟩ else panic! "size"
 def region (off len : Nat) : Fast.Region :=
   if h : 400 ≤ off ∧ off + len ≤ 4096 ∧ off < 2^32 ∧ len < 2^32 then
-    ⟨off.toUInt32, len.toUInt32, by simp; omega, by simp [Fast.arena]; omega⟩ else panic! "region"
+    Fast.Region.mk' off.toUInt32 len.toUInt32 (by simp; omega) (by simp [Fast.arena]; omega) else panic! "region"
 def rnd (seed i : Nat) : UInt8 := ((seed * 2654435761 + i * 40503 + (i * i) % 251) % 256).toUInt8
 def main : IO UInt32 := do
   let mut bad := 0

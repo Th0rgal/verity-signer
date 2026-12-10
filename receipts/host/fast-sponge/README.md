@@ -33,10 +33,12 @@ still use the `List` spec; the fixed-buffer versions come next).
 
 Outside the `___boxed` wrappers (not called on the device path), the only calls are
 `lean_native_rt_box` (scalar tag), `byte_array_uget`/`uset`, `uint32_to_usize`, `unbox`,
-`ctor_get_uint32` (reading `Region` fields), and `zeroF`/`absorbF`/`xorLanes`/`squeezeF`/`permute`.
-No `Nat` arithmetic and no allocator call. No self-calls remain. Worst-case stack, from
-`Sp32.su`: sponge 16 + max(absorbF 32 + max(xorLanes 208, permute 336), squeezeF 64 + permute 336)
-= 416 bytes, plus the frames of runtime leaf calls.
+and `zeroF`/`absorbF`/`xorLanes`/`squeezeF`/`permute`.
+No `Nat` arithmetic, no allocator call, no object field read: a `Region` packs offset and length
+in one `UInt64` (`off + len * 2^32`, `pack_off`/`pack_len`), so it is passed in registers and
+building one allocates nothing. No self-calls remain. Worst-case stack, from `Sp32.su`:
+sponge 32 + max(absorbF 32 + max(xorLanes 160, permute 336), squeezeF 64 + permute 336) =
+432 bytes, plus the frames of runtime leaf calls.
 
 lean-native origin/main has since moved to `3f69b5a` (#51 inlines runtime shims into the native
 cone; #53 to #56 docs and CI). ROADMAP: LN-A5 and LN-B1 delivered, no open targets. The lowering

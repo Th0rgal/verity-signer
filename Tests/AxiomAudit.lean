@@ -263,6 +263,10 @@ import Spec.Fast.Sponge
 #print axioms Spec.Fast.keccakRC_len
 #print axioms Spec.Fast.roundsF_view
 #print axioms Spec.Fast.permute_view
+#print axioms LeanKey.Fast.Region
+#print axioms LeanKey.Fast.Region
+#print axioms LeanKey.Fast.pack_off
+#print axioms LeanKey.Fast.pack_len
 #print axioms LeanKey.Fast.region_lt
 #print axioms LeanKey.Fast.whole_iff
 #print axioms LeanKey.Fast.absorb_dec

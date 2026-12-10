@@ -9,12 +9,42 @@ import LeanKey.Fast.Permute
 
 namespace LeanKey.Fast
 
-/-- A region of the arena: `off + len ≤ arena`, starting at or after the lanes. -/
+/-- A region of the arena: `off + len ≤ arena`, starting at or after the lanes. Offset and
+length are packed in one `UInt64` (`off + len * 2^32`), so a region is a scalar at run time and
+building one allocates nothing. -/
 structure Region where
-  off : UInt32
-  len : UInt32
-  low : 400 ≤ off.toNat
-  fits : off.toNat + len.toNat ≤ arena
+  packed : UInt64
+  low' : 400 ≤ packed.toUInt32.toNat
+  fits' : packed.toUInt32.toNat + (packed / 4294967296).toUInt32.toNat ≤ arena
+
+@[inline] def Region.off (r : Region) : UInt32 := r.packed.toUInt32
+@[inline] def Region.len (r : Region) : UInt32 := (r.packed / 4294967296).toUInt32
+theorem Region.low (r : Region) : 400 ≤ r.off.toNat := r.low'
+theorem Region.fits (r : Region) : r.off.toNat + r.len.toNat ≤ arena := r.fits'
+
+theorem pack_off (o l : UInt32) : (o.toUInt64 + l.toUInt64 * 4294967296).toUInt32 = o := by
+  apply UInt32.toNat_inj.mp
+  have := o.toNat_lt; have := l.toNat_lt
+  simp only [UInt64.toNat_toUInt32, UInt64.toNat_add, UInt64.toNat_mul, UInt32.toNat_toUInt64,
+    UInt64.reduceToNat]
+  omega
+
+theorem pack_len (o l : UInt32) :
+    ((o.toUInt64 + l.toUInt64 * 4294967296) / 4294967296).toUInt32 = l := by
+  apply UInt32.toNat_inj.mp
+  have := o.toNat_lt; have := l.toNat_lt
+  simp only [UInt64.toNat_toUInt32, UInt64.toNat_div, UInt64.toNat_add, UInt64.toNat_mul,
+    UInt32.toNat_toUInt64, UInt64.reduceToNat]
+  omega
+
+/-- The region of `l` bytes at `o`. -/
+@[inline] def Region.mk' (o l : UInt32) (h1 : 400 ≤ o.toNat) (h2 : o.toNat + l.toNat ≤ arena) :
+    Region :=
+  ⟨o.toUInt64 + l.toUInt64 * 4294967296, by rw [pack_off]; exact h1,
+    by rw [pack_off, pack_len]; exact h2⟩
+
+@[simp] theorem Region.off_mk' (o l h1 h2) : (Region.mk' o l h1 h2).off = o := pack_off o l
+@[simp] theorem Region.len_mk' (o l h1 h2) : (Region.mk' o l h1 h2).len = l := pack_len o l
 
 theorem region_lt (r : Region) (j : UInt32) (h : j < r.len) (s : Buf) :
     (r.off + j).toUSize.toNat < s.data.size := by
