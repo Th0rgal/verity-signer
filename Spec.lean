@@ -122,7 +122,7 @@ theorem wots_digit_spec : WotsDigitSpec wotsPkFromSig := by
   by_cases hs : (digits P layer tree leaf M (sig.take 4)).sum = T
   · exact hs
   · unfold wotsPkFromSig at h
-    rw [ite_cond_eq_true _ _ (eq_true hs)] at h
+    rw [ite_eq_left_of_eq_true _ _ (eq_true hs)] at h
     exact absurd h (by simp)
 
 /-! ### 5. From an application intent to the 36 signed bytes -/

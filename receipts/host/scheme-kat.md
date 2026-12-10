@@ -26,7 +26,7 @@ definition and on these vectors, it does not re-prove it.
 ## Commands
 
 ```sh
-export PATH=/nix/store/66125c49ilgl107zdyh46vq929j9pk96-lean4-bin-4.35.0/bin:$PATH
+export PATH=/nix/store/ii1cm2q910692v4gdnz30h8n9h4afs5y-lean4-bin-4.36.0/bin:$PATH
 lake build scheme-kat
 # NixOS only: give the binary the system loader
 cp .lake/build/bin/scheme-kat /tmp/opencode/scheme-kat

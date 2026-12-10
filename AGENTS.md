@@ -30,18 +30,17 @@
 
 ---
 
-## 2. Mandatory 3-Model Quorum Protocol (`Fable` + `Astra` + `Carbon`)
+## 2. Mandatory 2-Model Quorum Protocol
 
-Every milestone gate (`Q1` through `Q4` in [`PLAN.md`](PLAN.md)) requires independent read-only validation from all three model families before advancing:
+Every milestone gate (`Q1` through `Q4` in [`PLAN.md`](PLAN.md)) requires independent read-only validation from two model families before advancing (default: `Fable` and `Astra`).
 
-- **Fable**: `consult_model(model="fable-5.2", read_only=true, notify_parent=true, files=[...])`
-- **Astra**: `consult_model(model="gpt-6-astra", read_only=true, notify_parent=true, files=[...])`
-- **Carbon**: `consult_model(model="carbon", read_only=true, notify_parent=true, files=[...])` (or read-only swarm verifier pinned to `gemini-4-carbon-high`)
+- Run each reviewer as a local read-only subagent on this checkout (the repository is private; remote consultants cannot read it). Pass the model explicitly, for example `orbrouter/claude-fable-5-2` and `orbrouter/gpt-6-astra`.
+- If one family is unavailable, substitute another family and record the substitution in the dossier.
 
 ### Quorum Guardrails
-1. **Self-Contained Dossiers**: Write `receipts/quorum/gate-Q<k>-dossier.md` pinning the exact commit SHA, covered files, theorem inventory, mutant results, and silicon/RTL logs before dispatching the three consultants in parallel.
+1. **Self-Contained Dossiers**: Write `receipts/quorum/gate-Q<k>-dossier.md` pinning the exact commit SHA, covered files, theorem inventory, mutant results, and silicon/RTL logs before dispatching the two reviewers in parallel.
 2. **Constructive Mathematical Framing**: Frame prompts around *formal specification adequacy, algebraic edge-case completeness, and state-machine refinement* (avoiding offensive exploit terminology that triggers `fable-5.2` safety filter false positives).
-3. **Zero Mid-Turn Steering**: Never send follow-up messages to an active `consult_model` mission. Wait for terminal settlement and read via `get_consult_result`.
+3. **Zero Mid-Turn Steering**: Never steer an active reviewer. Wait for its final report.
 4. **Evidence-Tier Triage & Arbitration**: Classify every consultant finding under the 4 triage buckets (`Confirmed defect`, `Grey assumption`, `Boundary warning`, `Silent internal refactor`) and 6 evidence tiers (`executable-reproduced`, `kernel-checked`, `source-derived`, `conditional-API-hazard`, `refuted`, `blocked`). Audit proofs that appear suspiciously short (`kp-47c739bec662419d8d05f283de607b9e` §2.4). If `gpt-6-astra` flags a missing semantic boundary, treat it as a hard blocker (`BLOCKED_MISSING_DEPENDENCY`) rather than inventing toy stubs. If a provider hits quota, record `quorum: degraded (<provider>: <reason>)` explicitly in `receipts/quorum/`.
 
 ---
@@ -49,7 +48,7 @@ Every milestone gate (`Q1` through `Q4` in [`PLAN.md`](PLAN.md)) requires indepe
 ## 3. Local Toolchain, Swarm Parallelism & Hardware Lock (`m2air` + `KAX62A`)
 
 ### Verified Paths on `m2air` (`aarch64-linux` NixOS)
-- **Lean 4.35.0 & `turbo-lean`**:
+- **Lean 4.36.0 & `turbo-lean`**:
   ```bash
   TURBO_LEAN_HOME=/home/thomas/.cache/turbo-lean /run/current-system/sw/bin/turbo-lean --max-memory-mb 6144 build --project-dir .
   TURBO_LEAN_HOME=/home/thomas/.cache/turbo-lean /run/current-system/sw/bin/turbo-lean audit-spec Spec.lean

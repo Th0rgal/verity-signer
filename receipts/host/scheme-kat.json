@@ -72,19 +72,19 @@
     }
   ],
   "failed": [],
-  "host_keygen_ms": 35739,
-  "host_sign_ms": 5217,
+  "host_keygen_ms": 42831,
+  "host_sign_ms": 5202,
   "native": {
     "binary": "/tmp/opencode/scheme-kat",
     "exit": 0,
-    "seconds": 41.429,
-    "stdout": "host keygen 35739 ms, host sign 5217 ms\nPASS sig-length\nPASS verify-fixture\nPASS reject-reversed-message\nPASS reject-last-bit-flip\nPASS high-and-sum341-lengths\nPASS high-digest-index\nPASS verify-high\nPASS reject-sum341\nPASS reject-one-byte-short\nPASS reject-one-byte-long\nPASS root-bit-lengths\nPASS reject-root-bit\nPASS reached-root-is-one-bit-away\nPASS public-key-is-p-and-root\nPASS key-derivation\nPASS first-wots-secret\nPASS wots-pk-leaf-0\nPASS wots-pk-leaf-1023\nPASS surrogates-derivation\nPASS signature-ends-with-surrogates\nPASS root-from-kept-root\nPASS randomizer-is-r\nPASS randomizer-base\nPASS randomizer-search\nPASS profile-limits\nPASS produced-public-key\nPASS produced-key-parts\nPASS produced-signature\nPASS produced-verifies\nPASS reject-wrong-message-length\nPASS reject-wrong-key-length\n31 checks, 0 failed\n"
+    "seconds": 48.626,
+    "stdout": "host keygen 42831 ms, host sign 5202 ms\nPASS sig-length\nPASS verify-fixture\nPASS reject-reversed-message\nPASS reject-last-bit-flip\nPASS high-and-sum341-lengths\nPASS high-digest-index\nPASS verify-high\nPASS reject-sum341\nPASS reject-one-byte-short\nPASS reject-one-byte-long\nPASS root-bit-lengths\nPASS reject-root-bit\nPASS reached-root-is-one-bit-away\nPASS public-key-is-p-and-root\nPASS key-derivation\nPASS first-wots-secret\nPASS wots-pk-leaf-0\nPASS wots-pk-leaf-1023\nPASS surrogates-derivation\nPASS signature-ends-with-surrogates\nPASS root-from-kept-root\nPASS randomizer-is-r\nPASS randomizer-base\nPASS randomizer-search\nPASS profile-limits\nPASS produced-public-key\nPASS produced-key-parts\nPASS produced-signature\nPASS produced-verifies\nPASS reject-wrong-message-length\nPASS reject-wrong-key-length\n31 checks, 0 failed\n"
   },
   "pin": "86b9b9b59cb34ffb167fa28fb883d322c7a8bb67",
-  "python": "3.14.8",
-  "python_keygen_seconds": 140.809,
+  "python": "3.14.10",
+  "python_keygen_seconds": 138.444,
   "python_public_key": "44912ee3d24337b15f6a4a72f5a7660a52498f47d487be44cb276ae40de787f98b48a2d3",
-  "python_sign_seconds": 18.976,
+  "python_sign_seconds": 18.886,
   "sha256": {
     "LICENSE-APACHE": "31817b68fc7e1f75c33e9d99286d5ce186ce75fee3f4edc11338481ee50766cf",
     "LICENSE-MIT": "b6b04bf76f144750a06f4c5b1a64cbe2e4703935d0afe315e6f4eec17593711d",

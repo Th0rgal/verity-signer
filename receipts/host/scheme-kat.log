@@ -1,5 +1,5 @@
 PASS vendored-source
-host keygen 35739 ms, host sign 5217 ms
+host keygen 42831 ms, host sign 5202 ms
 PASS sig-length
 PASS verify-fixture
 PASS reject-reversed-message

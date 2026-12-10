@@ -8,7 +8,7 @@ This replaces the dossier of the previous design (16-byte hashes, base-4 digits,
 |---|---|
 | Repository | `Th0rgal/leankey`, commit `70115b81816a04c712c366af4ff6037c292f24a1` (signed, ED25519) |
 | Upstream | `ethereum/lean-sphincs` at `86b9b9b59cb34ffb167fa28fb883d322c7a8bb67`, vendored in `refs/lean-sphincs/` with `SHA256SUMS` |
-| Lean | 4.35.0 |
+| Lean | 4.36.0 |
 | Gate text | `PLAN.md`, section Q1; rules in `AGENTS.md` |
 
 ## Covered files
@@ -81,7 +81,7 @@ emitted frame kind, the wipe.
 ## Kernel gate
 
 ```sh
-export PATH=/nix/store/66125c49ilgl107zdyh46vq929j9pk96-lean4-bin-4.35.0/bin:$PATH
+export PATH=/nix/store/ii1cm2q910692v4gdnz30h8n9h4afs5y-lean4-bin-4.36.0/bin:$PATH
 lake build                                # 22 jobs, exit 0
 python3 scripts/axiom_audit.py --check    # 120 theorems, axioms within {propext, Quot.sound}
 ```
