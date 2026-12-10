@@ -7,10 +7,15 @@ set_option linter.unusedSimpArgs false
 
 namespace LeanKey.Fast
 
-/-- 50 lanes of 8 bytes: lanes 0 to 24 are the state, 25 to 49 a scratch copy. -/
+/-- The arena size in bytes. -/
+abbrev arena : Nat := 4096
+
+/-- The working arena. Bytes 0 to 399 are 50 lanes of 8 bytes (lanes 0 to 24 the state, 25 to 49
+a scratch copy); the bytes after them hold hash inputs and outputs, so that hashing reads and
+writes one buffer and allocates nothing. -/
 structure Buf where
   data : ByteArray
-  size_eq : data.size = 400
+  size_eq : data.size = arena
 
 theorem size_uset (a : ByteArray) (i : USize) (v : UInt8) (h) : (a.uset i v h).size = a.size := by
   cases a; simp [ByteArray.uset, ByteArray.size]
@@ -38,7 +43,7 @@ theorem off {i k : UInt32} (h : i < 50) (hk : k < 8) :
 
 theorem off_lt {i k : UInt32} (h : i < 50) (hk : k < 8) (s : Buf) :
     (8 * i + k).toUSize.toNat < s.data.size := by
-  rw [off h hk, s.size_eq]
+  rw [off h hk, s.size_eq]; unfold arena
   have := UInt32.lt_iff_toNat_lt.mp h
   have := UInt32.lt_iff_toNat_lt.mp hk
   simp only [UInt32.reduceToNat] at *

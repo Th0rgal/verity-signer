@@ -7,13 +7,13 @@ package «leankey» where
 @[default_target]
 lean_lib «LeanKey» where
   roots := #[`LeanKey.Keccak, `LeanKey.Params, `LeanKey.Wots, `LeanKey.Fors, `LeanKey.Scheme,
-    `LeanKey.SelfTest, `LeanKey.Fast.Lanes, `LeanKey.Fast.Idx, `LeanKey.Fast.Permute]
+    `LeanKey.SelfTest, `LeanKey.Fast.Lanes, `LeanKey.Fast.Idx, `LeanKey.Fast.Permute, `LeanKey.Fast.Sponge]
   precompileModules := false
 
 @[default_target]
 lean_lib «Spec» where
   roots := #[`Spec, `Spec.Bytes, `Spec.Signer, `Spec.Lifecycle, `Spec.Correct.Lists, `Spec.Correct.Wots,
-    `Spec.Correct.Merkle, `Spec.Correct.Fors, `Spec.Correct.Layers, `Spec.Correct, `Spec.Wallet, `Spec.Emission, `Spec.Fast.Linear, `Spec.Fast.Loops, `Spec.Fast.Permute]
+    `Spec.Correct.Merkle, `Spec.Correct.Fors, `Spec.Correct.Layers, `Spec.Correct, `Spec.Wallet, `Spec.Emission, `Spec.Fast.Linear, `Spec.Fast.Loops, `Spec.Fast.Permute, `Spec.Fast.Frame, `Spec.Fast.Blocks, `Spec.Fast.Absorb, `Spec.Fast.Sponge]
   precompileModules := false
 
 @[default_target]
