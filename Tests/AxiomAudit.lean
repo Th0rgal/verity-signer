@@ -32,6 +32,8 @@ import Spec.Fast.Frame
 import Spec.Fast.Blocks
 import Spec.Fast.Absorb
 import Spec.Fast.Sponge
+import LeanKey.Fast.Chain
+import Spec.Fast.Chain
 
 #print axioms LeanKey.Spec.uniform_map_on
 #print axioms LeanKey.Spec.flatten_uniform
@@ -327,3 +329,34 @@ import Spec.Fast.Sponge
 #print axioms Spec.Fast.sponge_shake256
 #print axioms Spec.Fast.digest_take
 #print axioms Spec.Fast.sponge_keccak256
+#print axioms LeanKey.Fast.region_add
+#print axioms LeanKey.Fast.in_arena
+#print axioms LeanKey.Fast.region_idx
+#print axioms LeanKey.Fast.put_dec
+#print axioms LeanKey.Fast.chain_dec
+#print axioms Spec.Fast.msgL_eq
+#print axioms Spec.Fast.bytesAt_add
+#print axioms Spec.Fast.bytesAt_length
+#print axioms Spec.Fast.bytesAt_congr
+#print axioms Spec.Fast.sub_off
+#print axioms Spec.Fast.sub_len
+#print axioms Spec.Fast.Out
+#print axioms Spec.Fast.msgL_wordR
+#print axioms Spec.Fast.msgL_valR
+#print axioms Spec.Fast.msgL_inR
+#print axioms Spec.Fast.chain_split
+#print axioms Spec.Fast.chain_parts
+#print axioms Spec.Fast.adrs_eq
+#print axioms Spec.Fast.adrsPre_length
+#print axioms Spec.Fast.at_setB
+#print axioms Spec.Fast.byte_shift
+#print axioms Spec.Fast.shift_lt
+#print axioms Spec.Fast.putBE_at
+#print axioms Spec.Fast.putBE_out
+#print axioms Spec.Fast.putBE_be4
+#print axioms Spec.Fast.digest_range
+#print axioms Spec.Fast.take_range32
+#print axioms Spec.Fast.sponge_keccak256_take
+#print axioms Spec.Fast.sponge_out_frame
+#print axioms Spec.Fast.chain_step
+#print axioms Spec.Fast.chainF_spec

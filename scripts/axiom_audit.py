@@ -46,6 +46,8 @@ SOURCES = [
     "Spec/Fast/Blocks.lean",
     "Spec/Fast/Absorb.lean",
     "Spec/Fast/Sponge.lean",
+    "LeanKey/Fast/Chain.lean",
+    "Spec/Fast/Chain.lean",
 ]
 IMPORTS = [
     "Spec.Bytes",
@@ -74,6 +76,8 @@ IMPORTS = [
     "Spec.Fast.Blocks",
     "Spec.Fast.Absorb",
     "Spec.Fast.Sponge",
+    "LeanKey.Fast.Chain",
+    "Spec.Fast.Chain",
 ]
 OUT = "Tests/AxiomAudit.lean"
 ALLOWED = {"propext", "Quot.sound"}
