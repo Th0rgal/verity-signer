@@ -1,7 +1,9 @@
 # Gate Q1 dossier: the contract of the signer at the pinned revision
 
-Round 2. Round 1 (pin `70115b8`) was blocked by both reviewers: Astra F1 to F10, Fable B1, B2,
-F1 to F17, D1 to D7. The table at the end maps every finding to its fix or to a stated limit.
+Round 3. Round 1 (pin `70115b8`) was blocked by both reviewers: Astra F1 to F10, Fable B1, B2,
+F1 to F17, D1 to D7. Round 2 (pin `492528d`) passed with one seat and was then blocked by the
+other seat on three new findings (R2-A1 to R2-A3). The tables at the end map every finding to its
+fix or to a stated limit.
 
 ## Pins
 
@@ -192,6 +194,20 @@ python3 scripts/axiom_audit.py --check    # 180 theorems, axioms within {propext
 | R2-A3: `SignerSpec` is met by a zero signer with a length-only verifier, and by an always-failing pair | confirmed defect, kernel-checked | `SignerSpec` now pins the three functions to the port of upstream `formal/Scheme/Spec.lean` (which itself is tied to upstream by the KATs and the Python cross-check). Mutant M24 (length-only verifier) is refuted, conditional on a `#guard` as for M3b. |
 | R2-A4: rollback assumed | boundary warning | kept in the trusted base (limit 4). |
 | R2-A5: `receipts/host/probe-main/K.lean` contains `sorry` | grey assumption, documentation | That file is a lowering probe outside the build roots and the audit; "0 sorry" applies to the build roots only. |
+
+## Round 3: the round-2 fixes
+
+| Item | Value |
+|---|---|
+| Code under review | `a532894` (the round-2 fixes), unchanged since |
+| What changed since round 2 | `Spec/Emission.lean` (clause 2 constrains the next wallet state, `trace_noninterference`, `deviceStep_noninterference`), `Spec.lean` (`SignerSpec` pins `keygen`, `sign`, `verify` to the port), `PLAN.md` (declassification policy), `Tests/MutantsEmission.lean` (E7), `Tests/Mutants.lean` (M24) |
+| Theorem inventory | 292 theorems at `a532894`, all within {`propext`, `Quot.sound`} (`python3 scripts/axiom_audit.py --check`) |
+| Build | `timeout 2400 lake build`, 78 jobs, exit 0 |
+| New mutants | E7 (a step parks a secret bit in the wallet state, `¬ EmissionSpec`), M24 (length-only verifier, `¬ SignerSpec`, conditional on a `#guard` as M3b) |
+
+Reviewers of round 3 are asked to check the three fixes against the files, to try to rebuild each
+counterexample of round 2 against the new clauses, and to write mutants of their own against
+`EmissionSpec`, `SignerSpec`, `LifecycleSpec` and `WalletStepSpec`.
 
 ## Questions for the reviewers
 
