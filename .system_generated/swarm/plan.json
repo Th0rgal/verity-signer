@@ -1,5 +1,9 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Dalton-padding": "verification/RV32PaddingIndex.lean (completed)",
+  "Dalton-tail": "verification/RV32{Seventh,Eighth}Gate.lean (completed)",
+  "Archimedes-tail": "verification/RV32{Seventh,Eighth}Load.lean (completed)",
+  "Dirac-tail": "scripts/validate_rv32_ack.py, seventh and eighth loads (completed)",
   "Boyle-sixth": "verification/RV32SixthLoad.lean (completed)",
   "Gibbs-sixth": "verification/RV32SixthGate.lean (completed)",
   "Hooke-sixth": "scripts/validate_rv32_ack.py, sixth input byte (completed)",

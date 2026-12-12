@@ -37,7 +37,9 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32InputGate RV32InputSlots RV32RegionRead RV32RegionValue RV32InputDispatch
            RV32SecondGate RV32SecondRead RV32ThirdGate RV32ThirdRead RV32OptionalRead
            RV32FourthGate RV32FifthGate RV32MoreReads RV32FiveBytes RV32InputOffsets
-           RV32SixthGate RV32SixthLoad RV32SixthRead)
+           RV32SixthGate RV32SixthLoad RV32SixthRead RV32Padding
+           RV32SeventhGate RV32SeventhLoad RV32EighthGate RV32EighthLoad RV32EightBytes
+           RV32PaddingIndex RV32PadHead RV32PadValue)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2

@@ -87,11 +87,19 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   for arbitrary represented data. [Dispatcher composition](../verification/RV32LaneDispatch.lean)
   establishes the path to `0x60064212` for the first lane. `StateRead.live`
   identifies the region, final-block flag and byte offsets for the next step.
-* [Input read](../verification/RV32SixthRead.lean): the authorized path
-  reaches `0x6006440c` with six bytes of the keygen hash input in `s5`,
-  the words at `sp + 8` and `sp + 12`, `s0`, `s4` and `s1`.
-  The [remaining offsets](../verification/RV32InputOffsets.lean)
-  are preserved in stack words, not assumed as preconditions.
+* [Input read](../verification/RV32EightBytes.lean): the authorized path
+  reaches `0x60064494` with the first eight keygen hash bytes in `s5`,
+  `sp + 8`, `sp + 12`, `s0`, `sp + 4`, `s1`, `a6` and `a0`.
+  The three stack locations hold words. `EightBytes.operands` proves that
+  the two little-endian reconstructions equal `Fast.ld` and `Fast.lw`.
+  This is a projection of machine state, not yet the machine's packing code.
+  The [offsets](../verification/RV32InputOffsets.lean) and [index and length](../verification/RV32PaddingIndex.lean)
+  follow from earlier execution, not caller assertions.
+  [The first padding step](../verification/RV32PadValue.lean) reaches `0x600644ac`
+  with `a1` equal to `Fast.inB` at position zero. The length is 72, so the
+  domain mask here is zero regardless of the word at `sp + 48`.
+  [Padding identities](../verification/RV32Padding.lean) separately cover
+  arbitrary tags, domain positions and the terminal bit at position 135.
   From the lane index step with the sample stack, `linkedInputRead` covers
   every active lane, any represented arena and any final-block region.
   Its first two bytes match `Fast.rdz`, including zero at and beyond the region end.
@@ -171,9 +179,9 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen from `0x6006440c` through the other
-   two input bytes. Cover the sixth byte's alternate paths at `0x600643d8`
-   and `0x600642c6`, padding, lane
+   the outer caller ABI. Continue keygen from `0x600644ac` through packing
+   and XOR. Prove the spilled domain tag for later lanes. Cover alternate
+   paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`
    to its return. Cover
    verification, internal failures and the remaining runtime.

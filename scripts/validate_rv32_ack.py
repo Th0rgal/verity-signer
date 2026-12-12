@@ -15,7 +15,10 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32XorFrame', 'RV32XorSetup', 'RV32XorIndex', 'RV32LaneLoad',
                   'RV32LaneAdvance', 'RV32LaneSweep', 'RV32InputGate', 'RV32RegionRead',
                   'RV32SecondGate', 'RV32ThirdGate', 'RV32FourthGate', 'RV32FifthGate',
-                  'RV32SixthGate', 'RV32SixthLoad']
+                  'RV32SixthGate', 'RV32SixthLoad', 'RV32SeventhGate',
+                  'RV32SeventhLoad', 'RV32EighthGate', 'RV32EighthLoad', 'RV32PadHead']
+
+TAIL_MODULES = ('SeventhGate', 'SeventhLoad', 'EighthGate', 'EighthLoad', 'PadHead')
 
 
 def check_axioms(output, roots):
@@ -110,7 +113,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32SixthRead\n'
+        imports += 'import verification.RV32PadValue\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -256,6 +259,8 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             'LeanNative.RV32Memory.storeAt witness 0x6006440a = none ∧ '
             'LeanNative.RV32Memory.stackAt witness 0x6006440a = some ⟨false, 25, 116⟩',
             "repeat' apply And.intro\n  all_goals decide +kernel")
+        for module in TAIL_MODULES:
+            certificates[module] = (f'{module}.Code witness', 'decide +kernel')
         certificates['inputZero'] = ('fetchInst witness 0x60064368 = some (.li 24 0)', 'decide +kernel')
         certificates['sealTrap'] = ('Loaded witness 0x60066090 [0, 0]',
                                     'simp only [Loaded, UInt32.reduceAdd]\n  decide +kernel')
@@ -287,7 +292,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             certificates[f'box{index}'] = (f'BoxSeries.Code witness {index}', 'decide +kernel')
         for name, (claim, proof) in certificates.items():
             if extended_mutant is None or name == extended_mutant:
-                if name in ('domain', 'laneSweep', 'inputGate', 'inputLoad'):
+                if name in ('domain', 'laneSweep', 'inputGate', 'inputLoad', *TAIL_MODULES):
                     source += '\nset_option maxRecDepth 4096 in\nset_option maxHeartbeats 2000000 in\n'
                 source += f'\ntheorem linked_{name} : {claim} := by\n  {proof}\n'
     if not mutant:
@@ -414,16 +419,24 @@ theorem linkedInputRead (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : B
 
 open LeanNative LeanKey.Fast LeanKey.Upstream _root_.Spec.Fast in
 theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
-    (regs : Frame.Regs) (stack : SixthRead.Stack allowed regs) (data : RV32Memory.Bytes)
+    (regs : Frame.Regs) (stack : EightBytes.Stack allowed regs) (data : RV32Memory.Bytes)
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.run witness allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        SixthRead.Read regs data input final ∨
+        PadValue.Ready regs data input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        RefusalReturn regs data final) :=
-  SixthRead.dispatch linkedFirstLane linked_laneSweep allowed permits regs stack data input rep ptr
-    linked_inputGate ⟨linked_second, linked_secondZero, linked_inputLoad⟩ linked_third
-    ⟨linked_fourth, linked_fifth⟩ ⟨linked_sixthGate, linked_sixthLoad, linked_sixthRestore⟩
+        RefusalReturn regs data final) := by
+  obtain ⟨steps, mid, ran, decision⟩ := EightBytes.dispatch linkedFirstLane linked_laneSweep
+    allowed permits regs stack data input rep ptr linked_inputGate
+    ⟨linked_second, linked_secondZero, linked_inputLoad⟩ linked_third ⟨linked_fourth, linked_fifth⟩
+    ⟨linked_sixthGate, linked_sixthLoad, linked_sixthRestore⟩ linked_SeventhGate linked_SeventhLoad
+    linked_EighthGate linked_EighthLoad
+  rcases decision with ⟨authorized, read⟩ | denied
+  · obtain ⟨final, next, ready⟩ := PadValue.advance linked_PadHead stack read
+    exact ⟨_, final, (RV32Memory.run_append ran 8).trans next, .inl ⟨authorized, ready⟩⟩
+  · exact ⟨steps, mid, ran, .inr denied⟩
+example (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) : EightBytes.Stack Frame.sampleRam regs :=
+  EightBytes.stack_witness regs top
 #print axioms linkedFirstBlock
 #print axioms linkedFirstLane
 #print axioms linkedStateRead
@@ -489,7 +502,7 @@ def main():
     if addr_digest != digest or sign_digest != digest:
         raise SystemExit('ELF changed while extracting address or signF')
     keygen_prefix = keygen_body[:0x60070dd8 - keygen_pc]
-    xor_prefix = xor_body[:0x6006440c - xor_pc]
+    xor_prefix = xor_body[:0x600644ac - xor_pc]
     keygen = dict(xor_pc=xor_pc, xor_code=xor_prefix,
                   keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,
                   address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc,
@@ -528,7 +541,12 @@ def main():
                                         (0x60064368, 0x6006436a, 'inputZero'),
                                         (0x600642ba, 0x600642c6, 'sixthGate'),
                                         (0x600643e2, 0x6006440a, 'sixthLoad'),
-                                        (0x6006440a, 0x6006440c, 'sixthRestore')]:
+                                        (0x6006440a, 0x6006440c, 'sixthRestore'),
+                                        (0x6006440c, 0x60064418, 'SeventhGate'),
+                                        (0x60064418, 0x60064448, 'SeventhLoad'),
+                                        (0x6006444a, 0x60064456, 'EighthGate'),
+                                        (0x60064456, 0x60064492, 'EighthLoad'),
+                                        (0x60064494, 0x600644ac, 'PadHead')]:
             instruction_pc = start
             while instruction_pc < end:
                 input_mutants.append((instruction_pc, certificate))
@@ -573,7 +591,8 @@ def main():
             (0x60074256, 'memset'), (0x6007425c, 'memset'), (0x6007425e, 'memset'),
             (0x60074260, 'memset'), (0x60074263, 'memset'),
         ]:
-            gate_mutant = certificate.startswith(('input', 'second', 'sixth')) or certificate in ('third', 'fourth', 'fifth')
+            gate_mutant = certificate.startswith(('input', 'second', 'sixth')) or certificate in (
+                'third', 'fourth', 'fifth', *TAIL_MODULES)
             if certificate.startswith('xor') or certificate == 'laneSweep' or gate_mutant:
                 altered = bytearray(xor_prefix)
                 altered[changed_pc - xor_pc] ^= 1 if gate_mutant else 0x10

@@ -462,6 +462,31 @@ generated roots under the two-axiom allowlist. The validator rejected the
 all 250 mutations in the complete run. All
 five ELF mapping tests passed. No device operation was attempted.
 
+### First lane operands and first padding mask
+
+`EightBytes.advance` extends the authorized path by 58 modeled instructions
+from `0x6006440c` to `0x60064494`. Both gates take their in-range branches.
+The saved word at `sp + 20` is 700 and the two positions are 6 and 7.
+The loads at `0x6006443e` and `0x60064482` therefore read arena bytes 706
+and 707. The write at `sp + 4` preserves byte four before `s4` is reused.
+`EightBytes.operands` recovers the first state and input words without
+assuming any arena contents beyond the existing representation hypothesis.
+
+`PadValue.advance` checks eight more instructions through `0x600644ac`.
+`PaddingIndex.live` derives index zero and length 72. At this position the
+loaded tag is masked out. `PadValue.refines` covers other first-byte positions
+given the corresponding index, raw byte, length and tag. `Padding.coincident`
+rejects dropping the final bit when both markers apply at position 135.
+This does not prove subsequent packing, XOR, the loop or physical execution.
+
+`bash scripts/check_upstream.sh --rv32` passed 312 audited roots including
+seven generated roots at the original pin. `python3 scripts/test_rv32_target.py`
+passed five mapping tests. `python3 scripts/validate_rv32_ack.py` rejected
+300 mutations through the eight-byte checkpoint, including 50 new instruction
+sites. A separate targeted invocation of `bind_frame` rejected all eight
+additional padding instruction mutations at `0x60064494` through `0x600644a8`.
+The script now includes these sites. The ELF hash and compiler pin are unchanged.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms
