@@ -1,5 +1,37 @@
 # DGX checkpoint, 2026-12-12
 
+## Linked selector, offline only
+
+Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
+The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
+For validation use its proof-only extension `70cf6d71826ccc3f85fe8ca9e3c04e22dc23ef9e`
+([draft PR 231](https://github.com/Th0rgal/lean-native/pull/231)).
+Turbo baseline `c37b8c79c55054006e176c42d434d62c739fd94c`; refresh to
+`5e011cb94f8d051714e749b9a64e27e961015297` changed benchmarks only.
+Upstream scheme head observed: `a6d1db60a25539857124079b45ddc0c08d9fca65`.
+
+```sh
+bash plugins/bao1x/offline/adapter.sh
+python3 scripts/validate_rv32_target.py --mutants
+python3 scripts/test_rv32_target.py
+```
+
+`layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
+`l_LeanKey_Fast_Journal_target` at PC `0x60074090`, file offset `0x13ed0`,
+`33b5a5008280` (`sltu a0,a1,a0; c.jr ra`). `linkedTarget` and
+`LeanKey.Machine.update_high` reported only `propext, Quot.sound`.
+Reversed operands and a link-writing return failed the kernel certificate.
+Five mapping tests rejected writable text, aliasing, duplicate mappings,
+zero-fill and wrapping extents. Goodall's engineering review motivated
+rebuilding imports and reading symbols from the same byte snapshot.
+
+Python and readelf still select the symbol and mapping. The theorem assumes
+the fetched bytes, register ABI and trap-free partial ISA semantics. It does
+not establish the caller, subsequent fetch, load process or Sail equivalence.
+The Sail investigation targets `riscv/sail-riscv` at
+`f352d8b70e2ad3d0796c3771c57a42f60138057a` with Sail 0.20.3, not the
+existing RV64 bridge. **Never install this RAM-storage fixture.**
+
 ## Full fixed-buffer signing against the local Lean scheme
 
 `Spec.Fast.keyed_sign` covers every initial arena, including bounded search

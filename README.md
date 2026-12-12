@@ -7,6 +7,7 @@ LeanKey targets the standard profile of ethereum/lean-sphincs on the Baochip-1x 
 | File | Purpose |
 | --- | --- |
 | [PLAN.md](PLAN.md) | Pinned upstream design, migration steps and acceptance gates |
+| [Verification roadmap](docs/VERIFICATION_ROADMAP.md) | Checked connections, exact executable evidence and remaining trust |
 | [AGENTS.md](AGENTS.md) | Target constraints, review process and hardware access |
 | [Silicon bring-up](docs/SILICON_BRINGUP.md) | Factory audit and signed boot image |
 | [Protocol](Spec/Protocol.lean), [framing](Spec/Framing.lean) | Firmware refinement targets |

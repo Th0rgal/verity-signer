@@ -1,5 +1,7 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Goodall": "RV32 inventory and extraction review complete; read-only upstream scheme bridge investigation",
+  "Carver": "public RV32 Sail research and isolated generation feasibility in /tmp/leankey-sail-gen",
   "Q2-Codex": "read-only offline preflight at 4f75f63 (completed, Q2 BLOCK)",
   "Q2-Opus": "read-only offline preflight at 4f75f63 (completed, Q2 BLOCK)",
   "Einstein": ["LeanKey/Framing.lean", "Spec/Framing.lean", "Tests/Framing.lean"],
