@@ -4,7 +4,7 @@ namespace LeanKey.Fast
 
 private def wotsRegion : Region := Region.mk' 700 58 (by decide) (by decide)
 
-private def digitSum (s : Buf) (pos total : UInt32) : UInt32 :=
+def digitSum (s : Buf) (pos total : UInt32) : UInt32 :=
   if h : pos < 18 then
     let byte := (load s (3100 + pos)).toUInt32
     digitSum s (pos + 1) (total + (byte >>> 4) + (byte &&& 15))
@@ -26,7 +26,7 @@ private def wotsChains (s : Buf) (signing : Bool) (index : UInt32) : Buf :=
 termination_by (36 : UInt32).toNat - index.toNat
 decreasing_by exact put_dec h
 
-private def wotsValues (s : Buf) (layer tree leaf : UInt32) (signing : Bool) : Buf :=
+def wotsValues (s : Buf) (layer tree leaf : UInt32) (signing : Bool) : Buf :=
   let s := address s layer tree 5 leaf 0 0
   let s := shakeAt (copy s 400 740 32) 700 72 3240 648
   wotsChains (address s layer tree 0 leaf 0 0) signing 0
@@ -36,7 +36,7 @@ def wotsPkF (s : Buf) (layer tree leaf dst : UInt32) : Buf :=
   let s := address s layer tree 1 leaf 0 0
   hashAt (copy s 700 3200 40) 3200 688 dst
 
-private def tryCounter (s : Buf) (layer tree leaf dst counter : UInt32) : Buf :=
+def tryCounter (s : Buf) (layer tree leaf dst counter : UInt32) : Buf :=
   let s := digestAt (put32 s 758 counter) 700 62 3100
   if digitSum s 0 0 = 340 then
     let s := wotsValues s layer tree leaf true

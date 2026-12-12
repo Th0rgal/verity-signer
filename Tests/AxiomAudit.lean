@@ -46,6 +46,7 @@ import Spec.Fast.Secrets
 import Spec.Fast.Index
 import Spec.Fast.Counter
 import Spec.Fast.Search
+import Spec.Fast.Digits
 import Spec.Fast.Inputs
 import Spec.Fast.Journal
 import Spec.Fast.Device
@@ -457,9 +458,11 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.secret_stream
 #print axioms Spec.Fast.wots_secrets
 #print axioms Spec.Fast.fors_secrets
+#print axioms Spec.Fast.low_bits
 #print axioms Spec.Fast.index_bytes
 #print axioms Spec.Fast.index_bound
 #print axioms Spec.Fast.index_digest
+#print axioms Spec.Fast.discard_suffix
 #print axioms Spec.Fast.fors_index
 #print axioms Spec.Fast.digest_spec
 #print axioms Spec.Fast.layer_positions
@@ -470,6 +473,13 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.increment_writes
 #print axioms Spec.Fast.select_spec
 #print axioms Spec.Fast.randomizer_spec
+#print axioms Spec.Fast.nibble_pair
+#print axioms Spec.Fast.digit_sum_loop
+#print axioms Spec.Fast.digit_sum
+#print axioms Spec.Fast.counter_digits
+#print axioms Spec.Fast.try_counter_spec
+#print axioms Spec.Fast.wots_counter_spec
+#print axioms Spec.Fast.chain_digit
 #print axioms Spec.Fast.context_writes
 #print axioms Spec.Fast.Writes.extend
 #print axioms Spec.Fast.randomizer_input

@@ -33,9 +33,13 @@ slow; prefer QEMU for full signatures. Outputs in `build/chain/` include host `.
 RV32 `signer.o`, stack `signer.su`, `chain.map`, `chain.dis`, `chain.elf`, `chain.nm`
 and the flat `chain.bin` loaded at `0x10000`. No firmware packaging or device I/O.
 
-`digest.sh` relinks the same bitcode with only digest and index entry points for direct
+`digest.sh` relinks the same bitcode with digest, index and search entry points for direct
 RV32 testing. It compares all 17 indices, digest and untouched arena bytes against Python
 for 66 inputs, then routes each of 256 isolated bits including all masked positions.
+It also tests each bit's WOTS digit weight and invokes both searches near exhaustion,
+including a carry from 18 bytes of `ff` to zero. The two successful WOTS cases compare
+the entire 652-byte result with Python chains. These tests inject a starting counter,
+not four billion iterations. The extra entry points are not exposed by `run.sh`.
 
 `host.sh` consumes the `.ll` emitted by `run.sh`. It uses the test-only `host.c` entry
 point, which accepts seeds from stdin. Its default mode bypasses authorization and its

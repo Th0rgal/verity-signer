@@ -71,6 +71,10 @@ device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readbac
   22-byte address. The fast path uses a zero-extended 32-bit tree number.
 - `wots_secrets` and `fors_secrets`: SHAKE expansion in the arena yields the reference
   secret blocks for each WOTS key and all 16 FORS columns, before chain or tree processing.
+- `wots_counter_spec`: the WOTS signing entry point reaches the chain computation with
+  the first reference counter and its 36 digits, or sets the failure flag on exhaustion.
+  `chain_digit` relates the high/low nibble selection to each reference chain length.
+  The proof does not yet compose all 36 chain results into a WOTS signature.
 - `randomizer_spec`: given the stored standard key fields and a clear error flag, the
   fast signer selects the same first acceptable randomizer, leaf and FORS indices as
   `LeanKey.randomizer`, or fails after the same 2^32 attempts. This covers the initial

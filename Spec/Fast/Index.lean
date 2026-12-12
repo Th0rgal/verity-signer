@@ -25,7 +25,7 @@ private theorem mask_bit (bits pos : Nat) : (2 ^ bits - 1 : Nat).testBit pos = d
       rw [Nat.testBit_succ, show (2 ^ bits * 2 - 1) / 2 = 2 ^ bits - 1 by omega, prior]
       simp
 
-private theorem low_bits (word : UInt32) (bits : Nat) (maskWord : UInt32)
+theorem low_bits (word : UInt32) (bits : Nat) (maskWord : UInt32)
     (same : maskWord.toNat = 2 ^ bits - 1) :
     (word &&& maskWord).toNat = word.toNat % 2 ^ bits := by
   rw [UInt32.toNat_and, same]
@@ -90,7 +90,7 @@ theorem index_digest (s : Buf) (randomizer pubSeed root message : LeanKey.Bytes)
   simp only [index_bytes, LeanKey.digest, ← input, ← digest_hash,
     (digest_window _).1, (digest_window _).2]
 
-private theorem discard_suffix (front tail : LeanKey.Bytes) :
+theorem discard_suffix (front tail : LeanKey.Bytes) :
     LeanKey.toNat (front ++ tail) / 256 ^ tail.length = LeanKey.toNat front := by
   induction tail generalizing front with
   | nil => simp

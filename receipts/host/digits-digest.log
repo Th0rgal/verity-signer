@@ -1,0 +1,15 @@
+formal/Scheme/Spec.lean: OK
+formal/Tests/Spec.lean: OK
+formal/Tests/Vectors.lean: OK
+evm/sphincs.py: OK
+LICENSE-MIT: OK
+LICENSE-APACHE: OK
+0774062c9eff6a463809f17399315373396de2af6603cd21a35e14221ab56e6b  chain.bin
+PASS RV32 digest: 66 framed inputs, Python hash, all 17 indices and untouched bytes
+PASS RV32 digest: 256 one-hot inputs including discarded bits and every column boundary
+PASS RV32 WOTS: 256 one-hot digest weights, including unused suffix
+PASS RV32 WOTS: message=0 first=None flag=1
+PASS RV32 WOTS: message=33 first=4294967294 flag=0
+PASS RV32 WOTS: message=61 first=4294967295 flag=0
+PASS RV32 randomizer: attempt=4294967295 flag=1
+PASS RV32 randomizer: attempt=4294967294 flag=0

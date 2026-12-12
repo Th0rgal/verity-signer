@@ -1,5 +1,23 @@
 # DGX checkpoint, 2026-12-12
 
+## WOTS counter and search boundary checks
+
+`Spec.Fast.Digits` proves the 62-byte WOTS+C preimage, 36 nibble weights, bounded
+accumulation and the least qualifying counter from any UInt32 starting value.
+`wots_counter_spec` starts at zero from the actual arena address and message. Its
+success case identifies the digest presented to `wotsValues` and the counter prefix;
+the 36-chain computation itself is still explicit in the conclusion. Failure sets
+byte 646. This is a refinement of the local mathematical port, not a timing bound.
+
+Upstream main revisions fetched unchanged from the tool pins below. Turbo-lean built
+401 artifacts (`c7daaeb2e978..`); 461 declarations audited within `{propext, Quot.sound}`.
+`run.sh` passed with unchanged `signer.o`, `chain.bin` and `chain.elf` hashes as in the
+randomizer receipt. No long signing run repeated. `digits-digest.log` identifies the
+separate RV32 test image from `digest.sh`. In addition to digit weights and the two
+randomizer outcomes, the WOTS probes start at 4294967294, with message integers 0,
+33 and 61. The pinned Python oracle gives digit sums (312,238), (340,254) and (237,340)
+respectively. Both successful signatures matched all 652 bytes. No hardware I/O.
+
 ## Public fixture journal blocks
 
 Turbo-lean built 395 artifacts (`25ec3c224bf8..`), 452 declarations passed the audit

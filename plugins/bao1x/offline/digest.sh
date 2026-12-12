@@ -6,6 +6,7 @@ cd plugins/bao1x/build
 mkdir -p digest
 cd digest
 exports=l_LeanKey_Fast_digestAt,l_LeanKey_Fast_forsIndex,l_LeanKey_Fast_indexF,arena
+exports+=,l_LeanKey_Fast_digitSum,l_LeanKey_Fast_tryCounter,l_LeanKey_Fast_selectF
 opt-18 -passes='internalize,globaldce' -internalize-public-api-list="$exports" ../chain/all-rv.bc -o digest.bc
 clang-18 --target=riscv32-unknown-none-elf -march=rv32imac -mabi=ilp32 -ffreestanding -c \
     -O3 -mllvm -unroll-threshold=3000 -fstack-usage digest.bc -o digest.o
