@@ -12,6 +12,7 @@ LeanKey targets the standard profile of ethereum/lean-sphincs on the Baochip-1x 
 | [Silicon bring-up](docs/SILICON_BRINGUP.md) | Factory audit and signed boot image |
 | [Protocol](Spec/Protocol.lean), [framing](Spec/Framing.lean) | Firmware refinement targets |
 | [Signer refinement](Spec/Fast/Sign.lean), [layers](Spec/Fast/Layers.lean) | Fixed-buffer signer and journal-gated reply against the local Lean scheme |
+| [Upstream bridge](verification/UpstreamDevice.lean), [arena policy](verification/Arena.lean) | Exact upstream keygen and signing result, authorization and every final arena byte |
 | [Q1 dossier](receipts/quorum/gate-Q1-protocol.md) | Current scope, mutants, limits and review history |
 | [Offline demo](plugins/bao1x/offline/README.md) | CLI, adapter, journal and USB replay without a board |
 
@@ -125,9 +126,14 @@ The new signer has not run on the board yet.
 - The refinement from firmware to the device model, rollback of the flash store, physical side channels and glitch resistance are trusted or out of scope, as listed in the Q1 dossier.
 - Timing, power, EM, debug access, entropy, physical erasure, interrupted USB writes, the compiler,
   and real display and storage behavior are not proved. A packet is already delimited in the model.
-  The local port is tested against upstream, not proved universally equivalent to its oracle monad.
+  The upstream bridge fixes forward queries to Keccak-f. It does not transfer a random-permutation security bound to the hardware.
 
 ## Checks
+
+For the mathematical bridge, put a clean `ethereum/lean-sphincs` checkout at
+`../lean-sphincs` at the revision in `refs/lean-sphincs/PIN`. Run
+`bash scripts/check_upstream.sh` with Lean 4.36.0. This separate check imports
+the actual upstream scheme, not copied definitions. It does not test the board.
 
 The host client in `scripts/device_sign.py` sends one request with no retry. It checks the
 pinned Python verifier and verifies the entire signature before output. Prefer `--output signature.bin`

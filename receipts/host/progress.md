@@ -13,13 +13,30 @@ bash scripts/check_upstream.sh
 ```
 
 The upstream `Scheme.Spec` build completed. The separate bridge builds into
-a fresh directory, without adding Mathlib to firmware. All ten printed roots
-reported only `propext, Quot.sound`. The SHAKE proof uses a constructive
+a fresh directory, without adding Mathlib to firmware. All accepted roots
+use at most `propext, Quot.sound`. The SHAKE proof uses a constructive
 indexed vector lemma to avoid a `Classical.choice` dependency. The oracle
 witness shows the forward assumption is inhabited, not that any inverse is
 correct. The results quantify over all other deterministic oracle answers.
 The exhaustion mutant is returning any successful counter with zero tries.
-No complete upstream signing or executable refinement follows yet.
+
+`keyed_sign_upstream` now connects the fixed-buffer signer to upstream keygen
+and signing, including `none`. `public_key_upstream` covers the 36 public
+bytes. `chunks_eq` covers every positive width, including partial tails;
+`reject_zero_width` checks the known difference at zero. `entire_arena`
+relates every byte after `completeDemo` to the public gate and upstream result.
+On refusal or search failure only byte 646 is nonzero (value 1). On success
+only the signature interval `[23000,28646)` may be nonzero. The final-ticket,
+stale-readback and exhaustion checks use actual slot pairs. These are Lean
+value semantics, not an erase guarantee for RAM, registers or compiler spills.
+
+The upstream `verifyLayer`, FORS and WOTS reconstruction bridges passed.
+A separate comparison of the full verifier typechecked but was excluded from
+acceptance: `#print axioms leanSphincs.Spec.verify` itself printed `propext,
+Classical.choice, Quot.sound` via the UInt8 order instance used for `==`.
+No allowlist change. `release_upstream` instead proves the exact upstream
+signature verifies with `LeanKey.verify`, which uses decidable byte equality.
+No inference to native code execution or physical confirmation is made.
 
 ## Linked selector, offline only
 

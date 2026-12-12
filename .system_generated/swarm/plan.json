@@ -1,7 +1,9 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Boyle": "WOTS and verifier layers complete; upstream final equality requires choice",
+  "Planck": "index and key generation complete; isolated RV32 Sail tuple-register generation experiment",
   "Goodall": "RV32 and upstream inventories, constructive SHAKE bridge (completed)",
-  "Carver": "public RV32 Sail research and isolated generation feasibility in /tmp/leankey-sail-gen",
+  "Carver": "initial RV32 Sail generation investigation (handed off to Planck)",
   "Q2-Codex": "read-only offline preflight at 4f75f63 (completed, Q2 BLOCK)",
   "Q2-Opus": "read-only offline preflight at 4f75f63 (completed, Q2 BLOCK)",
   "Einstein": ["LeanKey/Framing.lean", "Spec/Framing.lean", "Tests/Framing.lean"],

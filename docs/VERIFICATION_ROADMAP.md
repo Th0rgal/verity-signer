@@ -5,7 +5,7 @@ image emit only the authorized scheme result and consume each attempt before
 signing, including failures, cancellation and reset? Not established yet.
 
 ```text
-Upstream Lean scheme   ...   local Lean reference
+Upstream Lean scheme ------- local Lean reference
                                   | keyed_sign
 Host -> framing -> policy -> fixed-buffer signer -> gated reply
                        |          |
@@ -20,12 +20,15 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
 
 ## Checked connections
 
-* [Upstream](../verification/Oracle.lean): with upstream `Scheme.Spec` imported,
-  the fixed-buffer address writer, Keccak permutation, Keccak-256 and SHAKE256
-  match upstream. For any deterministic oracle answering forward queries with
-  Keccak-f, the optimized WOTS chain matches the upstream computation and the
-  local counter search matches upstream for any attempt bound, including zero.
-  This is functional agreement, not the random-permutation security theorem.
+* [Upstream](../verification/UpstreamDevice.lean): `keyed_sign_upstream` proves
+  equality of the entire optional output for every input arena against the
+  imported `Scheme.Spec.keygen` and `sign` with `b=10`. Forward queries use
+  Keccak-f; other deterministic oracle answers are arbitrary. This is functional
+  agreement, not the random-permutation security theorem.
+* [Arena](../verification/Arena.lean): `enters_iff` characterizes the gate by
+  message, length, press, coherent counters, remaining budget and exact updated
+  pair. `entire_arena` determines all 65,536 final bytes from the authorized
+  result or refusal. Neither intermediate memory nor real DMA is covered.
 * [Signer](../Spec/Fast/Sign.lean): all initial arenas, local key generation,
   full success bytes or bounded failure. The journal release result concerns
   the fixed demo message after an acknowledged reservation, not arbitrary
@@ -40,8 +43,9 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
 
 ## Trust still to eliminate
 
-1. Extend the oracle bridge through chunking, secret expansion, complete WOTS,
-   FORS, key generation, signing and verification, including all failure paths.
+1. Reconcile upstream's final verifier equality with the restricted axiom
+   policy. The upstream verifier itself imports `Classical.choice`; the checked
+   release theorem uses upstream signing and the local constructive verifier.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
    the caller ABI. Extend validation to branches, loops, stack, data memory,
