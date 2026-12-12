@@ -328,6 +328,42 @@ all 17 active lanes and all eight positions. `python3 scripts/validate_rv32_ack.
 rejected 172 mutations, 19 in `xorLanes`. Five ELF mapping tests passed.
 See the [Sail checks](../sail/README.md) for the separate action comparisons.
 
+### Complete eight-byte state read
+
+`LaneSweep.walk` composes the repeated instruction blocks from a list of
+registers and spill offsets. Each step checks the ADDI, the linked runtime
+call, an optional offset spill, the address addition and the three-instruction
+pointer spill, byte load and value spill. The last address uses C.ADD into
+`s1` rather than ADD into `a0`. The 95 steps from `0x60064146` include ANDI,
+four 13-step blocks and three 14-step blocks. They preserve all bytes below
+the stack separation boundary. The earlier index and first load add five
+steps. These are modeled instructions, not cycle measurements.
+
+`linkedStateRead` specializes `StateRead.refines` to the same ELF fetch map
+and a concrete sample permission map and sp `1629486784`. For any represented
+arena and any lane 0 through 16, the eight words at stack offsets 60, 56,
+44, 40, 36, 32, 28 and 24 reconstruct the source `Fast.ld` in little-endian
+order. It does not assume any initial spill contents. A one-bit example
+distinguishes swapping the first two slots. This is a mathematical reading
+of the spills, not an instruction claiming to assemble a 64-bit register.
+
+`linkedDispatch` reaches the same end PC `0x60064212` from `completeDemo`
+on the authorized path. The earlier clear makes this lane zero. The separate
+arbitrary-data theorem prevents that special case from hiding an endian or
+offset mistake. `StateRead.live` recovers the next block's registers from the
+execution, including source offset 700, length 72 and the final-block bit.
+No input bytes, padding or XOR after this point are certified yet.
+
+On the unchanged `32c56c70` RAM fixture, `bash scripts/check_upstream.sh --rv32`
+passed with 237 module roots and six generated roots using only the allowed
+axioms. The layout check uses an explicit optional spill test rather than a
+library membership decision that pulled in `Classical.choice`. Reducing the
+seven PCs before kernel evaluation avoids the excessive memory use observed
+with the unsimplified certificate. `python3 scripts/validate_rv32_ack.py`
+rejected 184 mutations, including 12 new changes to the mask, offset, call,
+spill and address instructions. `python3 scripts/test_rv32_target.py` passed
+all five mapping tests. No board operation or storage write was attempted.
+
 `layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
 `l_LeanKey_Fast_Journal_target` at PC `0x60074090`, file offset `0x13ed0`,
 `33b5a5008280` (`sltu a0,a1,a0; c.jr ra`). `linkedTarget` and

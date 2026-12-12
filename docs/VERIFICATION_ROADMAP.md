@@ -80,9 +80,14 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
 * [First lane](../verification/RV32FirstLane.lean): `dispatch` extends that
   path through the 176-byte frame, active-lane and pointer branches, index
   shift and first byte load. At `0x60064146` the loaded value is zero and
-  the entire arena is unchanged. The [load proof](../verification/RV32LaneLoad.lean)
-  applies to eight linked spill/load/spill triples, but only the first has
-  been reached from the dispatcher. The others still need their input states.
+  the entire arena is unchanged.
+* [State read](../verification/RV32StateRead.lean): starting at `0x60064138`
+  with any active lane index, arena base and safe stack, the linked code
+  loads all eight state bytes. The eight stack words reconstruct `Fast.ld`
+  for arbitrary represented data. [Dispatcher composition](../verification/RV32LaneDispatch.lean)
+  establishes the path to `0x60064212` for the first lane. `StateRead.live`
+  identifies the region, final-block flag and byte offsets for the next step.
+  It does not show that the code has read the input region or performed XOR.
   `check_upstream.sh --rv32` specializes the dispatcher to the ELF fetch witness.
   This still trusts extraction, loading and the partial RV32 model.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
@@ -149,7 +154,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    release theorem uses upstream signing and the local constructive verifier.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen from `0x60064146` through lane
+   the outer caller ABI. Continue keygen from `0x60064212` through lane
    absorption, permutation, squeeze and tree construction. Connect `signF`
    to its return. Cover
    verification, internal failures and the remaining runtime.

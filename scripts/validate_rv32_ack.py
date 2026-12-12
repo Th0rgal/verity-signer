@@ -12,7 +12,8 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32AddressFields', 'RV32PutWord', 'RV32DomainStore',
                   'RV32SeedBlock', 'RV32ShakeEntry', 'RV32SpongeFrame', 'RV32SpongeSetup',
                   'RV32BoxSeries', 'RV32Memset', 'RV32AbsorbCall',
-                  'RV32XorFrame', 'RV32XorSetup', 'RV32XorIndex', 'RV32LaneLoad']
+                  'RV32XorFrame', 'RV32XorSetup', 'RV32XorIndex', 'RV32LaneLoad',
+                  'RV32LaneAdvance', 'RV32LaneSweep']
 
 
 def check_axioms(output, roots):
@@ -107,7 +108,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32LaneValue\n'
+        imports += 'import verification.RV32StateRead\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -209,6 +210,11 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
                 f'simp only [Loaded, {", ".join(definitions)}, UInt32.reduceAdd]\n'
                 "  repeat' apply And.intro\n  all_goals decide +kernel")
         certificates['xorLoads'] = ('LaneLoad.Layout witness', 'decide +kernel')
+        certificates['laneSweep'] = ('LaneSweep.Layout witness', '''simp only [LaneSweep.Layout,
+    LaneSweep.check, LaneSweep.parts, LaneSweep.Part.next, LaneSweep.Part.loadPC,
+    LaneSweep.Part.addPC, Option.isSome, Bool.false_eq_true, ↓reduceIte, UInt32.reduceAdd,
+    Bool.and_eq_true, decide_eq_true_eq, List.isEmpty, and_true]
+  decide +kernel''')
         certificates['sealTrap'] = ('Loaded witness 0x60066090 [0, 0]',
                                     'simp only [Loaded, UInt32.reduceAdd]\n  decide +kernel')
         for pc, lower in [(0x60073f26, 0x51a), (0x60073f40, 0x500),
@@ -239,7 +245,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             certificates[f'box{index}'] = (f'BoxSeries.Code witness {index}', 'decide +kernel')
         for name, (claim, proof) in certificates.items():
             if extended_mutant is None or name == extended_mutant:
-                if name == 'domain':
+                if name in ('domain', 'laneSweep'):
                     source += '\nset_option maxRecDepth 4096 in\nset_option maxHeartbeats 2000000 in\n'
                 source += f'\ntheorem linked_{name} : {claim} := by\n  {proof}\n'
     if not mutant:
@@ -311,6 +317,7 @@ theorem simultaneous : Message.Layout witness ∧ Reject.Layout witness ∧
       inlineEntry, inlineBytes, UInt32.reduceAdd]
     repeat' first | apply And.intro | exact True.intro | decide +kernel
 #print axioms simultaneous
+#print axioms linked_laneSweep
 '''
     if bridge:
         source += '''
@@ -331,32 +338,40 @@ theorem linkedFirstBlock : FirstBlock.Code witness := by
 theorem linkedFirstLane : FirstLane.Code witness :=
   ⟨linkedFirstBlock, linked_xorFrame, linked_xorSetup, linked_xorIndex, linked_xorLoads⟩
 
+open LeanNative LeanKey.Fast in
+theorem linkedStateRead (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf)
+    (rep : Frame.Represents data input) (lane : UInt32) (active : lane < 17)
+    (ready : LaneSweep.Ready regs 1629486784 lane) :
+    ∃ final, RV32Memory.run witness Frame.sampleRam 100 ⟨⟨XorIndex.entry, regs⟩, data⟩ = some final ∧
+      final.cpu.pc = 0x60064212 ∧ Frame.Represents final.data input ∧
+      LanePack.Values final.data 1629486784 input lane ∧
+      LaneDispatch.packed final.data 1629486784 = ld input lane (UInt32.lt_trans active (by decide)) := by
+  have stack := LaneDispatch.stack_witness (Frame.sampleRegs 0x611ffff0) rfl
+  obtain ⟨_, _, _, addr, byteSlot, apart⟩ := stack.first.inner
+  exact StateRead.refines linked_xorIndex linked_xorLoads.1 linked_laneSweep
+    linkedFirstBlock.clear.runtime Frame.stack_witness.2.2.1 apart
+    ⟨addr, byteSlot, stack.safe⟩ input rep lane active ready
+
 open LeanNative LeanKey.Fast LeanKey.Upstream _root_.Spec.Fast in
 theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
-    (regs : Frame.Regs) (stack : FirstLane.Stack allowed regs) (data : RV32Memory.Bytes)
+    (regs : Frame.Regs) (stack : LaneDispatch.Stack allowed regs) (data : RV32Memory.Bytes)
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.run witness allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        FirstLane.LoadedByte regs data input final ∧
-        (final.cpu.regs 10).toUInt64 =
-          byte (zeroF (KeygenSponge.prepared input) 0) 0 0 (by decide) (by decide) ∨
+        LaneDispatch.LoadedLane regs data input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        RefusalReturn regs data final) := by
-  obtain ⟨steps, final, ran, result⟩ :=
-    FirstLane.dispatch linkedFirstLane allowed permits regs stack data input rep ptr
-  refine ⟨steps, final, ran, ?_⟩
-  rcases result with ⟨authorized, loaded⟩ | denied
-  · exact .inl ⟨authorized, loaded, LaneLoad.first loaded⟩
-  · exact .inr denied
+        RefusalReturn regs data final) :=
+  LaneDispatch.dispatch linkedFirstLane linked_laneSweep allowed permits regs stack data input rep ptr
 #print axioms linkedFirstBlock
 #print axioms linkedFirstLane
+#print axioms linkedStateRead
 #print axioms linkedDispatch
 '''
     output = check_source(env, source, mutant)
     if not mutant:
-        check_axioms(output, ['simultaneous'])
+        check_axioms(output, ['simultaneous', 'linked_laneSweep'])
     if bridge:
-        check_axioms(output, ['linkedFirstBlock', 'linkedFirstLane', 'linkedDispatch'])
+        check_axioms(output, ['linkedFirstBlock', 'linkedFirstLane', 'linkedStateRead', 'linkedDispatch'])
 
 
 def main():
@@ -452,6 +467,12 @@ def main():
             (0x60064160, 'xorLoads'), (0x6006417c, 'xorLoads'), (0x60064198, 'xorLoads'),
             (0x600641b4, 'xorLoads'), (0x600641d2, 'xorLoads'), (0x600641f0, 'xorLoads'),
             (0x6006420c, 'xorLoads'), (0x60064210, 'xorLoads'),
+            (0x60064146, 'laneSweep'), (0x6006414a, 'laneSweep'),
+            (0x6006414e, 'laneSweep'), (0x60064152, 'laneSweep'),
+            (0x60064156, 'laneSweep'), (0x6006415a, 'laneSweep'),
+            (0x60064166, 'laneSweep'), (0x60064178, 'laneSweep'),
+            (0x600641ce, 'laneSweep'), (0x600641ec, 'laneSweep'),
+            (0x600641f6, 'laneSweep'), (0x60064208, 'laneSweep'),
             (0x6006577c, 'blockTest'), (0x60065780, 'blockTest'),
             (0x600657ca, 'shortBlock'), (0x600657d6, 'shortBlock'), (0x600657df, 'shortBlock'),
             (0x60064dd6, 'spongeFrame'), (0x60064df0, 'spongeFrame'),
@@ -463,7 +484,7 @@ def main():
             (0x60074256, 'memset'), (0x6007425c, 'memset'), (0x6007425e, 'memset'),
             (0x60074260, 'memset'), (0x60074263, 'memset'),
         ]:
-            if certificate.startswith('xor'):
+            if certificate.startswith('xor') or certificate == 'laneSweep':
                 altered = bytearray(xor_prefix)
                 altered[changed_pc - xor_pc] ^= 0x10
                 mutation = dict(xor_code=altered)

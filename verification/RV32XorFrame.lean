@@ -129,10 +129,10 @@ def Intact (regs : Regs) (data : RV32Memory.Bytes) : Prop :=
   RV32Word.load data (sp regs + 128) = regs 26 ∧
   RV32Word.load data (sp regs + 124) = regs 27
 
-private def byteOffset (slot : UInt32) (i : Fin 4) :=
+def byteOffset (slot : UInt32) (i : Fin 4) :=
   if i = 0 then slot else slot + UInt32.ofNat i.val
 
-private theorem load_other (data : RV32Memory.Bytes) (base offset slot value : UInt32)
+theorem load_other (data : RV32Memory.Bytes) (base offset slot value : UInt32)
     (apart : ∀ i j : Fin 4, byteOffset slot i ≠ byteOffset offset j) :
     RV32Word.load (RV32Word.store data (base + offset) value) (base + slot) =
       RV32Word.load data (base + slot) := by

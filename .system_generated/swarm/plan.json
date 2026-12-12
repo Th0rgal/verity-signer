@@ -1,5 +1,8 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Boyle-lane": "verification/RV32LaneAdvance.lean (completed)",
+  "Gibbs-lane": "verification/RV32LanePack.lean, RV32LaneSlots.lean, XorFrame.load_other visibility (completed)",
+  "Hooke-lane": "scripts/validate_rv32_ack.py, eight-byte lane load (completed)",
   "Leibniz-xor": "verification/RV32XorFrame.lean, verification/RV32XorIndex.lean (completed)",
   "Popper-xor": "verification/RV32XorSetup.lean (completed)",
   "Carson-sponge": "verification/RV32SpongeFrame.lean (completed)",
