@@ -1,5 +1,7 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Leibniz-xor": "verification/RV32XorFrame.lean, verification/RV32XorIndex.lean (completed)",
+  "Popper-xor": "verification/RV32XorSetup.lean (completed)",
   "Carson-sponge": "verification/RV32SpongeFrame.lean (completed)",
   "Godel-sponge": "verification/RV32SpongeSetup.lean (completed)",
   "Curie-clear": "verification/RV32Memset.lean (completed)",

@@ -62,6 +62,56 @@ theorem sltu_effect (src1 src2 dst : LeanRV32D.regidx) :
   simp only [sltu]
   rfl
 
+theorem andi_effect (src dst : LeanRV32D.regidx) (imm : BitVec 12) :
+    execute_ITYPE imm src dst .ANDI = (do
+      let mask := UInt32.ofBitVec (sign_extend (m := 32) imm)
+      wX_bits dst (← do
+        let value ← rX_bits src
+        pure (Op.and.eval (UInt32.ofBitVec value) mask).toBitVec)
+      pure RETIRE_SUCCESS) := by rfl
+
+theorem sltiu_effect (src dst : LeanRV32D.regidx) (imm : BitVec 12) :
+    execute_ITYPE imm src dst .SLTIU = (do
+      let bound := UInt32.ofBitVec (sign_extend (m := 32) imm)
+      wX_bits dst (← do
+        let value ← rX_bits src
+        pure (Op.sltu.eval (UInt32.ofBitVec value) bound).toBitVec)
+      pure RETIRE_SUCCESS) := by
+  simp only [sltu]
+  rfl
+
+theorem compressed_shifts (src : LeanRV32D.regidx) (compact : LeanRV32D.cregidx)
+    (amount : BitVec 6) :
+    execute_C_SLLI amount src = .ExecuteAs (.SHIFTIOP (amount, src, src, .SLLI)) ∧
+    execute_C_SRLI amount compact = .ExecuteAs
+      (.SHIFTIOP (amount, creg2reg_idx compact, creg2reg_idx compact, .SRLI)) := ⟨rfl, rfl⟩
+
+private theorem shift_amount : ∀ amount : Fin 32,
+    (Sail.BitVec.extractLsb (BitVec.ofNat 6 amount.val) (log2_xlen - 1) 0 : BitVec 5).toNat =
+      ((UInt32.ofNat amount.val).toBitVec % 32).toNat := by decide +kernel
+
+theorem shift_values (value : BitVec 32) (amount : Fin 32) :
+    let bits := (Sail.BitVec.extractLsb (BitVec.ofNat 6 amount.val) (log2_xlen - 1) 0 : BitVec 5)
+    Sail.shift_bits_left value bits = (UInt32.ofBitVec value <<< UInt32.ofNat amount.val).toBitVec ∧
+    Sail.shift_bits_right value bits = (UInt32.ofBitVec value >>> UInt32.ofNat amount.val).toBitVec := by
+  dsimp only
+  simp only [Sail.shift_bits_left, Sail.shift_bits_right, UInt32.toBitVec_shiftLeft,
+    UInt32.toBitVec_shiftRight, BitVec.shiftLeft_eq', BitVec.ushiftRight_eq', shift_amount, and_self]
+
+theorem shift_effect (src dst : LeanRV32D.regidx) (amount : Fin 32) :
+    execute_SHIFTIOP (BitVec.ofNat 6 amount.val) src dst .SLLI = (do
+      wX_bits dst (← do
+        let value ← rX_bits src
+        pure (UInt32.ofBitVec value <<< UInt32.ofNat amount.val).toBitVec)
+      pure RETIRE_SUCCESS) ∧
+    execute_SHIFTIOP (BitVec.ofNat 6 amount.val) src dst .SRLI = (do
+      wX_bits dst (← do
+        let value ← rX_bits src
+        pure (UInt32.ofBitVec value >>> UInt32.ofNat amount.val).toBitVec)
+      pure RETIRE_SUCCESS) := by
+  simp only [← (shift_values _ amount).1, ← (shift_values _ amount).2]
+  exact ⟨rfl, rfl⟩
+
 theorem jr_expansion (src : LeanRV32D.regidx) :
     execute_C_JR src = .ExecuteAs (.JALR (0#12, src, .Regidx 0#5)) := by rfl
 
@@ -103,6 +153,11 @@ end LeanKey.SailValues
 #print axioms LeanKey.SailValues.branch_pc
 #print axioms LeanKey.SailValues.reversed_mutant
 #print axioms LeanKey.SailValues.sltu_effect
+#print axioms LeanKey.SailValues.andi_effect
+#print axioms LeanKey.SailValues.sltiu_effect
+#print axioms LeanKey.SailValues.compressed_shifts
+#print axioms LeanKey.SailValues.shift_values
+#print axioms LeanKey.SailValues.shift_effect
 #print axioms LeanKey.SailValues.jr_expansion
 #print axioms LeanKey.SailValues.return_target
 #print axioms LeanKey.SailValues.return_effect

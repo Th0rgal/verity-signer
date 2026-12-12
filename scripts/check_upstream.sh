@@ -23,7 +23,8 @@ if [[ ${1:-} == --rv32 ]]; then
            RV32PutWord RV32PutDomain RV32AddressTail RV32Address RV32SeedBlock
            RV32DomainStore RV32DomainValue RV32ShakeEntry RV32KeygenSponge
            RV32BoxSeries RV32ZeroLanes RV32SpongeFrame RV32SpongeSetup RV32Memset RV32SpongeClear
-           RV32AbsorbCall RV32ShortAbsorb RV32FirstBlock)
+           RV32AbsorbCall RV32ShortAbsorb RV32FirstBlock RV32XorFrame RV32XorSetup
+           RV32XorIndex RV32LaneLoad RV32FirstLane RV32LaneValue)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--rv32]' >&2
     exit 2

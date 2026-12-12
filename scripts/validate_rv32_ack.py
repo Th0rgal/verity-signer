@@ -11,7 +11,8 @@ from validate_rv32_target import DEFAULT, ROOT, extract
 PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32AddressFields', 'RV32PutWord', 'RV32DomainStore',
                   'RV32SeedBlock', 'RV32ShakeEntry', 'RV32SpongeFrame', 'RV32SpongeSetup',
-                  'RV32BoxSeries', 'RV32Memset', 'RV32AbsorbCall']
+                  'RV32BoxSeries', 'RV32Memset', 'RV32AbsorbCall',
+                  'RV32XorFrame', 'RV32XorSetup', 'RV32XorIndex', 'RV32LaneLoad']
 
 
 def check_axioms(output, roots):
@@ -91,7 +92,8 @@ theorem linkedWipe : entry = {pc} ∧ image = {list(code)} := by decide +kernel
 
 def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=False,
                extended_mutant=None, *, keygen_pc, keygen_code, address_pc, address_code, seal_pc,
-               seal_code, sign_pc, sponge_pc, sponge_code, memset_pc, memset_code, bridge=False):
+               seal_code, sign_pc, sponge_pc, sponge_code, memset_pc, memset_code,
+               xor_pc, xor_code, bridge=False):
     extended = not mutant or extended_mutant is not None
     imports = ('import verification.RV32KeygenFrame\nimport verification.RV32KeygenInit\n'
                'import verification.RV32CryptoReject\nimport verification.RV32Reject\n'
@@ -105,7 +107,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32FirstBlock\n'
+        imports += 'import verification.RV32LaneValue\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -117,6 +119,7 @@ def linkedFinish : List (List UInt8) := {chunks(finish_code)}
 def linkedAddress : List (List UInt8) := {chunks(address_code)}
 def linkedKeygen : List (List UInt8) := {chunks(keygen_code)}
 def linkedSponge : List (List UInt8) := {chunks(sponge_code)}
+def linkedXor : List (List UInt8) := {chunks(xor_code)}
 def witness : Fetch := fun addr =>
   if {finish_pc} ≤ addr ∧ addr < {finish_pc + len(finish_code)} then
     let offset := (addr - {finish_pc}).toNat
@@ -132,6 +135,9 @@ def witness : Fetch := fun addr =>
   else if {sponge_pc} ≤ addr ∧ addr < {sponge_pc + len(sponge_code)} then
     let offset := (addr - {sponge_pc}).toNat
     (linkedSponge[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
+  else if {xor_pc} ≤ addr ∧ addr < {xor_pc + len(xor_code)} then
+    let offset := (addr - {xor_pc}).toNat
+    (linkedXor[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
   else if {memset_pc} ≤ addr ∧ addr < {memset_pc + len(memset_code)} then
     ({list(memset_code)} : List UInt8)[(addr - {memset_pc}).toNat]?
   else if addr < {base} then ({list(box_code)} : List UInt8)[(addr - {box_pc}).toNat]?
@@ -193,12 +199,16 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             ('memset', 'Memset.entry', 'Memset.image'),
             ('blockTest', 'AbsorbCall.entry', 'AbsorbCall.test'),
             ('shortBlock', 'AbsorbCall.short', 'AbsorbCall.image'),
+            ('xorFrame', 'XorFrame.entry', 'XorFrame.header'),
+            ('xorSetup', 'XorSetup.entry', 'XorSetup.image'),
+            ('xorIndex', 'XorIndex.entry', 'XorIndex.image'),
         ]:
             definitions = [image] if pc.startswith('0x') else [pc, image]
             certificates[name] = (
                 f'Loaded witness {pc} {image}',
                 f'simp only [Loaded, {", ".join(definitions)}, UInt32.reduceAdd]\n'
                 "  repeat' apply And.intro\n  all_goals decide +kernel")
+        certificates['xorLoads'] = ('LaneLoad.Layout witness', 'decide +kernel')
         certificates['sealTrap'] = ('Loaded witness 0x60066090 [0, 0]',
                                     'simp only [Loaded, UInt32.reduceAdd]\n  decide +kernel')
         for pc, lower in [(0x60073f26, 0x51a), (0x60073f40, 0x500),
@@ -318,24 +328,35 @@ theorem linkedFirstBlock : FirstBlock.Code witness := by
   · exact linked_word2
   · exact linked_word3
 
+theorem linkedFirstLane : FirstLane.Code witness :=
+  ⟨linkedFirstBlock, linked_xorFrame, linked_xorSetup, linked_xorIndex, linked_xorLoads⟩
+
 open LeanNative LeanKey.Fast LeanKey.Upstream _root_.Spec.Fast in
 theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
-    (regs : Frame.Regs) (stack : FirstBlock.Stack allowed regs) (data : RV32Memory.Bytes)
+    (regs : Frame.Regs) (stack : FirstLane.Stack allowed regs) (data : RV32Memory.Bytes)
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.run witness allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        FirstBlock.AtXor regs data input final ∨
+        FirstLane.LoadedByte regs data input final ∧
+        (final.cpu.regs 10).toUInt64 =
+          byte (zeroF (KeygenSponge.prepared input) 0) 0 0 (by decide) (by decide) ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        RefusalReturn regs data final) :=
-  FirstBlock.dispatch linkedFirstBlock allowed permits regs stack data input rep ptr
+        RefusalReturn regs data final) := by
+  obtain ⟨steps, final, ran, result⟩ :=
+    FirstLane.dispatch linkedFirstLane allowed permits regs stack data input rep ptr
+  refine ⟨steps, final, ran, ?_⟩
+  rcases result with ⟨authorized, loaded⟩ | denied
+  · exact .inl ⟨authorized, loaded, LaneLoad.first loaded⟩
+  · exact .inr denied
 #print axioms linkedFirstBlock
+#print axioms linkedFirstLane
 #print axioms linkedDispatch
 '''
     output = check_source(env, source, mutant)
     if not mutant:
         check_axioms(output, ['simultaneous'])
     if bridge:
-        check_axioms(output, ['linkedFirstBlock', 'linkedDispatch'])
+        check_axioms(output, ['linkedFirstBlock', 'linkedFirstLane', 'linkedDispatch'])
 
 
 def main():
@@ -372,7 +393,7 @@ def main():
     if sponge_digest != digest or sponge_pc != 0x60064dd6:
         raise SystemExit('unexpected sponge mapping or ELF changed between extractions')
     sponge_prefix = sponge_body[:0x600657e0 - sponge_pc]
-    xor_digest, xor_pc, _, _ = extract(args.elf, 'l_LeanKey_Fast_xorLanes', 0xce8, binding='LOCAL')
+    xor_digest, xor_pc, _, xor_body = extract(args.elf, 'l_LeanKey_Fast_xorLanes', 0xce8, binding='LOCAL')
     if xor_digest != digest or xor_pc != 0x600640ee:
         raise SystemExit('unexpected xorLanes mapping or ELF changed between extractions')
     memset_digest, memset_pc, _, memset_code = extract(args.elf, '__wrap_memset', 42)
@@ -389,7 +410,9 @@ def main():
     if addr_digest != digest or sign_digest != digest:
         raise SystemExit('ELF changed while extracting address or signF')
     keygen_prefix = keygen_body[:0x60070dd8 - keygen_pc]
-    keygen = dict(keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,
+    xor_prefix = xor_body[:0x60064212 - xor_pc]
+    keygen = dict(xor_pc=xor_pc, xor_code=xor_prefix,
+                  keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,
                   address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc,
                   sponge_pc=sponge_pc, sponge_code=sponge_prefix, memset_pc=memset_pc, memset_code=memset_code)
     print(f'Finish PC={finish_pc:#x} file={finish_offset:#x} bytes={finish_code.hex()}')
@@ -421,6 +444,14 @@ def main():
         bind_wipe(env, box_pc, box_code, wipe_pc, wipe_code)
         bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, **keygen)
         for changed_pc, certificate in [
+            (0x600640ee, 'xorFrame'), (0x60064108, 'xorFrame'),
+            (0x60064110, 'xorSetup'), (0x60064126, 'xorSetup'),
+            (0x60064132, 'xorSetup'), (0x60064136, 'xorSetup'),
+            (0x60064138, 'xorIndex'), (0x6006413c, 'xorIndex'),
+            (0x6006413e, 'xorLoads'), (0x60064140, 'xorLoads'), (0x60064144, 'xorLoads'),
+            (0x60064160, 'xorLoads'), (0x6006417c, 'xorLoads'), (0x60064198, 'xorLoads'),
+            (0x600641b4, 'xorLoads'), (0x600641d2, 'xorLoads'), (0x600641f0, 'xorLoads'),
+            (0x6006420c, 'xorLoads'), (0x60064210, 'xorLoads'),
             (0x6006577c, 'blockTest'), (0x60065780, 'blockTest'),
             (0x600657ca, 'shortBlock'), (0x600657d6, 'shortBlock'), (0x600657df, 'shortBlock'),
             (0x60064dd6, 'spongeFrame'), (0x60064df0, 'spongeFrame'),
@@ -432,7 +463,11 @@ def main():
             (0x60074256, 'memset'), (0x6007425c, 'memset'), (0x6007425e, 'memset'),
             (0x60074260, 'memset'), (0x60074263, 'memset'),
         ]:
-            if certificate == 'memset':
+            if certificate.startswith('xor'):
+                altered = bytearray(xor_prefix)
+                altered[changed_pc - xor_pc] ^= 0x10
+                mutation = dict(xor_code=altered)
+            elif certificate == 'memset':
                 altered = bytearray(memset_code)
                 altered[changed_pc - memset_pc] ^= 0x10
                 mutation = dict(memset_code=altered)

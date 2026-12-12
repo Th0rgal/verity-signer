@@ -52,7 +52,7 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `1b092016d28d72c6febe698f3f92ea3cff4bc91b`
+For validation use its proof-only extension `8a91b5d081855254412d16153e0941545827ce8c`
 ([draft PR 231](https://github.com/Th0rgal/lean-native/pull/231)).
 Turbo baseline `c37b8c79c55054006e176c42d434d62c739fd94c`; refresh to
 `5e011cb94f8d051714e749b9a64e27e961015297` changed benchmarks only.
@@ -292,6 +292,41 @@ mutations, including the block-length test, final-block selector and call
 destination. Five ELF mapping tests passed. The three upstream main heads
 remained unchanged on refresh. The next unproved callee is `xorLanes`,
 whose linked body uses C.SLLI, C.SRLI, SLLI, ANDI and SLTIU not yet modeled.
+
+### First lane address and byte
+
+The proof extension at `8a91b5d081855254412d16153e0941545827ce8c` models
+those five instructions. `lake build LeanNativeProofs LeanNative.Semantics.RV32Memory`
+passed 479 jobs (961 pure roots and 16 existing LRAT roots). Local lint and
+turbo-lean audit-spec passed (3,421 audited); both hosted Tier-0 checks passed
+on that SHA in run `49033486542`. The refreshed turbo-lean main at
+`c1fe38dc82383c644da1af001b3819d4921bf844` did not change the release
+binary's relevant build logic. The local binary remains the baseline above.
+
+The unchanged offline `layout.elf` has SHA256
+`32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`.
+`FirstLane.dispatch` extends the accepted path by 40 modeled instructions:
+14 frame instructions, 21 for setup including the runtime call, two for
+the lane address and three to spill the address, read the byte and spill
+its zero-extended value. `XorIndex.arithmetic` checks lane offsets for all
+indices 0 through 16. The first call uses lane zero. Its stack stores do
+not alias the represented arena. `FirstLane.stack_witness` exhibits space
+for this prefix with initial sp `0x611ffff0` in the sample permission map.
+It does not establish a physical stack bound. The refusal path is unchanged.
+
+`LaneLoad.Layout` checks the eight linked triples, including the last one
+using `s1` rather than `a0` as its address. No execution of the intervening
+instructions or of the remaining seven loads follows from layout alone.
+The continuous proof stops before ANDI at `0x60064146`. No board operation
+was performed for this check.
+
+`bash scripts/check_upstream.sh --rv32` passed 220 module roots and four
+generated roots within the allowlist. `linkedDispatch` now equates the
+zero-extended `a0` with `Fast.byte` for the first byte of the cleared state.
+`LaneLoad.source` relates represented memory to the shifted source byte for
+all 17 active lanes and all eight positions. `python3 scripts/validate_rv32_ack.py`
+rejected 172 mutations, 19 in `xorLanes`. Five ELF mapping tests passed.
+See the [Sail checks](../sail/README.md) for the separate action comparisons.
 
 `layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
 `l_LeanKey_Fast_Journal_target` at PC `0x60074090`, file offset `0x13ed0`,

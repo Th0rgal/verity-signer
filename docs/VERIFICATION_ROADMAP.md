@@ -77,7 +77,13 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   `0x600640ee`. The accepted path includes the 80-byte sponge frame, 199
   runtime calls, the checked `__wrap_memset` loop and the short-input branch.
   The resulting arena agrees byte for byte with `zeroF` on the prepared input.
-  `check_upstream.sh --rv32` specializes this theorem to the ELF fetch witness.
+* [First lane](../verification/RV32FirstLane.lean): `dispatch` extends that
+  path through the 176-byte frame, active-lane and pointer branches, index
+  shift and first byte load. At `0x60064146` the loaded value is zero and
+  the entire arena is unchanged. The [load proof](../verification/RV32LaneLoad.lean)
+  applies to eight linked spill/load/spill triples, but only the first has
+  been reached from the dispatcher. The others still need their input states.
+  `check_upstream.sh --rv32` specializes the dispatcher to the ELF fetch witness.
   This still trusts extraction, loading and the partial RV32 model.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
@@ -130,7 +136,9 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   [review](../receipts/quorum/gate-Q1-protocol.md) do not certify every
   observable behavior of a concrete device.
 * [Sail values](../verification/SailValues.lean): generated RV32 unsigned
-  comparison and zero-extended SLTU values agree for all input words. The
+  comparison and zero-extended SLTU values agree for all input words. Checked
+  actions also cover ANDI, SLTIU and logical immediate shifts, including the
+  compressed shift expansions. The
   branch PC lemma checks the choice of displacement against these predicates,
   not the full Sail step. See [generation changes](../receipts/sail/README.md).
 
@@ -141,7 +149,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    release theorem uses upstream signing and the local constructive verifier.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen from `0x600640ee` through lane
+   the outer caller ABI. Continue keygen from `0x60064146` through lane
    absorption, permutation, squeeze and tree construction. Connect `signF`
    to its return. Cover
    verification, internal failures and the remaining runtime.

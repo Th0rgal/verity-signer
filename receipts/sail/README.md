@@ -8,8 +8,14 @@ RTYPE action for arbitrary register indices, preserving the order of the two
 Sail reads and the destination write. `jr_expansion` checks C.JR expands to
 JALR with zero immediate and x0 destination. Reversed operands differ at 4,7.
 `return_target` checks bit-zero clearing. `return_effect` proves the mask
-rewrite for any jump and ELP hooks, retaining failure propagation. All ten
-printed roots used at most `propext, Quot.sound` on Lean 4.36.0.
+rewrite for any jump and ELP hooks, retaining failure propagation.
+
+`shift_effect` rewrites the generated SLLI and SRLI register actions for all
+32 RV32 shift counts. `compressed_shifts` checks C.SLLI and C.SRLI expansion,
+retaining Sail's compact register mapping. `andi_effect` and `sltiu_effect`
+use the generated sign extension for every 12-bit immediate. These checks do
+not relate raw instruction fields to the Sail decoder. All 15 printed roots
+used at most `propext, Quot.sound` on Lean 4.36.0.
 
 **Not checked:** equivalence of the entire Sail model, instruction dispatcher,
 trap handling, effects interpreter, fetch, link address, ELP or device. The
@@ -54,7 +60,9 @@ bash "$key/scripts/check_sail_values.sh" "$PWD"
 ```
 
 The full sequence passed from a fresh Sail checkout, including the six file
-hash checks, 84 build jobs and ten proof roots. LeanKey and lean-native
+original hash checks, 84 build jobs and ten original proof roots. Rechecking
+the existing generated model with the extended fragment passed all 15 roots
+and an additional hash check for `Sail/Common.lean`. LeanKey and lean-native
 were existing local checkouts. The generated library warns about an
 ambiguous `PreSail` namespace in `Sail/Sail.lean`.
 
