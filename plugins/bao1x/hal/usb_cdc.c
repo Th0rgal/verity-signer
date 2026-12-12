@@ -126,6 +126,7 @@ static volatile trb_t *g_evt_last;
 static uint8_t g_evt_ccs;
 static uint8_t g_setup_tag;
 static uint8_t g_configured;
+static uint8_t g_dtr;
 static uint8_t g_cur_iface;
 static uintptr_t g_tx_pending;
 static uintptr_t g_rx_pending;
@@ -539,7 +540,9 @@ static void handle_setup_pkt(const uint8_t setup[8]) {
             ep0_buf[3] = (uint8_t)((baud >> 24) & 0xFFu);
             ep0_buf[4] = 0u; ep0_buf[5] = 0u; ep0_buf[6] = 8u;
             ep0_send(ep0_buf, wLength < 7u ? wLength : 7u);
-        } else if (bRequest == 0x22u) { /* SET_CONTROL_LINE_STATE */
+        } else if (bmReqType == 0x21u && bRequest == 0x22u && wIndex == 0u && wLength == 0u) {
+            if (g_dtr && !(wValue & 1u)) invalidate_session();
+            g_dtr = wValue & 1u;
             ep0_send(NULL, 0u);
         } else {
             ep0_stall();
@@ -568,7 +571,7 @@ void usb_cdc_init(void) {
     };
 
     g_configured = 0u;
-    g_rx_pending = g_tx_pending = g_tx_failed = 0u;
+    g_rx_pending = g_tx_pending = g_tx_failed = g_dtr = 0u;
     g_rx_head = g_rx_tail = 0u;
 
     /* Hold SE0 low so Linux sees clean USB disconnect before re-enumeration */
@@ -589,12 +592,11 @@ void usb_cdc_init(void) {
     }
     (void)dummy;
 
-    /* Zero 5 pages (20 KiB) of IFRAM1 */
-    mem_zero32((volatile uint32_t *)CRG_UDC_MEMBASE, (5u * 4096u) / 4u);
-
     UDC_REG(REG_USBCMD) &= ~((1u << 2) | 1u);
     UDC_REG(REG_USBCMD) |= (1u << 1);
     if (!reset_ready()) return;
+
+    mem_zero32((volatile uint32_t *)CRG_UDC_MEMBASE, (5u * 4096u) / 4u);
 
     UDC_REG(REG_DEVCONFIG) = 0x80u | 3u; /* High-Speed / Full-Speed */
     UDC_REG(REG_EVENTCONFIG) = (1u << 0) | (1u << 1) | (1u << 3)
@@ -764,13 +766,14 @@ int usb_cdc_write_bounded(const uint8_t *buf, size_t len, uint32_t polls) {
         if (!polls) goto failed;
         --polls;
         usb_cdc_poll();
-        if (!g_configured || g_tx_failed || !polls) goto failed;
+        if (!g_configured || g_tx_failed || g_rx_head != g_rx_tail || !polls) goto failed;
         size_t count = len < CRG_UDC_APP_BUF_LEN ? len : CRG_UDC_APP_BUF_LEN;
         mem_copy8(cdc_tx_dma_buf(), buf, count);
         ep_bulk_xfer(3u, DIR_SEND, cdc_tx_dma_buf(), count);
         while (g_tx_pending && !g_tx_failed && polls) {
             --polls;
             usb_cdc_poll();
+            if (g_rx_head != g_rx_tail) goto failed;
         }
         if (g_tx_pending || g_tx_failed || !g_configured) goto failed;
         buf += count;

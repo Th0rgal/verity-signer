@@ -1,0 +1,20 @@
+formal/Scheme/Spec.lean: OK
+formal/Tests/Spec.lean: OK
+formal/Tests/Vectors.lean: OK
+evm/sphincs.py: OK
+LICENSE-MIT: OK
+LICENSE-APACHE: OK
+QEMU artifacts: adapter-qemu.wcqa0PY4
+   text	   data	    bss	    dec	    hex	filename
+  74696	      0	  75303	 149999	  249ef	adapter.elf
+7e1a84ee789fbb6a1a8b45b6c89bc2e6293b516b4452bb9f882f711f858605c9  adapter.elf
+9823636d4b2fd90623461cd876ed55beb644efb33fa9706cfcdd42461717805e  ../adapter/device.o
+a42e09f61f29f38b5d50790c25fb7a5ebb63a6452f6ad912e6501c6ef1d4ef66  ../chain/signer.o
+173151263181345ffc691e50897918c6d7de46732eb4b28dad9d2de718c13222  ../chain/fill.o
+qemu-riscv32 version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1)
+
+real	13m0.691s
+user	13m0.527s
+sys	0m0.017s
+PASS QEMU RV32 completeDemo simulated final journal ticket c4695ca32e892dea01f77d1535bed0482204c3f65590545935a49e7d98fbca85
+PASS one-shot RV32 adapter and wipe, measured stack watermark 896/4096 bytes

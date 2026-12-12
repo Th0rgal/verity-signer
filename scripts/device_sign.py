@@ -85,7 +85,7 @@ def main():
     parser.add_argument("--public-key", required=True, help="72 hex digits from a trusted source")
     parser.add_argument("--message", required=True, type=Path, help="file containing 36 raw bytes")
     parser.add_argument("--output", type=Path, help="atomically publish a new signature file instead of stdout")
-    parser.add_argument("--timeout", type=float, default=60, help="reply deadline in seconds (default 60)")
+    parser.add_argument("--timeout", type=float, required=True, help="explicit reply deadline in seconds")
     args = parser.parse_args()
     if not 0 < args.timeout <= 3600:
         parser.error("timeout must be positive and at most 3600 seconds")

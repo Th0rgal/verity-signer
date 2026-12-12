@@ -41,7 +41,9 @@ class DeviceSignTest(unittest.TestCase):
                 stale=False, delay=0.02, destination=None, stdout=subprocess.PIPE):
         self.path.write_bytes(message)
         command = [sys.executable, "-B", str(CLI), "--tty", os.ttyname(self.slave),
-                   "--message", str(self.path), "--timeout", timeout]
+                   "--message", str(self.path)]
+        if timeout is not None:
+            command.extend(['--timeout', timeout])
         if key is not None:
             command.extend(["--public-key", key])
         if destination is not None:
@@ -105,7 +107,7 @@ class DeviceSignTest(unittest.TestCase):
     def test_invalid_arguments_never_send(self):
         for options in ({"key": None}, {"key": KEY[:-2]}, {"key": "g" * 72},
                         {"message": MESSAGE[:-1]}, {"message": MESSAGE + b"\n"},
-                        {"timeout": "nan"}, {"timeout": "inf"}, {"timeout": "0"}):
+                        {"timeout": None}, {"timeout": "nan"}, {"timeout": "inf"}, {"timeout": "0"}):
             with self.subTest(options=options):
                 self.assertEqual(self.run_cli(reject=True, **options)[0], 2)
 

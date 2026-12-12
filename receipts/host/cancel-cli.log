@@ -1,0 +1,14 @@
+test_atomic_publication (__main__.DeviceSignTest.test_atomic_publication) ... ok
+test_fragmented_signature (__main__.DeviceSignTest.test_fragmented_signature) ... ok
+test_invalid_arguments_never_send (__main__.DeviceSignTest.test_invalid_arguments_never_send) ... ok
+test_nonblocking_pipe_rejected_before_request (__main__.DeviceSignTest.test_nonblocking_pipe_rejected_before_request) ... ok
+test_overlong_reply (__main__.DeviceSignTest.test_overlong_reply) ... ok
+test_partial_reads_do_not_reset_deadline (__main__.DeviceSignTest.test_partial_reads_do_not_reset_deadline) ... ok
+test_silence_and_truncation (__main__.DeviceSignTest.test_silence_and_truncation) ... ok
+test_stale_input_prevents_request (__main__.DeviceSignTest.test_stale_input_prevents_request) ... ok
+test_verifier_binds_all_inputs (__main__.DeviceSignTest.test_verifier_binds_all_inputs) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 2.669s
+
+OK

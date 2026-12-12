@@ -38,13 +38,15 @@ static void request(void) {
         int byte = usb_cdc_getc();
         if (byte >= 0) arena[500 + length++] = (uint8_t)byte;
     }
-    if (length != 36u || !confirm() || !journal_read(before)) return;
-    uint32_t ticket = l_LeanKey_Fast_prepareDemo(arena, length, 1, before[0], before[1]);
+    if (length != 36u) return;
+    uint32_t pressed = (uint32_t)confirm();
+    if (!pressed || !journal_read(before)) return;
+    uint32_t ticket = l_LeanKey_Fast_prepareDemo(arena, length, pressed, before[0], before[1]);
     if (!ticket || !unchanged()) return;
     uint32_t slot = l_LeanKey_Fast_Journal_target(before[0], before[1]);
     if (slot > 1 || !journal_commit(slot, ticket) || !journal_read(after) || !unchanged()) return;
     for (uint32_t index = 0; index < 32; ++index) arena[400 + index] = (uint8_t)(128 + index);
-    if (l_LeanKey_Fast_completeDemo(arena, length, 1, before[0], before[1], after[0], after[1]) != arena)
+    if (l_LeanKey_Fast_completeDemo(arena, length, pressed, before[0], before[1], after[0], after[1]) != arena)
         return;
     if (l_LeanKey_Fast_replySize(arena) == 5646u && unchanged())
         (void)usb_cdc_write(arena + 23000, 5646);

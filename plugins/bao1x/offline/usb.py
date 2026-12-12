@@ -77,6 +77,8 @@ def check(length, budget, outcome='ok'):
 
     def door(machine, access, address, size, value, data):
         nonlocal pending
+        if value in (0, 7) and outcome in ('late', 'between', 'pending', 'dtr'):
+            return
         if pending or value != 6:
             raise AssertionError('overlapping or unexpected transfer')
         descriptor = TRANSFERS + (events % 63) * 16
@@ -93,6 +95,16 @@ def check(length, budget, outcome='ok'):
         nonlocal pending, polls, events
         polls += 1
         machine.mem_write(STATUS, bytes(4))
+        if outcome == 'dtr' and polls in (1, 2):
+            setup = 0x2221 | ((2 - polls) << 16)
+            machine.mem_write(EVENTS + (polls - 1) * 16, pack('<4I', setup, 0, 0, (40 << 10) | 1))
+            machine.mem_write(STATUS, pack('<I', 8))
+            return
+        if polls == {'late': 1, 'pending': 2, 'between': 5}.get(outcome):
+            machine.mem_write(EVENTS + events * 16,
+                              pack('<4I', TRANSFERS + 1024, 0, (13 << 24) | 511, (7 << 16) | (32 << 10) | 1))
+            machine.mem_write(STATUS, pack('<I', 8))
+            return
         if not pending:
             return
         pointer, chunk, start = pending
@@ -126,6 +138,8 @@ def check(length, budget, outcome='ok'):
             raise AssertionError('failed transfer not latched')
         if outcome != 'budget' and len(submitted) > 512:
             raise AssertionError('continued after failure')
+        if outcome in ('late', 'pending', 'between', 'dtr') and len(submitted) != (0 if outcome == 'late' else 512):
+            raise AssertionError('wrong cancellation boundary')
     print(f'PASS {outcome} {length=} {polls=} submitted={len(submitted)}')
 
 
@@ -156,7 +170,8 @@ command_timeouts()
 receive()
 for size in (0, 1, 511, 512, 513, 2048, 5646, 32769):
     check(size, 300)
-for failure in ('stall', 'disconnect', 'reset', 'short', 'error', 'residual', 'wrong-trb'):
+for failure in ('stall', 'disconnect', 'reset', 'short', 'error', 'residual', 'wrong-trb',
+                'late', 'pending', 'between', 'dtr'):
     check(5646, 60, failure)
 for allowance in (0, 1, 2, 17, 47):
     check(5646, allowance, 'budget')

@@ -1,5 +1,22 @@
 # DGX checkpoint, 2026-12-12
 
+## Composed RV32 fixture and cancellation
+
+`78a03de38f2c4c3aad22331bc7fe20c4d2a1a195`, `adapter-qemu.log`: `adapter_qemu.sh`
+executed the actual `device.o` and `signer.o` together in an RV32 Linux ELF, not `crt0`
+or the real USB driver. The button, journal, transport and host syscalls are test code.
+Exact upstream result, independent verification, before/after arena checks, 896 bytes
+touched on a 4096-byte prefilled stack. This is one watermark, not a bound. The test ELF
+has 74696 text/constant bytes and 75303 BSS bytes including the captured reply and test
+stack. No unresolved symbols or final relocations. Wall time 780.691 s is not silicon time.
+The subsequent context proof and passing the sampled confirmation result to Lean preserved
+both object hashes. The 438-declaration audit and offline short RV32 suite passed.
+
+`cancel-usb.log` exercises 34 controller cases. Late traffic before the first doorbell
+stops submission; cancellation while pending, between chunks or on falling DTR permits the
+first 512 bytes only. `cancel-device.log`, `cancel-adapter.log` and `cancel-cli.log` cover
+the simulated arm64 adapter, RV32 relocatable object and nine CLI tests. See Q2 triage.
+
 ## Digest refinement
 
 `digest_spec`, `layer_positions` and `standard_cutoff` cover the fast digest and standard

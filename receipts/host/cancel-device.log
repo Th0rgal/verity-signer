@@ -1,0 +1,20 @@
+formal/Scheme/Spec.lean: OK
+formal/Tests/Spec.lean: OK
+formal/Tests/Vectors.lean: OK
+evm/sphincs.py: OK
+LICENSE-MIT: OK
+LICENSE-APACHE: OK
+PASS simulated adapter ok: 5646 bytes
+PASS simulated adapter held: 0 bytes
+PASS simulated adapter cancel: 0 bytes
+PASS simulated adapter short: 0 bytes
+PASS simulated adapter long: 0 bytes
+PASS simulated adapter wrong: 0 bytes
+PASS simulated adapter exhausted: 0 bytes
+PASS simulated adapter torn: 0 bytes
+PASS simulated adapter read-error: 0 bytes
+PASS simulated adapter before-write: 0 bytes
+PASS simulated adapter after-write: 0 bytes
+PASS simulated adapter reset: 0 bytes
+PASS simulated adapter stale: 0 bytes
+PASS CLI over PTY, simulated USB/button/journal, Lean signer and Python verification

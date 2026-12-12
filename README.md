@@ -108,7 +108,8 @@ Blocking stdout is supported, but a downstream failure can expose a prefix. Nonb
 stdout is refused before requesting a ticket. Never automatically retry a failed publication. Run
 `python3 scripts/test_device_sign.py -v` to test it on pseudo-terminals. The serial port must
 be dedicated and already running signer firmware. **Do not send requests to the bootloader.**
-The client rejects immediately visible trailing data, not bytes delayed beyond its 100 ms
+Supply `--timeout` explicitly in seconds. Silicon latency has not been measured. The client
+rejects immediately visible trailing data, not bytes delayed beyond its 100 ms
 quiet window. A timeout does not imply the signing ticket is unused.
 
 ```bash
