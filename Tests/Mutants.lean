@@ -310,4 +310,11 @@ theorem refute_M15_comboHashSymmetricLE : ¬ ComboHashLaneSpec packLane mutantUn
   revert hEq
   decide
 
+theorem refute_lost_carry : ¬ ∀ value : Nat,
+    be 17 (value / 256) ++ [(value + 1).toUInt8] = be N ((value + 1) % 2 ^ (8 * N)) := by
+  intro same
+  have wrong := same 255
+  revert wrong
+  decide +kernel
+
 end LeanKey.Tests.Mutants

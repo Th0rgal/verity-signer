@@ -71,11 +71,13 @@ device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readbac
   22-byte address. The fast path uses a zero-extended 32-bit tree number.
 - `wots_secrets` and `fors_secrets`: SHAKE expansion in the arena yields the reference
   secret blocks for each WOTS key and all 16 FORS columns, before chain or tree processing.
-- `randomizer_input`: the initial 128 bytes are exactly the stored PRF key, public seed,
-  reference context frame and message. This does not yet prove the search loop.
+- `randomizer_spec`: given the stored standard key fields and a clear error flag, the
+  fast signer selects the same first acceptable randomizer, leaf and FORS indices as
+  `LeanKey.randomizer`, or fails after the same 2^32 attempts. This covers the initial
+  Keccak hash, 144-bit carry and wraparound, not generation of the stored key fields.
 - `digest_spec`: given the framed input, the fast Keccak call, 28-bit index and all 16
   FORS indices agree with the reference. `layer_positions` and `standard_cutoff` cover
-  all three layers and the kept-leaf decision, not the full randomizer search.
+  all three layers and the kept-leaf decision.
 
 **Host-checked.** [31 native checks and 16 cross-checks](receipts/host/kat.log) passed.
 The [fixed-buffer signer](LeanKey/Fast/Signer.lean) also passed ten independent signature

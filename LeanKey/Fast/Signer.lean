@@ -65,7 +65,7 @@ def contextF (s : Buf) : Buf :=
   let s := put32 (put32 s 568 0x77313676) 572 0x33365433
   store (store s 576 0x34) 577 0x30
 
-private def incrementR (s : Buf) (index : UInt32) : Buf :=
+def incrementR (s : Buf) (index : UInt32) : Buf :=
   if more : index < 18 then
     let off := 717 - index
     let value := load s off + 1
@@ -81,7 +81,7 @@ def indexF (s : Buf) : UInt32 :=
   let low := (mid <<< 8) ||| (load s 600).toUInt32
   (low <<< 5) ||| ((load s 601).toUInt32 &&& 31)
 
-private def selectF (s : Buf) (attempt : UInt32) : Buf :=
+def selectF (s : Buf) (attempt : UInt32) : Buf :=
   let s := digestAt s 700 132 578
   if indexF s < 1048576 then copy s 700 23000 18
   else if more : attempt < 0xffffffff then selectF (incrementR s 0) (attempt + 1)

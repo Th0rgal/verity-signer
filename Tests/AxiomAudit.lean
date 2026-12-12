@@ -44,6 +44,8 @@ import Tests.Demo
 import Spec.Fast.Address
 import Spec.Fast.Secrets
 import Spec.Fast.Index
+import Spec.Fast.Counter
+import Spec.Fast.Search
 import Spec.Fast.Inputs
 import Spec.Fast.Journal
 import Spec.Fast.Device
@@ -245,6 +247,7 @@ import LeanKey.Fast.Signer
 #print axioms LeanKey.Tests.Mutants.refute_M9_displayDropsChainId
 #print axioms LeanKey.Tests.Mutants.refute_M10_displayDropsData
 #print axioms LeanKey.Tests.Mutants.refute_M15_comboHashSymmetricLE
+#print axioms LeanKey.Tests.Mutants.refute_lost_carry
 #print axioms LeanKey.Tests.MutantsWallet.okWitness_shownBytes_nonAmbiguous
 #print axioms LeanKey.Tests.MutantsWallet.refute_M21_displayBytesOnly
 #print axioms LeanKey.Tests.MutantsWallet.okWitness_intent_refusesWrap
@@ -461,6 +464,12 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.digest_spec
 #print axioms Spec.Fast.layer_positions
 #print axioms Spec.Fast.standard_cutoff
+#print axioms Spec.Fast.be_last
+#print axioms Spec.Fast.encode_window
+#print axioms Spec.Fast.window_mod
+#print axioms Spec.Fast.increment_writes
+#print axioms Spec.Fast.select_spec
+#print axioms Spec.Fast.randomizer_spec
 #print axioms Spec.Fast.context_writes
 #print axioms Spec.Fast.Writes.extend
 #print axioms Spec.Fast.randomizer_input

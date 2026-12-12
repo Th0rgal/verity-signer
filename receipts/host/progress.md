@@ -1,5 +1,26 @@
 # DGX checkpoint, 2026-12-12
 
+## Standard randomizer refinement
+
+`Spec.Fast.randomizer_spec` connects `randomizerF` to the local mathematical
+`LeanKey.randomizer` for the standard profile given the arena key fields and a clear
+error flag. It covers the actual 128-byte preimage, 132-byte candidate digest,
+first success with all indices, carry modulo 2^144 and exhaustion. This is not a
+proof of key generation, the rest of `signF`, constant time or upstream equivalence.
+`refute_lost_carry` rejects incrementing only the low byte at 255.
+
+With the pins below, turbo-lean built 395 artifacts (interface `3b1eea3ef404..`);
+`python3 scripts/axiom_audit.py --check` passed 449 declarations within
+`{propext, Quot.sound}`. `bash plugins/bao1x/offline/run.sh` passed the short RV32
+checks. Exposing `incrementR` and `selectF` for the proofs left all three SHA-256
+digests unchanged from the previously exercised build. No new long run or board test.
+
+```text
+a42e09f61f29f38b5d50790c25fb7a5ebb63a6452f6ad912e6501c6ef1d4ef66  signer.o
+a376b105e7c42ac1775d63729d2022278b5e7ced6b1ebad55ef7a496df1cfa48  chain.bin
+0ac74186ea213f9463a507e53a46ec4efaa867f3552c13e546b223a2ab8e7bb4  chain.elf
+```
+
 ## Clean replay and updated tooling
 
 Reviewed turbo-lean `559cef17..a12eab728b13933fe64d055145c47074330ed6ba`: retries for

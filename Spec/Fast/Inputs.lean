@@ -30,12 +30,12 @@ theorem Writes.extend {s mid off len data} (first : Writes s mid off len data)
 
 theorem randomizer_input (s : Buf) :
     let staged := copy (copy (contextF s) 450 700 32) 432 732 18
-    bytesAt (copy (copy staged 536 750 42) 500 792 36) 700 128 =
-      bytesAt s 450 32 ++ bytesAt s 432 18 ++ LeanKey.FRAME ++ bytesAt s 500 36 := by
+    Writes (contextF s) (copy (copy staged 536 750 42) 500 792 36) 700 128
+      (bytesAt s 450 32 ++ bytesAt s 432 18 ++ LeanKey.FRAME ++ bytesAt s 500 36) := by
   have first := copy_spec (contextF s) 450 700 32 (by decide) (by decide) (by decide)
   have key := first.extend 432 732 18 rfl (by decide) (by decide) (by decide)
   have framed := key.extend 536 750 42 rfl (by decide) (by decide) (by decide)
-  have result := (framed.extend 500 792 36 rfl (by decide) (by decide) (by decide)).bytes
+  have result := framed.extend 500 792 36 rfl (by decide) (by decide) (by decide)
   have frame := context_writes s
   simp only [UInt32.reduceToNat, frame.bytes] at result
   rw [frame.out.bytesAt (o' := 450) (l' := 32) (by decide) (.inl (by decide)),
