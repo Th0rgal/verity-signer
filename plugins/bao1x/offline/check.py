@@ -82,6 +82,27 @@ def check_chain(offset, start, stop):
     print(f'PASS offset={offset} [{start}, {stop}): {actual[offset + 40:offset + 58].hex()}')
 
 
+def check_demo():
+    cpu = machine()
+    message = bytes(range(160, 196))
+    cpu.mem_write(ARENA + 500, message)
+    symbol = 'l_LeanKey_Fast_demoTicket'
+    for length in (0, 35, 36, 37, 0xffffffff):
+        for pressed in (0, 1, 2):
+            for charged in (0, 339999, 340000, 340001, 0xffffffff):
+                expected = charged + 1 if length == 36 and pressed == 1 and charged < 340000 else 0
+                if call(cpu, symbol, ARENA, length, pressed, charged) != expected:
+                    raise AssertionError(f'wrong ticket: {length=} {pressed=} {charged=}')
+    for index, original in enumerate(message):
+        for value in range(256):
+            if value != original:
+                cpu.mem_write(ARENA + 500 + index, bytes([value]))
+                if call(cpu, symbol, ARENA, 36, 1, 0):
+                    raise AssertionError(f'accepted substitution: {index=} {value=}')
+        cpu.mem_write(ARENA + 500 + index, bytes([original]))
+    print('PASS RV32 demo: 75 input combinations and 9180 single-byte substitutions')
+
+
 def check_seal():
     for flag in (0, 1, 255):
         cpu = machine()
@@ -130,6 +151,7 @@ if __name__ == '__main__':
     check_traps()
     print('PASS four shim rejection cases')
     check_seal()
+    check_demo()
     for case in [(400, 0, 0), (401, 15, 3), (400, 0, 1), (513, 7, 12),
                  (SIZE - 58, 0, 15), (999, 0x010203ff, 0x01020401),
                  (400, 0xfffffffe, 0xffffffff)]:

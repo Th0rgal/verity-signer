@@ -1,6 +1,6 @@
 # Offline signer regression
 
-`run.sh` emits eight `LeanKey/Fast` modules including the signer, links a freestanding
+`run.sh` emits nine `LeanKey/Fast` modules including the signer, links a freestanding
 RV32IMAC image and runs selected functions in Unicorn. This is not a boot image.
 It checks the local `evm/sphincs.py` against `refs/lean-sphincs/SHA256SUMS`
 and uses its `chain` function, not a host build of the Lean implementation.

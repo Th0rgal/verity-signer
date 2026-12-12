@@ -7,7 +7,7 @@ out=$plugin/build/chain
 mkdir -p "$out"
 entry=l_LeanKey_Fast_chainF___redArg
 flags=(--target=riscv32-unknown-none-elf -march=rv32imac -mabi=ilp32 -ffreestanding -c)
-modules=(Lanes Permute Sponge Chain Work Wots Fors Signer)
+modules=(Lanes Permute Sponge Chain Work Wots Fors Signer Demo)
 for module in "${modules[@]}"; do
     lake env ../lean-native/.lake/build/bin/lean-native emit-llvm \
         "LeanKey/Fast/$module.lean" -o "$out/$module.ll"
@@ -19,7 +19,7 @@ cd "$out"
 clang-18 "${flags[@]}" -O3 -std=c99 -Wall -Wextra -Werror -emit-llvm "$plugin/offline/arena.c" -o arena-rv.bc
 exports=("$entry" l_LeanKey_Fast_keygenF l_LeanKey_Fast_signF l_LeanKey_Fast_sealReply
          l_LeanKey_Fast_replySize lean_native_rt_byte_array_uget lean_native_rt_byte_array_uset
-         lean_native_rt_box arena)
+         lean_native_rt_box l_LeanKey_Fast_demoTicket arena)
 llvm-link-18 arena-rv.bc "${modules[@]/%/.bc}" -o all-rv.bc
 opt-18 -passes='internalize,globaldce' -internalize-public-api-list="$(IFS=,; echo "${exports[*]}")" \
     all-rv.bc -o base-rv.bc

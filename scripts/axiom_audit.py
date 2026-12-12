@@ -53,6 +53,7 @@ SOURCES = [
     "LeanKey/Fast/Chain.lean",
     "Spec/Fast/Chain.lean",
     "Spec/Fast/Work.lean",
+    "Spec/Fast/Demo.lean",
 ]
 IMPORTS = [
     "Spec.Bytes",
@@ -88,6 +89,7 @@ IMPORTS = [
     "LeanKey.Fast.Chain",
     "Spec.Fast.Chain",
     "Spec.Fast.Work",
+    "Spec.Fast.Demo",
     "LeanKey.Fast.Signer",
 ]
 OUT = "Tests/AxiomAudit.lean"

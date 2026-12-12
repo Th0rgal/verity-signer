@@ -29,7 +29,7 @@ host packet -> show bytes -> physical confirmation -> durable charge -> sign onc
 cancel/reset -> clear volatile authorization, retain charge
 ```
 
-**Kernel-checked (384 audited declarations, axioms within `propext` and `Quot.sound`).**
+**Kernel-checked (388 audited declarations, axioms within `propext` and `Quot.sound`).**
 - `verify_sign`: every signature `sign` returns under a `keygen` key verifies under its public key.
 - `confirmed_only`: every call immediately follows receipt and physical confirmation of those
   same bytes. `life_accounted`: tickets strictly increase up to 340,000. Reset cannot refund one.
@@ -41,6 +41,9 @@ cancel/reset -> clear volatile authorization, retain charge
 - `exact_slots`: one observation per event, including silence, with no reordered or extra replies.
   This is about protocol events, not elapsed time. The older wallet and transaction examples
   are separate models and are not security guarantees for this prototype.
+- `demo_call`: a nonzero proposed ticket for the fixed demo requires the 36 bytes `a0` through
+  `c3`, a confirmation input of one and available budget. It corresponds to the abstract
+  receive, confirm, execute trace. This does not prove a button was pressed or a ticket persisted.
 
 **Host-checked.** [31 native checks and 16 cross-checks](receipts/host/kat.log) passed.
 The [fixed-buffer signer](LeanKey/Fast/Signer.lean) also passed ten independent signature
@@ -63,6 +66,13 @@ The new signer has not run on the board yet.
   The local port is tested against upstream, not proved universally equivalent to its oracle monad.
 
 ## Checks
+
+The host client in `scripts/device_sign.py` sends one request with no retry. It checks the
+pinned Python verifier and verifies the signature before writing binary stdout. Run
+`python3 scripts/test_device_sign.py -v` to test it on pseudo-terminals. The serial port must
+be dedicated and already running signer firmware. **Do not send requests to the bootloader.**
+The client rejects immediately visible trailing data, not bytes delayed beyond its 100 ms
+quiet window. A timeout does not imply the signing ticket is unused.
 
 ```bash
 # 1. Kernel-check Lean 4 specifications and proofs (0 sorryAx)

@@ -6,7 +6,7 @@
   "Claude": "read-only Q1 specification review on DGX",
   "Kuhn": "plugins/bao1x/offline/ (completed)",
   "Huygens": "read-only protocol review",
-  "Banach": "LeanKey/Fast/Wots.lean (completed), scripts/device_sign.py and scripts/test_device_sign.py",
+  "Banach": "LeanKey/Fast/Wots.lean, scripts/device_sign.py and scripts/test_device_sign.py (completed)",
   "Laplace": "LeanKey/Fast/Fors.lean (completed)",
-  "Darwin": "isolated host LLVM performance experiment outside checkout"
+  "Darwin": "isolated host LLVM performance experiment outside checkout (completed)"
 }

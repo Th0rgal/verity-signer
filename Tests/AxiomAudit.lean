@@ -39,6 +39,7 @@ import Spec.Fast.Sponge
 import LeanKey.Fast.Chain
 import Spec.Fast.Chain
 import Spec.Fast.Work
+import Spec.Fast.Demo
 import LeanKey.Fast.Signer
 
 #print axioms LeanKey.Spec.uniform_map_on
@@ -422,6 +423,10 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.shakeAt_spec
 #print axioms Spec.Fast.wipeLoop_at
 #print axioms Spec.Fast.sealReply_at
+#print axioms Spec.Fast.matchesDemo_iff
+#print axioms Spec.Fast.demo_exact
+#print axioms Spec.Fast.demo_ticket
+#print axioms Spec.Fast.demo_call
 #print axioms LeanKey.Fast.keygenF
 #print axioms LeanKey.Fast.signF
 #print axioms LeanKey.Fast.sealReply

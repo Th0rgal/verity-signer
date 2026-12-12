@@ -1,5 +1,20 @@
 # DGX checkpoint, 2026-12-12
 
+## Fixed-message admission and serial client
+
+`demo-rv32.log`: building with `LeanKey/Fast/Demo.lean` increased the offline ELF to
+66434 bytes of text and constants. Flat image SHA-256:
+`6c1f6aa69ce34c789760a781a3f16ba7fadf43288a7de6e6831283afd9c05e0b`.
+All 9180 changes to one byte of the fixture and 75 combinations of length, button and
+counter were checked in RV32 emulation. The 388-declaration audit passed. The fixture
+is a public constant, not a way to confirm arbitrary messages on a displayless board.
+The Dabao v3c BOM at `f1957a9f21be79f1a6c26d6807d0411eed38d357` lists two switches and
+no display. The connected board's exact PCB revision is not established.
+
+`python3 -B scripts/test_device_sign.py -v`: seven pseudo-terminal tests passed, including
+fragmentation, stale input, wrong key, changed message, corrupted signature and deadline.
+No device access. The received length and confirmation edge remain platform obligations.
+
 ## Fixed-buffer signer, after Q1
 
 Upstreams fetched again: same `f074aa8c`, `b393177b`, `559cef17` as pinned below.
