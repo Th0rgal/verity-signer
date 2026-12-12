@@ -45,6 +45,17 @@ is emulation only. `receipts/dabao-identification.md` is bootloader identificati
 signing test. No RTL, full firmware, physical display, actual storage atomicity, RAM wiping,
 transport interruption, timing, power, EM, entropy, compiler correctness or fault claim.
 
+## Verdict: PASS for the abstract raw-message protocol only
+
+Both reviewers checked the code pin above against dossier `a04d841` and replayed the
+370-theorem audit. Neither vote covers compiler correctness, universal upstream equivalence,
+physical confirmation, storage, transport or firmware refinement.
+
+* Codex Huygens `01a26a43-e53b-7412-8e38-816268994a88`: PASS. Independent kernel probes
+  reached ticket 340001 in the mutant and ruled out further calls from exhausted idle.
+* Claude Opus 5.5 `53450193-ef26-4059-a21f-1e1aa4ca6e7a`: PASS. Clean 94-job build.
+  The earlier off-by-one defect is closed by `within_limit` and `rejects_extra_ticket`.
+
 ## Review history
 
 At `94cf51d`, Codex (Huygens) passed the abstract contract. Opus closed the earlier findings
@@ -57,7 +68,7 @@ separates transaction semantics from raw-message authorization, adds a per-prefi
 mutant, and checks silence at every event rather than comparing just the list of replies.
 The prior Codex follow-up handle was unavailable after handoff. No vote inferred.
 
-Review baseline `367a52328977379fbb6422ef1fe685c65becb202`. Q1 remains open.
+Review baseline `367a52328977379fbb6422ef1fe685c65becb202`.
 The initial Astra and Fable consultations both failed before review (fork workspace unavailable).
 Substitutes: local Codex reviewer Noether, `01a26a33-5858-71c3-8549-bcf23db27298`, and
 Claude Opus 5.5 on DGX, `53450193-ef26-4059-a21f-1e1aa4ca6e7a`. Both returned BLOCK.
@@ -77,5 +88,5 @@ with the provisioned key and a durable count, never with a host-provided pending
 Host traffic can only generate `host`; reset, cancel, confirm and execute are platform events.
 The public display is the raw message, not a decoded transaction. A reset during a call may lose
 its output; modeling partial delivery and proving the platform implements the event boundary remain
-open. The new contract still needs independent review. The old port-to-upstream equivalence gap
+open. The old port-to-upstream equivalence gap
 is a boundary warning, not discharged by a local reflexive equality or a passing fixture.
