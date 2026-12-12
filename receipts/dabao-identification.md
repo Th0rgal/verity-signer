@@ -78,3 +78,33 @@ No device execution or deployment is claimed.
 cb9ffdb6034be23d40aa515a181b867c1412d05e25a80418aaea2b0a769075fd  probe.bin
 ccbe97c51e3c3c3098125d14c453a5ebefc5abbc7e7948ebd6073ac7b55f53e1  probe.uf2
 ```
+
+## 2026-12-12: physical application staged, not booted
+
+With operator approval to replace the developer application, `scripts/stage_probe.py`
+verified the reviewed payload and both signed variants, checked the USB identity,
+and matched the two factory boot partition hashes before and after the writes.
+The console reported bootwait enabled, primary partition, erased proof and collateral,
+zero attack attempts, developer mode and early audit count 3 (limit 3). The command
+`python3 -B scripts/stage_probe.py --stage` wrote only `[0x60060000,0x60063200)`.
+Do not repeat this operation to check status. The default invocation does not upload.
+
+`audit` invokes `validate_image`, which can raise the bare-metal anti-rollback
+counter. To avoid any increase, the first signed image claimed zero. The actual
+board reported its existing value of 1. Only the first 256-byte record differed
+between the variants; the second write matched that reported value exactly.
+
+```text
+counter 0 UF2 SHA256 b076106f5e864380fdeceb88f6d6297a5f13e3e0a7759f90c1184f1eac435627
+counter 1 UF2 SHA256 ccbe97c51e3c3c3098125d14c453a5ebefc5abbc7e7948ebd6073ac7b55f53e1
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+confirmed blocks 50
+factory boot partitions match; Next stage did not validate: "Anti-rollback code too old, refusing image: 1"
+confirmed blocks 1
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+```
+
+Boot1 validates the application signature, not a byte-for-byte host readback.
+No boot or reset command was sent. The separate one-way developer-mode count
+is still unknown. The temporary serial ACL was removed and the Orb grant revoked.
+This is not evidence of code execution, USB enumeration by the application or signing.
