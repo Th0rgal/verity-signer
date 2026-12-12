@@ -1,5 +1,27 @@
 # DGX checkpoint, 2026-12-12
 
+## In-place FORS rows and authentication path
+
+`Spec.Fast.Fors` checks the 18-byte leaf and 36-byte parent input strides,
+domain-separated node addresses, preservation of unread input, and the path
+loop through its final root copy. The path theorem assumes the current reference
+row and correct address prefix. It does not yet compose all 16 openings.
+An initial combined arithmetic goal introduced `Classical.propDecidable` via
+`omega`; proving the two bounds separately removed it. Turbo built 431 artifacts
+(`82de9d4f1a2d..`), the audit passed 494 declarations within `{propext, Quot.sound}`.
+
+The short RV32 tests, linked adapter startup, journal admission and public probe
+passed. The probe UF2 still matches the staged image. No device commands or full
+signing run in this check. Exposing the FORS loops changed object and ELF identity
+but not the flat signer bytes.
+
+```text
+b946ee8fa7b50681204627a3fc5dd1a7ac3e700eb2eb32de5f16baa15f72652a  signer.o
+bda482223472cfabf00866fb78583a364fc3994eb6f4b89b8b1dbef304cf68a9  chain.elf
+e1e753a657a49725f9140ab465e261aedcbf436153336f0ba0556aa51f45ced2  chain.bin
+32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b  layout.elf
+```
+
 ## Standard key generation and first signing step
 
 `Spec.Fast.Root` checks the exact seed expansion, kept tree, eight surrogate

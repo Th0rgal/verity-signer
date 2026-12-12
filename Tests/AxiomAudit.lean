@@ -51,6 +51,7 @@ import Spec.Fast.Wots
 import Spec.Fast.Path
 import Spec.Fast.Tree
 import Spec.Fast.Root
+import Spec.Fast.Fors
 import Spec.Fast.Inputs
 import Spec.Fast.Journal
 import Spec.Fast.Device
@@ -511,6 +512,12 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.keygen_spec
 #print axioms Spec.Fast.public_key
 #print axioms Spec.Fast.keyed_selection
+#print axioms Spec.Fast.fors_step
+#print axioms Spec.Fast.fors_level
+#print axioms Spec.Fast.fors_leaves
+#print axioms Spec.Fast.fors_parents
+#print axioms Spec.Fast.fors_header
+#print axioms Spec.Fast.fors_path
 #print axioms Spec.Fast.context_writes
 #print axioms Spec.Fast.Writes.extend
 #print axioms Spec.Fast.randomizer_input
