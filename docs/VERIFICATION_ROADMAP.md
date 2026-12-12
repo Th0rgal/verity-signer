@@ -45,6 +45,10 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
 * [Protocol](../Spec/Protocol.lean): the abstract trace model and its
   [review](../receipts/quorum/gate-Q1-protocol.md) do not certify every
   observable behavior of a concrete device.
+* [Sail values](../verification/SailValues.lean): generated RV32 unsigned
+  comparison and zero-extended SLTU values agree for all input words. The
+  branch PC lemma checks the choice of displacement against these predicates,
+  not the full Sail step. See [generation changes](../receipts/sail/README.md).
 
 ## Trust still to eliminate
 

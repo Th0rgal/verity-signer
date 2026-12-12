@@ -1,0 +1,45 @@
+--- a/model/core/counters.sail
++++ b/model/core/counters.sail
+@@ -197 +197,3 @@
+-register written_event_index : option((hpmidx, event_csr)) = None()
++struct written_event_entry = { idx : hpmidx, which : event_csr }
++
++register written_event_index : option(written_event_entry) = None()
+@@ -208 +210 @@
+-    written_event_index = Some(index, EV_COUNTER)
++    written_event_index = Some(struct { idx = index, which = EV_COUNTER })
+@@ -221 +223 @@
+-    written_event_index = Some(index, EV_EVENT);
++    written_event_index = Some(struct { idx = index, which = EV_EVENT });
+@@ -289 +291 @@
+-    Some(idx, EV_COUNTER) => if idx == index then return (),
++    Some(struct { idx, which = EV_COUNTER }) => if idx == index then return (),
+@@ -291 +293 @@
+-    Some(idx, EV_EVENT)   => if idx == index & not(plat_hpmcounter_increments_in_self_hpmevent_write)
++    Some(struct { idx, which = EV_EVENT }) => if idx == index & not(plat_hpmcounter_increments_in_self_hpmevent_write)
+--- a/model/extensions/Sdtrig/sdtrig_regs.sail
++++ b/model/extensions/Sdtrig/sdtrig_regs.sail
+@@ -32 +32,3 @@
+-register written_trigger_index : option((trigger_index, tdata)) = None()
++struct written_trigger_entry = { idx : trigger_index, which : tdata }
++
++register written_trigger_index : option(written_trigger_entry) = None()
+@@ -47 +49 @@
+-  written_trigger_index = Some(idx, TDATA1);
++  written_trigger_index = Some(struct { idx, which = TDATA1 });
+@@ -63 +65 @@
+-  written_trigger_index = Some(idx, TDATA2);
++  written_trigger_index = Some(struct { idx, which = TDATA2 });
+@@ -79 +81 @@
+-  written_trigger_index = Some(idx, TDATA3);
++  written_trigger_index = Some(struct { idx, which = TDATA3 });
+--- a/model/extensions/Sdtrig/sdtrig_control.sail
++++ b/model/extensions/Sdtrig/sdtrig_control.sail
+@@ -90,2 +90,2 @@
+-            Some(idx, TDATA1) => idx != i | t.cfg.self_write_sets_pending,
+-            Some(_, _)        => true,
++            Some(struct { idx, which = TDATA1 }) => idx != i | t.cfg.self_write_sets_pending,
++            Some(_)        => true,
+@@ -851 +851 @@
+-    Some(idx, TDATA1) => {
++    Some(struct { idx, which = TDATA1 }) => {

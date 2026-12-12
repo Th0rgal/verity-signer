@@ -1,0 +1,7 @@
+--- a/Sail/ArchSemSequential.lean
++++ b/Sail/ArchSemSequential.lean
+@@ -87 +87,3 @@
+-    | .inr choice => if h : (0 : Nat) < choice then pure (⟨0, h⟩ : Fin choice) else throw .Unreachable)
++    | .inr choice =>
++      letI : Decidable ((0 : Nat) < choice) := Nat.decLt 0 choice
++      if h : (0 : Nat) < choice then pure (⟨0, h⟩ : Fin choice) else throw .Unreachable)
