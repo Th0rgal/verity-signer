@@ -1,5 +1,15 @@
 # DGX checkpoint, 2026-12-12
 
+## Merkle parent rows and root
+
+`tree_spec` composes leaf generation, address framing, the pairwise hash loop and
+root copy. It establishes `Packed` for `path_spec` for power-of-two widths in
+the bounded arena. This is relative to the local Lean scheme, not a proof of the
+surrogate extension, full signer or target binary. Build: 419 artifacts, interface
+`210ba496153d..`. Audit: 479 declarations within `{propext, Quot.sound}`.
+No new full emulator result: the interrupted runs of adapter ELF `c5ab6d60..`
+did not produce a verified signature. No physical writes.
+
 ## Merkle leaves and authentication paths
 
 Updated lean-sphincs to `a6d1db60a25539857124079b45ddc0c08d9fca65` (CI changes

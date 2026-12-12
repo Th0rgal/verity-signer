@@ -78,9 +78,9 @@ device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readbac
   slot updates, serialization and public-key compression. `wots_verified` proves that
   the reference verifier recovers the fast public key from a successful 652-byte result.
   These are Lean source proofs, not yet a proof of the complete hypertree or binary.
-- `leaves_spec` proves the fast leaf row contains the reference WOTS public keys.
-  `path_spec` proves the exact authentication bytes and preservation outside the
-  destination, assuming a correctly packed tree and disjoint, bounded buffers.
+- `tree_spec` proves the fast builder packs all reference WOTS leaves and parent
+  rows and copies the exact root. `path_spec` reads that packed tree, proving the
+  authentication bytes and preservation outside a disjoint, bounded destination.
 - `randomizer_spec`: given the stored standard key fields and a clear error flag, the
   fast signer selects the same first acceptable randomizer, leaf and FORS indices as
   `LeanKey.randomizer`, or fails after the same 2^32 attempts. This covers the initial

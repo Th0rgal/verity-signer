@@ -496,6 +496,11 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.Row.extend
 #print axioms Spec.Fast.leaves_loop
 #print axioms Spec.Fast.leaves_spec
+#print axioms Spec.Fast.parent_step
+#print axioms Spec.Fast.parents_loop
+#print axioms Spec.Fast.tree_header
+#print axioms Spec.Fast.levels_loop
+#print axioms Spec.Fast.tree_spec
 #print axioms Spec.Fast.context_writes
 #print axioms Spec.Fast.Writes.extend
 #print axioms Spec.Fast.randomizer_input
