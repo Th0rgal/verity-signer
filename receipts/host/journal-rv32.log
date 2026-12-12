@@ -1,0 +1,22 @@
+formal/Scheme/Spec.lean: OK
+formal/Tests/Spec.lean: OK
+formal/Tests/Vectors.lean: OK
+evm/sphincs.py: OK
+LICENSE-MIT: OK
+LICENSE-APACHE: OK
+   text	   data	    bss	    dec	    hex	filename
+  57618	      0	      0	  57618	   e112	chain.elf
+RV32 flat SHA256 f3000602728e6bd78b94cf290f85ab037ab8170ad8bc373dbe8bc0255c02b1fd
+PASS four shim rejection cases
+PASS arena fill: exact regions and bounds traps
+PASS RV32 cleanup: success, failure and noncanonical failure
+PASS RV32 demo: 75 input combinations and 9180 single-byte substitutions
+PASS RV32 refusal: missing, stale or incorrect commit, exhausted, unconfirmed, short
+PASS RV32 journal: recovery, slot choice, exact readback, cutoff and refusal
+PASS offset=400 [0, 0): 4588c1171c76e190bcb7337df03e8fc71bc7
+PASS offset=401 [15, 3): 38dd0a9a7a03cea98b7235f51f45aabba096
+PASS offset=400 [0, 1): a32804ea7223302659c5a5255aa0fe325871
+PASS offset=513 [7, 12): d548b2da12b4f064e9e9078e37f2ea5ee179
+PASS offset=65478 [0, 15): b794161dc45d9ed47d7647040214b7c20109
+PASS offset=999 [16909311, 16909313): 63e24acdf50cf1aea4d8546e59cd6577fffc
+PASS offset=400 [4294967294, 4294967295): 9f85d620d3dd3ea190348ce22b911eb15706

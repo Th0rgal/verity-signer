@@ -39,7 +39,17 @@ def call(cpu, symbol, *args, timeout=10_000_000):
     cpu.reg_write(UC_RISCV_REG_RA, RETURN)
     for index, value in enumerate(args):
         cpu.reg_write(UC_RISCV_REG_A0 + index, value)
-    cpu.emu_start(SYMBOLS[symbol], RETURN, timeout=timeout)
+    pc = SYMBOLS[symbol]
+    started = monotonic()
+    remaining = timeout
+    while remaining > 0:
+        cpu.emu_start(pc, RETURN, timeout=min(remaining, 30_000_000))
+        pc = cpu.reg_read(UC_RISCV_REG_PC)
+        if pc == RETURN:
+            break
+        elapsed = monotonic() - started
+        remaining = timeout - int(elapsed * 1_000_000)
+        print(f'{symbol}: {elapsed:.1f}s pc={pc:#x}')
     if cpu.reg_read(UC_RISCV_REG_PC) != RETURN or cpu.reg_read(UC_RISCV_REG_SP) != STACK:
         raise RuntimeError(f'{symbol}: timeout or invalid return')
     return cpu.reg_read(UC_RISCV_REG_A0)
@@ -57,6 +67,25 @@ def check_traps():
                 continue
             raise
         raise AssertionError(f'{name} accepted {args}')
+
+
+def check_fill():
+    cpu = machine()
+    for offset, length in [(0, 200), (SIZE - 16, 16), (SIZE, 0)]:
+        cpu.mem_write(ARENA, bytes(SIZE))
+        if call(cpu, '__wrap_memset', ARENA + offset, 0xa5, length) != ARENA + offset:
+            raise AssertionError('fill returned wrong pointer')
+        if cpu.mem_read(ARENA, SIZE) != bytes(offset) + b'\xa5' * length + bytes(SIZE - offset - length):
+            raise AssertionError('fill affected wrong bytes')
+    for offset, length in [(-1, 1), (SIZE - 1, 2), (1, 0xffffffff)]:
+        try:
+            call(machine(), '__wrap_memset', ARENA + offset, 0, length)
+        except UcError as error:
+            if error.errno == UC_ERR_EXCEPTION:
+                continue
+            raise
+        raise AssertionError('out-of-bounds fill accepted')
+    print('PASS arena fill: exact regions and bounds traps')
 
 
 def check_chain(offset, start, stop):
@@ -115,6 +144,31 @@ def check_demo():
     print('PASS RV32 refusal: missing, stale or incorrect commit, exhausted, unconfirmed, short')
 
 
+def check_journal():
+    cpu = machine()
+    cpu.mem_write(ARENA + 500, bytes(range(160, 196)))
+    for left, right in [(0, 0), (1, 0), (1, 2), (339998, 339999), (340000, 339999), (0xffffffff, 0)]:
+        high = max(left, right)
+        ticket = high + 1 if high < 340000 else 0
+        slot = int(left > right)
+        if call(cpu, 'l_LeanKey_Fast_prepareDemo', ARENA, 36, 1, left, right) != ticket:
+            raise AssertionError('bad proposed ticket')
+        if call(cpu, 'l_LeanKey_Fast_Journal_target', left, right) != slot:
+            raise AssertionError('wrong journal slot')
+        expected = [left, right]
+        expected[slot] = ticket
+        for read in ([left, right], expected, expected[::-1], [ticket, ticket]):
+            actual = call(cpu, 'l_LeanKey_Fast_Journal_acknowledge', 340000, left, right, *read)
+            if actual != (ticket if read == expected else 0):
+                raise AssertionError('bad journal readback')
+    for read in [(1, 2), (1, 3), (3, 3), (0, 0)]:
+        cpu.mem_write(ARENA + 500, bytes(range(160, 196)))
+        result = call(cpu, 'l_LeanKey_Fast_completeDemo', ARENA, 36, 1, 1, 2, *read)
+        if result != ARENA or call(cpu, 'l_LeanKey_Fast_replySize', ARENA) != 0:
+            raise AssertionError('invalid journal authorized a reply')
+    print('PASS RV32 journal: recovery, slot choice, exact readback, cutoff and refusal')
+
+
 def check_seal():
     for flag in (0, 1, 255):
         cpu = machine()
@@ -160,10 +214,13 @@ def check_signer():
 
 
 if __name__ == '__main__':
+    print('RV32 flat SHA256', sha256(IMAGE).hexdigest())
     check_traps()
     print('PASS four shim rejection cases')
+    check_fill()
     check_seal()
     check_demo()
+    check_journal()
     for case in [(400, 0, 0), (401, 15, 3), (400, 0, 1), (513, 7, 12),
                  (SIZE - 58, 0, 15), (999, 0x010203ff, 0x01020401),
                  (400, 0xfffffffe, 0xffffffff)]:

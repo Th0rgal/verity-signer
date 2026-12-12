@@ -7,22 +7,22 @@ static void check(const uint8_t *buffer, uint64_t index) {
         __builtin_trap();
 }
 
-uint8_t lean_native_rt_byte_array_uget(const uint8_t *buffer, uint64_t index) {
+__attribute__((always_inline)) uint8_t lean_native_rt_byte_array_uget(const uint8_t *buffer, uint64_t index) {
     check(buffer, index);
     return buffer[index];
 }
 
-uint8_t *lean_native_rt_byte_array_uset(uint8_t *buffer, uint64_t index, uint8_t value) {
+__attribute__((always_inline)) uint8_t *lean_native_rt_byte_array_uset(uint8_t *buffer, uint64_t index, uint8_t value) {
     check(buffer, index);
     buffer[index] = value;
     return buffer;
 }
 
-uint64_t lean_native_rt_uint32_to_usize(uint32_t value) {
+__attribute__((always_inline)) uint64_t lean_native_rt_uint32_to_usize(uint32_t value) {
     return value;
 }
 
-uint32_t lean_native_rt_uint8_to_uint32(uint8_t value) {
+__attribute__((always_inline)) uint32_t lean_native_rt_uint8_to_uint32(uint8_t value) {
     return value;
 }
 

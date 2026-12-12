@@ -9,19 +9,20 @@ lean_lib «LeanKey» where
   roots := #[`LeanKey.Keccak, `LeanKey.Params, `LeanKey.Framing, `LeanKey.Wots, `LeanKey.Fors, `LeanKey.Scheme,
     `LeanKey.Protocol, `LeanKey.SelfTest, `LeanKey.Fast.Lanes, `LeanKey.Fast.Idx, `LeanKey.Fast.Permute,
     `LeanKey.Fast.Sponge, `LeanKey.Fast.Chain, `LeanKey.Fast.Work, `LeanKey.Fast.Wots,
-    `LeanKey.Fast.Fors, `LeanKey.Fast.Signer, `LeanKey.Fast.Demo]
+    `LeanKey.Fast.Fors, `LeanKey.Fast.Signer, `LeanKey.Fast.Demo, `LeanKey.Fast.Journal, `LeanKey.Fast.Device]
   precompileModules := false
 
 @[default_target]
 lean_lib «Spec» where
   roots := #[`Spec, `Spec.Bytes, `Spec.Framing, `Spec.Protocol, `Spec.Signer, `Spec.Lifecycle, `Spec.Correct.Lists, `Spec.Correct.Wots,
-    `Spec.Correct.Merkle, `Spec.Correct.Fors, `Spec.Correct.Layers, `Spec.Correct, `Spec.Wallet, `Spec.Emission, `Spec.Fast.Linear, `Spec.Fast.Loops, `Spec.Fast.Permute, `Spec.Fast.Frame, `Spec.Fast.Blocks, `Spec.Fast.Absorb, `Spec.Fast.Sponge, `Spec.Fast.Chain, `Spec.Fast.Work, `Spec.Fast.Demo]
+    `Spec.Correct.Merkle, `Spec.Correct.Fors, `Spec.Correct.Layers, `Spec.Correct, `Spec.Wallet, `Spec.Emission, `Spec.Fast.Linear, `Spec.Fast.Loops, `Spec.Fast.Permute, `Spec.Fast.Frame, `Spec.Fast.Blocks, `Spec.Fast.Absorb, `Spec.Fast.Sponge, `Spec.Fast.Chain, `Spec.Fast.Work, `Spec.Fast.Demo,
+    `Spec.Fast.Address, `Spec.Fast.Journal, `Spec.Fast.Device]
   precompileModules := false
 
 @[default_target]
 lean_lib «Tests» where
   roots := #[`Tests.Keccak, `Tests.Framing, `Tests.Protocol, `Tests.Demo, `Tests.SchemeVectors, `Tests.Scheme, `Tests.Mutants,
-    `Tests.MutantsWallet, `Tests.MutantsEmission, `Tests.SelfTest, `Tests.AxiomAudit]
+    `Tests.MutantsWallet, `Tests.MutantsEmission, `Tests.SelfTest, `Tests.Journal, `Tests.AxiomAudit]
   precompileModules := false
 
 /-- The native run of every check of `Tests.Scheme`, with `--out-dir DIR` for the cross-check. -/

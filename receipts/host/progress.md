@@ -1,5 +1,22 @@
 # DGX checkpoint, 2026-12-12
 
+## Two-slot readback and address refinement
+
+`turbo-lean --max-memory-mb 4096 build --project-dir .` and the audit passed 412 declarations.
+Upstream heads still match the three pins below. The unmodified ABI and checked helpers
+with forced inlining produced the RV32 image `f3000602728e6bd78b94cf290f85ab037ab8170ad8bc373dbe8bc0255c02b1fd`.
+Text plus constants: 57618 bytes. Largest static frame: 432 bytes. `journal-rv32.log` is
+the default short emulator suite, not a full signing result. `journal-host.log` exercises
+the simulated two-slot commit in `completeDemo` plus ten arm64 signatures. The journal
+assumes a serialized writer, atomic old-or-new slot writes, faithful reads and no rollback.
+It does not assign physical addresses, provision a key or prove crash safety of ReRAM.
+
+The earlier `linkedrv.log` run at `c6a6252267de29c511af40ac5a0255e2629aa1d4` used flat SHA-256
+`3bf31490e99091c20e4839508d9460b368abe77ef5d128959e3cb0326309be8a` (file rehashed).
+Session 38751 vanished after the chain checks. Session 24690 (`fullrv.log`, 14782 text bytes)
+also vanished without a terminal result. Its overwritten binary has no recoverable digest.
+Neither log contains a keygen or signature result. Neither run counts as a pass or timeout.
+
 ## One-shot signer boundary
 
 `finish-host.log` and `finish-rv32.log` record `bash plugins/bao1x/offline/run.sh` followed

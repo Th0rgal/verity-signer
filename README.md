@@ -29,7 +29,7 @@ host packet -> show bytes -> physical confirmation -> durable charge -> sign onc
 cancel/reset -> clear volatile authorization, retain charge
 ```
 
-**Kernel-checked (393 audited declarations, axioms within `propext` and `Quot.sound`).**
+**Kernel-checked (412 audited declarations, axioms within `propext` and `Quot.sound`).**
 - `verify_sign`: every signature `sign` returns under a `keygen` key verifies under its public key.
 - `confirmed_only`: every call immediately follows receipt and physical confirmation of those
   same bytes. `life_accounted`: tickets strictly increase up to 340,000. Reset cannot refund one.
@@ -47,6 +47,11 @@ cancel/reset -> clear volatile authorization, retain charge
 - `finish_release`: a nonempty demo reply requires matching nonzero storage readback and
   contains the fast signer's signature slice. `rejects_stale_reply` rules out forwarding
   the old buffer on a missing commit. Fresh, atomic, non-replayable storage is still assumed.
+- `release_commit` and `releases_strict`: the two-slot demo requires exact readback of both
+  slots, and replies use strictly increasing tickets if the platform serializes calls, writes
+  one slot atomically, and never rolls storage back. No ReRAM driver is certified by this proof.
+- `address_spec`: the fixed-buffer hash input starts with the public seed and the reference
+  22-byte address. The fast path uses a zero-extended 32-bit tree number.
 
 **Host-checked.** [31 native checks and 16 cross-checks](receipts/host/kat.log) passed.
 The [fixed-buffer signer](LeanKey/Fast/Signer.lean) also passed ten independent signature

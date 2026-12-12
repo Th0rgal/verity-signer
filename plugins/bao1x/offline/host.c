@@ -7,12 +7,12 @@ extern uint8_t *l_LeanKey_Fast_keygenF(uint8_t *);
 extern uint8_t *l_LeanKey_Fast_signF(uint8_t *);
 
 extern uint32_t l_LeanKey_Fast_replySize(uint8_t *);
-extern uint8_t *l_LeanKey_Fast_finishDemo(uint8_t *, uint32_t, uint32_t, uint32_t, uint32_t);
+extern uint8_t *l_LeanKey_Fast_completeDemo(uint8_t *, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
 
 static int demo(void) {
     if (fread(arena + 500, 1, 36, stdin) != 36 || getchar() != EOF || ferror(stdin))
         return 7;
-    if (l_LeanKey_Fast_finishDemo(arena, 36, 1, 339999, 340000) != arena)
+    if (l_LeanKey_Fast_completeDemo(arena, 36, 1, 339998, 339999, 340000, 339999) != arena)
         return 8;
     uint32_t size = l_LeanKey_Fast_replySize(arena);
     if (size != 0 && size != 5646)

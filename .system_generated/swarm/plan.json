@@ -8,5 +8,7 @@
   "Huygens": "read-only protocol review",
   "Banach": "LeanKey/Fast/Wots.lean, scripts/device_sign.py and scripts/test_device_sign.py (completed)",
   "Laplace": "LeanKey/Fast/Fors.lean (completed)",
-  "Darwin": "isolated host LLVM performance experiment outside checkout (completed)"
+  "Darwin": "isolated host LLVM performance experiment outside checkout (completed)",
+  "Confucius": "LeanKey/Fast/Journal.lean, Spec/Fast/Journal.lean, Tests/Journal.lean (completed)",
+  "Lagrange": "Spec/Fast/Address.lean (completed)"
 }

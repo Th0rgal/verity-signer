@@ -1,6 +1,6 @@
 # Offline signer regression
 
-`run.sh` emits nine `LeanKey/Fast` modules including the signer, links a freestanding
+`run.sh` emits eleven `LeanKey/Fast` modules including the signer, links a freestanding
 RV32IMAC image and runs selected functions in Unicorn. This is not a boot image.
 It checks the local `evm/sphincs.py` against `refs/lean-sphincs/SHA256SUMS`
 and uses its `chain` function, not a host build of the Lean implementation.
@@ -19,6 +19,7 @@ uv venv --no-python-downloads build/venv
 uv pip install --python build/venv/bin/python unicorn==2.1.4
 bash offline/run.sh
 bash offline/host.sh
+bash offline/qemu.sh
 bash offline/run.sh --signer
 ```
 
@@ -33,6 +34,12 @@ point, which accepts seeds from stdin. Its default mode bypasses authorization a
 Two public seeds exercise repeated, all-zero, all-one and pseudorandom messages. The first
 public key and signature must equal the upstream fixture. Python verifies every signature
 and rejects its one-bit mutation. `--signer` runs the full fixture on emulated RV32.
+
+`qemu.sh` requires `qemu-riscv32`. It embeds the flat image from `run.sh` unchanged at
+`0x10000` in a Linux test executable and compares the embedded bytes against the original.
+Only the fixture wrapper uses syscalls. It invokes `completeDemo` with simulated slot values
+`(339998,339999)` and `(340000,339999)`, then compares the result to the upstream vector
+and verifies it independently. This is not a storage, USB, reset or board test.
 
 ## Assumptions and limits
 
@@ -64,3 +71,5 @@ and rejects its one-bit mutation. `--signer` runs the full fixture on emulated R
   The one-shot `finishDemo` handles this internally and preserves a failure marker on
   refusal. Read `replySize` on its result. Only the platform can ensure a fresh commit,
   stable message, one invocation per ticket and physical confirmation.
+- `completeDemo` also checks the exact pair of journal slots before accepting a readback.
+  `__wrap_memset` implements LLVM's generated arena fills and traps outside the arena.

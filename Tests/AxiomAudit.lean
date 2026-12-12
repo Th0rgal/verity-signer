@@ -41,6 +41,10 @@ import Spec.Fast.Chain
 import Spec.Fast.Work
 import Spec.Fast.Demo
 import Tests.Demo
+import Spec.Fast.Address
+import Spec.Fast.Journal
+import Spec.Fast.Device
+import Tests.Journal
 import LeanKey.Fast.Signer
 
 #print axioms LeanKey.Spec.uniform_map_on
@@ -433,6 +437,25 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.finish_release
 #print axioms Spec.Fast.commit_required
 #print axioms Spec.Fast.Tests.rejects_stale_reply
+#print axioms Spec.Fast.Writes.out
+#print axioms Spec.Fast.put32_writes
+#print axioms Spec.Fast.put32_spec
+#print axioms Spec.Fast.address_writes
+#print axioms Spec.Fast.address_spec
+#print axioms Spec.Fast.address_bytes
+#print axioms Spec.Fast.Journal.standard_limit
+#print axioms Spec.Fast.Journal.recovery
+#print axioms Spec.Fast.Journal.decision
+#print axioms Spec.Fast.Journal.written
+#print axioms Spec.Fast.Journal.exact_readback
+#print axioms Spec.Fast.Journal.interrupted
+#print axioms Spec.Fast.Journal.monotone
+#print axioms Spec.Fast.Journal.no_reuse
+#print axioms Spec.Fast.Journal.acknowledged_strict
+#print axioms Spec.Fast.Journal.release_commit
+#print axioms Spec.Fast.Journal.releases_strict
+#print axioms Tests.Journal.standard_trace
+#print axioms Tests.Journal.stale_reuses
 #print axioms LeanKey.Fast.keygenF
 #print axioms LeanKey.Fast.signF
 #print axioms LeanKey.Fast.sealReply
