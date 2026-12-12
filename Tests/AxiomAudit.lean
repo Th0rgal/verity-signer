@@ -53,6 +53,8 @@ import Spec.Fast.Tree
 import Spec.Fast.Root
 import Spec.Fast.Fors
 import Spec.Fast.Opening
+import Spec.Fast.Layers
+import Spec.Fast.Sign
 import Spec.Fast.Inputs
 import Spec.Fast.Journal
 import Spec.Fast.Device
@@ -257,6 +259,7 @@ import LeanKey.Fast.Signer
 #print axioms LeanKey.Tests.Mutants.refute_M15_comboHashSymmetricLE
 #print axioms LeanKey.Tests.Mutants.refute_lost_carry
 #print axioms LeanKey.Tests.Mutants.refute_byte_aligned_fors
+#print axioms LeanKey.Tests.Mutants.refute_missing_surrogates
 #print axioms LeanKey.Tests.MutantsWallet.okWitness_shownBytes_nonAmbiguous
 #print axioms LeanKey.Tests.MutantsWallet.refute_M21_displayBytesOnly
 #print axioms LeanKey.Tests.MutantsWallet.okWitness_intent_refusesWrap
@@ -530,6 +533,24 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.compress_roots
 #print axioms Spec.Fast.fors_sign_spec
 #print axioms Spec.Fast.selected_fors
+#print axioms Spec.Fast.flag_read
+#print axioms Spec.Fast.KeyLayout.transfer
+#print axioms Spec.Fast.rebuild_spec
+#print axioms Spec.Fast.lower_reference
+#print axioms Spec.Fast.lower_spec
+#print axioms Spec.Fast.top_reference
+#print axioms Spec.Fast.finish_top
+#print axioms Spec.Fast.top_spec
+#print axioms Spec.Fast.last_two_spec
+#print axioms Spec.Fast.layers_spec
+#print axioms Spec.Fast.sign_reference
+#print axioms Spec.Fast.sign_step
+#print axioms Spec.Fast.sign_found
+#print axioms Spec.Fast.sign_spec
+#print axioms Spec.Fast.keyed_sign
+#print axioms Spec.Fast.checked_reply
+#print axioms Spec.Fast.Journal.complete_spec
+#print axioms Spec.Fast.Journal.release_exact
 #print axioms Spec.Fast.context_writes
 #print axioms Spec.Fast.Writes.extend
 #print axioms Spec.Fast.randomizer_input

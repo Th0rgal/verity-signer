@@ -8,7 +8,7 @@
 -/
 
 import Spec.Wallet
-import Spec.Fast.Opening
+import Spec.Fast.Sign
 
 namespace LeanKey.Tests.Mutants
 
@@ -325,5 +325,16 @@ theorem refute_byte_aligned_fors : ¬ ∀ digest : Bytes, digest.length = 20 →
   have wrong := same (List.replicate 19 0 ++ [1]) (by decide) 15 (by decide)
   revert wrong
   decide +kernel
+
+theorem refute_missing_surrogates (s : Fast.Buf) :
+    let signed := Fast.signF (Fast.keygenF s)
+    some (_root_.Spec.Fast.bytesAt signed 23000 5502) ≠ _root_.Spec.Fast.signedBytes signed := by
+  intro signed same
+  rw [_root_.Spec.Fast.signedBytes] at same
+  split at same
+  · have length := congrArg List.length (Option.some.inj same)
+    rw [_root_.Spec.Fast.bytesAt_length, _root_.Spec.Fast.bytesAt_length] at length
+    contradiction
+  · contradiction
 
 end LeanKey.Tests.Mutants

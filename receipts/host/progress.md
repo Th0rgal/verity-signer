@@ -1,5 +1,36 @@
 # DGX checkpoint, 2026-12-12
 
+## Full fixed-buffer signing against the local Lean scheme
+
+`Spec.Fast.keyed_sign` covers every initial arena, including bounded search
+failure. `Spec.Fast.layers_spec` composes the two 742-byte lower layers and
+the 976-byte top layer with the 3,186-byte prefix. `Journal.complete_spec`
+connects signing to `completeDemo` and `Journal.release_exact` proves length,
+exact output and local verification for any released reply. The mutation test
+rejects returning only 5,502 bytes, omitting the surrogate suffix.
+
+This is a source theorem about the local port, not an equivalence proof to the
+upstream oracle monad, a firmware compiler proof, a storage guarantee or a
+physical execution. It does not show the adapter sampled a genuine button
+press or loaded the intended seed. No device I/O occurred in this check.
+
+Lean 4.36.0, lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`,
+turbo-lean `c37b8c79c55054006e176c42d434d62c739fd94c`, lean-sphincs
+`a6d1db60a25539857124079b45ddc0c08d9fca65`. `turbo-lean --max-memory-mb 4096
+build --project-dir .` built 449 artifacts (`fd7c3d232a28..`). The audit
+(`python3 scripts/axiom_audit.py --check`) passed 524 declarations within
+`{propext, Quot.sound}`.
+
+Exposing `lowerF` for the proof left all three offline artifact hashes
+unchanged. `bash plugins/bao1x/offline/run.sh` passed the short RV32 tests
+(57,790 text bytes), not a new complete signing run.
+
+```text
+b946ee8fa7b50681204627a3fc5dd1a7ac3e700eb2eb32de5f16baa15f72652a  signer.o
+bda482223472cfabf00866fb78583a364fc3994eb6f4b89b8b1dbef304cf68a9  chain.elf
+e1e753a657a49725f9140ab465e261aedcbf436153336f0ba0556aa51f45ced2  chain.bin
+```
+
 ## Selected signature prefix and preservation
 
 `Spec.Fast.Opening.selected_fors` assumes `KeyLayout` and a successful

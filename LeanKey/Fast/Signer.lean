@@ -96,7 +96,7 @@ def randomizerF (s : Buf) : Buf :=
   let s := copy (copy s 432 718 18) 482 736 18
   selectF (copy (copy s 536 754 42) 500 796 36) 0
 
-private def lowerF (s : Buf) (layer index dst : UInt32) : Buf :=
+def lowerF (s : Buf) (layer index dst : UInt32) : Buf :=
   let leaf := index &&& 31
   let tree := index >>> 5
   let s := wotsSignF s layer tree leaf dst

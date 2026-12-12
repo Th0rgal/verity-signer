@@ -10,6 +10,7 @@ LeanKey targets the standard profile of ethereum/lean-sphincs on the Baochip-1x 
 | [AGENTS.md](AGENTS.md) | Target constraints, review process and hardware access |
 | [Silicon bring-up](docs/SILICON_BRINGUP.md) | Factory audit and signed boot image |
 | [Protocol](Spec/Protocol.lean), [framing](Spec/Framing.lean) | Firmware refinement targets |
+| [Signer refinement](Spec/Fast/Sign.lean), [layers](Spec/Fast/Layers.lean) | Fixed-buffer signer and journal-gated reply against the local Lean scheme |
 | [Q1 dossier](receipts/quorum/gate-Q1-protocol.md) | Current scope, mutants, limits and review history |
 | [Offline demo](plugins/bao1x/offline/README.md) | CLI, adapter, journal and USB replay without a board |
 
@@ -41,7 +42,13 @@ device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readbac
        +-- verify with pinned evm/sphincs.py before writing stdout
 ```
 
-**Kernel-checked (442 audited declarations, axioms within `propext` and `Quot.sound`).**
+**Kernel-checked (524 audited declarations, axioms within `propext` and `Quot.sound`).**
+- `keyed_sign`: for any initial arena, the standard fixed-buffer signer after key generation
+  returns exactly the local `LeanKey.sign` result for its seed and message, including failure.
+  `layers_spec` covers both reconstructed trees, the retained top tree and all eight surrogates.
+- `complete_spec` connects that result to the demo's journal admission check and sealed reply.
+  `release_exact` proves every nonempty demo reply has length 5,646, equals the local scheme's
+  signature on the fixed message and verifies under the public key for the loaded seed.
 - `verify_sign`: every signature `sign` returns under a `keygen` key verifies under its public key.
 - `confirmed_only`: every call immediately follows receipt and physical confirmation of those
   same bytes. `life_accounted`: tickets strictly increase up to 340,000. Reset cannot refund one.
@@ -77,13 +84,14 @@ device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readbac
 - `wots_sign_spec` and `wots_pk_spec` compose all 36 chains, including seed expansion,
   slot updates, serialization and public-key compression. `wots_verified` proves that
   the reference verifier recovers the fast public key from a successful 652-byte result.
-  These are Lean source proofs, not yet a proof of the complete hypertree or binary.
+  These are Lean source proofs, not proofs of the binary.
 - `tree_spec` proves the fast builder packs all reference WOTS leaves and parent
   rows and copies the exact root. `path_spec` reads that packed tree, proving the
   authentication bytes and preservation outside a disjoint, bounded destination.
 - `fors_leaves` and `fors_parents` prove the in-place FORS row updates, including
   preservation of unread inputs. `fors_path` proves the sibling bytes and root
-  for one column given its reference leaf row and address prefix.
+  for one column given its reference leaf row and address prefix. `fors_sign_spec` composes
+  all 16 openings and the compressed root.
 - `keygen_spec` proves standard key generation from the 32 seed bytes, including
   the kept tree, eight surrogates, final root, clear flag and unchanged message.
   `public_key` relates the two public fields to the reference 36-byte key.
@@ -102,7 +110,7 @@ checks on arm64 from lean-native LLVM. [Offline RV32 checks](plugins/bao1x/offli
 cover the chain, runtime traps and arena cleanup. [QEMU RV32](receipts/host/torn-qemu.log)
 also ran key generation and signing on the final simulated ticket. The signature matched the
 upstream vector and passed Python verification. `sealReply_at` describes the arena after
-cleanup, not stack erasure or authorization. The full fixed-buffer refinement remains open.
+cleanup, not stack erasure or authorization. Source refinement does not verify compilation.
 No RTL result is claimed for this revision.
 
 **Silicon-checked on Dabao `KAX62A` (earlier design).** The pre-flash factory state is in
