@@ -1,5 +1,24 @@
 # DGX checkpoint, 2026-12-12
 
+## Full RV32 journal fixture
+
+`df9fbc140bd0fe4a982cdd308b08d005f7822c3b`, `bash plugins/bao1x/offline/run.sh` then
+`bash plugins/bao1x/offline/qemu.sh`: see `journal-qemu.log`. The Linux wrapper embedded
+the unchanged flat image at `0x10000` and called `completeDemo` for seed `80..9f`,
+message `a0..c3`, confirmed, slots `(339998,339999)` then `(340000,339999)`.
+All 5646 bytes matched the pinned upstream vector and verified with `evm/sphincs.py`.
+499 seconds is emulator wall time, not chip latency. No physical I/O or persistence.
+
+SHA-256 (flat file and extracted `.image` compared byte for byte):
+
+```text
+1855f15b51b99f46203c336f8173dc797d4f03cf5ea41c069b997db4c50f0422  chain.elf
+f3000602728e6bd78b94cf290f85ab037ab8170ad8bc373dbe8bc0255c02b1fd  chain.bin
+0ac5c7bc7c16348662d893780302ee18d239469ed140d7e307b06cf8c6e76915  qemu.elf
+f8c866256a10a90524fecdad9b67c5e6678a4ecaa18bf32f60ab18600907e0fd  qemu-riscv32
+c4695ca32e892dea01f77d1535bed0482204c3f65590545935a49e7d98fbca85  qemu.sig
+```
+
 ## Adapter and CDC
 
 `bash plugins/bao1x/offline/device.sh` produced `device-e2e.log`: one exact fixture and eleven

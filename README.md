@@ -68,7 +68,9 @@ device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readbac
 **Host-checked.** [31 native checks and 16 cross-checks](receipts/host/kat.log) passed.
 The [fixed-buffer signer](LeanKey/Fast/Signer.lean) also passed ten independent signature
 checks on arm64 from lean-native LLVM. [Offline RV32 checks](plugins/bao1x/offline/README.md)
-cover the chain, runtime traps and arena cleanup. `sealReply_at` describes the arena after
+cover the chain, runtime traps and arena cleanup. [QEMU RV32](receipts/host/journal-qemu.log)
+also ran key generation and signing on the final simulated ticket. The signature matched the
+upstream vector and passed Python verification. `sealReply_at` describes the arena after
 cleanup, not stack erasure or authorization. The full fixed-buffer refinement remains open.
 No RTL result is claimed for this revision.
 

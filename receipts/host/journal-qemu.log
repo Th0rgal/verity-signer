@@ -1,0 +1,13 @@
+formal/Scheme/Spec.lean: OK
+formal/Tests/Spec.lean: OK
+formal/Tests/Vectors.lean: OK
+evm/sphincs.py: OK
+LICENSE-MIT: OK
+LICENSE-APACHE: OK
+f3000602728e6bd78b94cf290f85ab037ab8170ad8bc373dbe8bc0255c02b1fd  chain.bin
+qemu-riscv32 version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1)
+
+real	8m19.000s
+user	8m18.978s
+sys	0m0.005s
+PASS QEMU RV32 completeDemo simulated final journal ticket c4695ca32e892dea01f77d1535bed0482204c3f65590545935a49e7d98fbca85
