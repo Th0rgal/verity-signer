@@ -44,6 +44,7 @@ import Tests.Demo
 import Spec.Fast.Address
 import Spec.Fast.Secrets
 import Spec.Fast.Index
+import Spec.Fast.Inputs
 import Spec.Fast.Journal
 import Spec.Fast.Device
 import Tests.Journal
@@ -422,6 +423,7 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.load_at
 #print axioms Spec.Fast.store_at
 #print axioms Spec.Fast.copyLoop_at
+#print axioms Spec.Fast.Writes.out
 #print axioms Spec.Fast.copy_spec
 #print axioms Spec.Fast.Window.checked
 #print axioms Spec.Fast.hashWork_valid
@@ -439,7 +441,9 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.finish_release
 #print axioms Spec.Fast.commit_required
 #print axioms Spec.Fast.Tests.rejects_stale_reply
-#print axioms Spec.Fast.Writes.out
+#print axioms Spec.Fast.Writes.recode
+#print axioms Spec.Fast.Writes.append
+#print axioms Spec.Fast.store_writes
 #print axioms Spec.Fast.put32_writes
 #print axioms Spec.Fast.put32_spec
 #print axioms Spec.Fast.address_writes
@@ -456,6 +460,9 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.digest_spec
 #print axioms Spec.Fast.layer_positions
 #print axioms Spec.Fast.standard_cutoff
+#print axioms Spec.Fast.context_writes
+#print axioms Spec.Fast.Writes.extend
+#print axioms Spec.Fast.randomizer_input
 #print axioms Spec.Fast.Journal.standard_limit
 #print axioms Spec.Fast.Journal.recovery
 #print axioms Spec.Fast.Journal.decision

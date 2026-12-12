@@ -57,7 +57,7 @@ def keygenF (s : Buf) : Buf :=
   let s := address s 2 0 8 0 0 0
   extendRoot (shakeAt (copy s 400 740 32) 700 72 3900 144) 0
 
-private def contextF (s : Buf) : Buf :=
+def contextF (s : Buf) : Buf :=
   let s := put32 (put32 s 536 0x00286c65) 540 0x616e5350
   let s := put32 (put32 s 544 0x48494e43) 548 0x533a6e31
   let s := put32 (put32 s 552 0x383a6835) 556 0x2e352e31

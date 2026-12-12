@@ -5,18 +5,11 @@ namespace Spec.Fast
 open LeanKey.Fast LeanKey.Keccak
 open LeanKey (Bytes be adrs)
 
-structure Writes (s result : Buf) (off len : Nat) (data : Bytes) : Prop where
-  bytes : bytesAt result off len = data
-  frame : ∀ pos, pos < off ∨ off + len ≤ pos → at_ result pos = at_ s pos
-
-theorem Writes.out {s result off len data} (written : Writes s result off len data) :
-    Out off len s result := fun pos _ => written.frame pos
-
-private theorem Writes.recode {s result off len data expected}
+theorem Writes.recode {s result off len data expected}
     (written : Writes s result off len data) (same : data = expected) :
     Writes s result off len expected := same ▸ written
 
-private theorem Writes.append {s mid result off len next count left right}
+theorem Writes.append {s mid result off len next count left right}
     (first : Writes s mid off len left) (last : Writes mid result next count right)
     (adjacent : next = off + len) : Writes s result off (len + count) (left ++ right) := by
   subst next
@@ -26,7 +19,7 @@ private theorem Writes.append {s mid result off len next count left right}
   · intro pos outside
     rw [last.frame pos (by omega), first.frame pos (by omega)]
 
-private theorem store_writes (s : Buf) (off : UInt32) (value : UInt8)
+theorem store_writes (s : Buf) (off : UInt32) (value : UInt8)
     (fits : off.toNat < arena) : Writes s (store s off value) off.toNat 1 [value] := by
   constructor
   · change [at_ (store s off value) off.toNat] = [value]
@@ -75,18 +68,12 @@ private theorem tree_bytes (tree : UInt32) : be 4 0 ++ be 4 tree.toNat = be 8 tr
     zero 4 (by decide)]
   rfl
 
-private theorem prefix_writes (s : Buf) :
-    Writes s (copy s 432 700 18) 700 18 (bytesAt s 432 18) := by
-  refine ⟨(copy_spec s 432 700 18 (by decide) (by decide) (by decide)).1, ?_⟩
-  intro pos outside
-  rw [copy, ite_eq_left (by decide), copyLoop_at _ _ _ _ _ (by decide) (by decide) (by decide)]
-  simp only [UInt32.reduceToNat]
-  rw [ite_eq_right (by omega)]
-
 theorem address_writes (s : Buf) (layer tree kind leaf word2 word3 : UInt32) :
     Writes s (address s layer tree kind leaf word2 word3) 700 40
       (bytesAt s 432 18 ++ adrs layer.toNat tree.toNat kind.toNat leaf.toNat word2.toNat word3.toNat) := by
-  have start := (prefix_writes s).append (store_writes _ 718 layer.toUInt8 (by decide)) rfl
+  have header := copy_spec s 432 700 18 (by decide) (by decide) (by decide)
+  simp only [UInt32.reduceToNat] at header
+  have start := header.append (store_writes _ 718 layer.toUInt8 (by decide)) rfl
   have high := start.append (put32_writes _ 719 0 (by decide)) rfl
   have low := high.append (put32_writes _ 723 tree (by decide)) rfl
   have tag := low.append (store_writes _ 727 kind.toUInt8 (by decide)) rfl

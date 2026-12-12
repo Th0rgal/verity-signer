@@ -47,11 +47,17 @@ theorem copyLoop_at (s : Buf) (src dst len index : UInt32)
 termination_by len.toNat - index.toNat
 decreasing_by apply put_dec; assumption
 
+structure Writes (s result : Buf) (off len : Nat) (data : LeanKey.Bytes) : Prop where
+  bytes : bytesAt result off len = data
+  frame : ∀ pos, pos < off ∨ off + len ≤ pos → at_ result pos = at_ s pos
+
+theorem Writes.out {s result off len data} (written : Writes s result off len data) :
+    Out off len s result := fun pos _ => written.frame pos
+
 theorem copy_spec (s : Buf) (src dst len : UInt32)
     (source : src.toNat + len.toNat ≤ arena) (target : dst.toNat + len.toNat ≤ arena)
     (apart : src.toNat + len.toNat ≤ dst.toNat ∨ dst.toNat ≤ src.toNat) :
-    bytesAt (copy s src dst len) dst.toNat len.toNat = bytesAt s src.toNat len.toNat ∧
-    Out dst.toNat len.toNat s (copy s src dst len) := by
+    Writes s (copy s src dst len) dst.toNat len.toNat (bytesAt s src.toNat len.toNat) := by
   have smallSrc : src ≤ 65536 := UInt32.le_iff_toNat_le.mpr (by unfold arena at source; simp; omega)
   have smallDst : dst ≤ 65536 := UInt32.le_iff_toNat_le.mpr (by unfold arena at target; simp; omega)
   have fitsSrc : len ≤ 65536 - src := by
@@ -67,7 +73,7 @@ theorem copy_spec (s : Buf) (src dst len : UInt32)
     have := List.mem_range.mp member
     rw [copyLoop_at _ _ _ _ _ source target apart, ite_eq_left (by constructor <;> simp <;> omega)]
     simp
-  · intro pos _ outside
+  · intro pos outside
     rw [copyLoop_at _ _ _ _ _ source target apart, ite_eq_right (by omega)]
 
 def Window (off len : UInt32) : Prop := 400 ≤ off.toNat ∧ off.toNat + len.toNat ≤ arena

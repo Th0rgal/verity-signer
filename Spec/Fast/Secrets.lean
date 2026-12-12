@@ -11,8 +11,10 @@ theorem secret_input (s : Buf) (layer tree kind leaf base : UInt32) :
       bytesAt s 432 18 ++ adrs layer.toNat tree.toNat kind.toNat leaf.toNat 0 base.toNat ++
         bytesAt s 400 32 := by
   obtain ⟨header, frame⟩ := address_spec s layer tree kind leaf 0 base
-  obtain ⟨seed, kept⟩ := copy_spec (address s layer tree kind leaf 0 base) 400 740 32
+  have copied := copy_spec (address s layer tree kind leaf 0 base) 400 740 32
     (by decide) (by decide) (by decide)
+  have seed := copied.bytes
+  have kept := copied.out
   simp only [UInt32.reduceToNat] at seed kept header
   rw [show 72 = 40 + 32 by rfl, bytesAt_add, kept.bytesAt (by decide) (.inl (by decide)),
     header, show 700 + 40 = 740 by rfl, seed, frame.bytesAt (by decide) (.inl (by decide))]
