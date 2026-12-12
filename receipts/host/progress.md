@@ -1,5 +1,23 @@
 # DGX checkpoint, 2026-12-12
 
+## Linked startup and journal admission
+
+`bash plugins/bao1x/offline/adapter.sh` passed with `adapter.o` SHA256
+`249b9484b71bcdbda92fc94ddf03a8b2c36c6e0c9c3d34dd21d32ca7b182d1e9` and RAM-only
+`layout.elf` SHA256 `45dae5970c512f3c59d252e6408c2ca878ad3cc780805a0b3a6d52c4eb905fc0`.
+LLVM 18 reports 82180 text, 0 data, 67816 BSS. No unresolved symbols or relocations.
+Unicorn reached the adapter from `0x60060300` with `mtvec=0x60060380`, cleared BSS
+and `sp=0x611ffff0`. With intercepted USB and button calls, blank and exhausted
+records failed closed with the arena wiped. The final ticket reached signer entry
+after one commit and two reads through the linked C journal and Lean codec.
+No crypto execution in this check, no board access and no durable storage claim.
+
+Xous `19bdc46729c7c8ebe8842d3573f9146632ad0a5a`, `libs/bao1x-api/src/offsets/common.rs`
+and `signatures.rs` place the bare-metal header at `0x60060000` and the kernel header
+at `0x600a0000 - 768`. Reserve both. A negative relink without `-z max-page-size=4`
+produced a read-only ELF header LOAD at `0x60060000`, rejected by `layout.py`.
+This finding concerns ELF mappings, not evidence that a UF2 writer overwrote a header.
+
 ## Merkle parent rows and root
 
 `tree_spec` composes leaf generation, address framing, the pairwise hash loop and

@@ -110,7 +110,17 @@ in Unicorn. With an unusable stack pointer, it checks that the 65536-byte arena 
 before the reset register write. This requires writable SRAM and a functioning CPU. No
 stack, register, cache, pending DMA or power-loss erasure is implied. The legacy self-test
 has no signing arena and is compiled separately with `LEANKEY_LEGACY_SELFTEST`.
-The test storage is intentionally excluded. There is no default location for persistent writes.
+The relocatable adapter excludes test storage. For the separate `layout.elf` check,
+`adapter.sh` links that object with RAM-only records under `hw/link.ld`. Never install
+this fixture. `layout.py` checks load ranges, then runs the linked startup up to the
+adapter entry with dirty SRAM. It checks the live trap vector, stack pointer and BSS,
+not the boot signature, USB controller, durability or measured stack usage. The payload
+leaves both the initial 768-byte header and the next partition header untouched.
+The second stage intercepts USB and button calls, not the journal. Blank and exhausted
+records must reach the reset path with a wiped arena. The final available ticket must
+reach `completeDemo` with the exact updated records after two reads and one commit.
+Execution stops at that entry, before signing.
+There is no default location for persistent writes.
 The production backend needs two reserved, independently writable, provisioned slots bound to
 this key and profile, uncached durable readback and a verified power-loss contract. Never
 initialize an unreadable journal to zero. The only coherent pairs are `(0,0)` and consecutive

@@ -34,7 +34,7 @@ RV_CFLAGS=(--target=riscv32-unknown-none-elf -march=rv32imac -mabi=ilp32 -Oz -ff
 "${CLANG}" "${RV_CFLAGS[@]}" -Wno-override-module -c "${BUILD_DIR}/BootSelfTest.rv32.ll" -o "${BUILD_DIR}/BootSelfTest.o"
 
 echo "[3/4] Linking freestanding RV32IMAC ELF @ 0x60060300..."
-"${LLD}" -T "${REPO_ROOT}/hw/link.ld" --gc-sections \
+"${LLD}" -z max-page-size=4 -T "${REPO_ROOT}/hw/link.ld" --gc-sections \
   "${BUILD_DIR}/crt0.o" \
   "${BUILD_DIR}/usb_cdc.o" \
   "${BUILD_DIR}/mmio.o" \

@@ -6,7 +6,7 @@
  */
 MEMORY
 {
-  RRAM (rx)  : ORIGIN = 0x60060300, LENGTH = 256K - 768
+  RRAM (rx)  : ORIGIN = 0x60060300, LENGTH = 256K - 2 * 768
   SRAM (rwx) : ORIGIN = 0x61000000, LENGTH = 2048K
 }
 
@@ -45,6 +45,8 @@ SECTIONS
   } > SRAM
 
   _stack_top = ORIGIN(SRAM) + LENGTH(SRAM) - 16;
+  ASSERT(_start == ORIGIN(RRAM), "boot entry moved")
+  ASSERT(_ebss + 4096 <= _stack_top, "insufficient stack headroom")
 
   /DISCARD/ :
   {

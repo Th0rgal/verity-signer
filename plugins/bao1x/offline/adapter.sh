@@ -40,3 +40,12 @@ llvm-objcopy-18 -O binary trap.elf trap.bin
 llvm-nm-18 trap.elf > trap.nm
 sha256sum crt0.o trap.bin
 ../venv/bin/python -B ../../offline/trap.py
+ld.lld-18 -z max-page-size=4 --no-relax --gc-sections -T ../../../../hw/link.ld \
+    -Map=layout.map adapter.o record_fixture.o -o layout.elf
+llvm-nm-18 layout.elf > layout.nm
+llvm-readelf-18 -l -r layout.elf > layout.headers
+llvm-objdump-18 -d layout.elf > layout.dis
+grep -q 'There are no relocations' layout.headers
+test -z "$(llvm-nm-18 -u layout.elf)"
+sha256sum layout.elf
+../venv/bin/python -B ../../offline/layout.py
