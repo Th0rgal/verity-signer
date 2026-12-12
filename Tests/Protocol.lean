@@ -60,20 +60,27 @@ theorem rejects_host_approval : ¬ SingleUse autoApprove := by
   have bad := safe ⟨0, .idle⟩ (.host message) ⟨by decide, trivial⟩
   exact (by decide : ¬ 0 + 1 ≤ 0) bad
 
-def ExactOutput (send : Seed → State → List Event → List (Option Bytes)) : Prop :=
-  ∀ seed state events, (send seed state events).filterMap id =
-    (run state events).2.filterMap (answer seed)
+def chargedAutoApprove (state : State) (event : Event) : State × Option Call :=
+  match event with
+  | .host packet =>
+    if state.charged < 340000 ∧ packet.length = 36 then
+      (⟨state.charged + 1, .idle⟩, some ⟨state.charged + 1, packet⟩)
+    else advance state event
+  | _ => advance state event
 
-theorem no_extra_output : ExactOutput wire := exact_replies
+theorem rejects_charged_auto_approval : ¬ ConfirmedOnly chargedAutoApprove := by
+  intro safe
+  have bad := safe 0 [] (.host message) ⟨1, message⟩ (by decide)
+  cases bad.1
 
 def testSeed : Seed := ⟨List.replicate 32 0, by decide⟩
 
 def statusLeak (seed : Seed) (state : State) (events : List Event) : List (Option Bytes) :=
   some [seed.val.headD 0 % 2] :: wire seed state events
 
-theorem rejects_status_leak : ¬ ExactOutput statusLeak := by
+theorem rejects_status_leak : ¬ ExactSlots statusLeak := by
   intro safe
-  have bad := safe testSeed ⟨0, .idle⟩ []
-  simp [statusLeak, wire, run] at bad
+  have bad := (safe testSeed ⟨0, .idle⟩ []).1
+  simp [statusLeak, wire] at bad
 
 end LeanKey.Protocol.Tests

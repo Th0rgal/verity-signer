@@ -9,8 +9,8 @@ LeanKey targets the standard profile of ethereum/lean-sphincs on the Baochip-1x 
 | [PLAN.md](PLAN.md) | Pinned upstream design, migration steps and acceptance gates |
 | [AGENTS.md](AGENTS.md) | Target constraints, review process and hardware access |
 | [Silicon bring-up](docs/SILICON_BRINGUP.md) | Factory audit and signed boot image |
-| [Spec.lean](Spec.lean), [Spec/](Spec) | The contract of the signer, wallet and emission |
-| [Q1 dossier](receipts/quorum/gate-Q1-dossier.md) | Clauses, mutants, limits and review history |
+| [Protocol](Spec/Protocol.lean), [framing](Spec/Framing.lean) | Firmware refinement targets |
+| [Q1 dossier](receipts/quorum/gate-Q1-protocol.md) | Current scope, mutants, limits and review history |
 
 ## Human Spec Card
 
@@ -19,6 +19,7 @@ LeanKey targets the standard profile of ethereum/lean-sphincs on the Baochip-1x 
 
 **Boundary.** The seed and derived secrets are private. The host chooses complete packets,
 not confirmation events. A trusted display and button must confirm the exact 36 bytes.
+This is raw-message signing, not transaction review. No chain, amount or recipient is authenticated.
 Only a successful signature is sent. FORS openings and WOTS values inside it are intentional.
 Failure is observable as silence. This prototype assumes a fixed test key, a public verification
 key supplied separately, and atomic, non-rollback storage of the charge before execution.
@@ -28,19 +29,18 @@ host packet -> show bytes -> physical confirmation -> durable charge -> sign onc
 cancel/reset -> clear volatile authorization, retain charge
 ```
 
-**Kernel-checked (365 audited theorems, axioms within `propext` and `Quot.sound`).**
+**Kernel-checked (368 audited theorems, axioms within `propext` and `Quot.sound`).**
 - `verify_sign`: every signature `sign` returns under a `keygen` key verifies under its public key.
-- `walletStep_spec`, `life_spec`, `lifecycle_spec`: a signature needs a provisioned wallet, the
-  user's approval of the exact signed bytes, and budget left. It carries the next counter value
-  and consumes exactly one unit. Resets after a reservation consume it. Over a whole life the
-  counters strictly increase and never pass the limit (340,000 for the standard profile).
+- `confirmed_only`: every call immediately follows receipt and physical confirmation of those
+  same bytes. `life_accounted`: tickets strictly increase up to 340,000. Reset cannot refund one.
 - `signed_only`, `exact_replies`: from idle, every reply is a 5,646-byte signature for a
   received and physically confirmed message. Successful calls produce exactly the ordered replies.
 - `authorized_only`: agreement on answers to calls in this trace suffices for identical observations,
   including silence. `lifetime_limit` counts attempted calls regardless of result. The earlier
   `Spec/Emission.lean` status-frame model is not the firmware contract.
-- `address_spec`, `mapping_spec`, `shown_faithful`, `intentStep_spec`: the address layout, the
-  36-byte intent mapping, and a display that determines the intent.
+- `exact_slots`: one observation per event, including silence, with no reordered or extra replies.
+  This is about protocol events, not elapsed time. The older wallet and transaction examples
+  are separate models and are not security guarantees for this prototype.
 
 **Host-checked.** [31 native checks and 16 cross-checks](receipts/host/kat.log) passed.
 The [RV32 emulator](plugins/bao1x/offline/README.md) runs only the WOTS chain, not the signer.

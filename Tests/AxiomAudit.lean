@@ -178,11 +178,14 @@ import Spec.Fast.Chain
 #print axioms LeanKey.Protocol.life_accounted
 #print axioms LeanKey.Protocol.authorized_only
 #print axioms LeanKey.Protocol.history_step
+#print axioms LeanKey.Protocol.history_after
+#print axioms LeanKey.Protocol.confirmed_only
 #print axioms LeanKey.Protocol.call_history
 #print axioms LeanKey.Protocol.releases
 #print axioms LeanKey.Protocol.signed_only
 #print axioms LeanKey.Protocol.exact_replies
 #print axioms LeanKey.Protocol.lifetime_limit
+#print axioms LeanKey.Protocol.exact_slots
 #print axioms LeanKey.Protocol.Tests.last_ticket
 #print axioms LeanKey.Protocol.Tests.interrupted
 #print axioms LeanKey.Protocol.Tests.cancel_blocks_replay
@@ -193,7 +196,7 @@ import Spec.Fast.Chain
 #print axioms LeanKey.Protocol.Tests.one_use
 #print axioms LeanKey.Protocol.Tests.rejects_retry
 #print axioms LeanKey.Protocol.Tests.rejects_host_approval
-#print axioms LeanKey.Protocol.Tests.no_extra_output
+#print axioms LeanKey.Protocol.Tests.rejects_charged_auto_approval
 #print axioms LeanKey.Protocol.Tests.rejects_status_leak
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_signed
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_declined

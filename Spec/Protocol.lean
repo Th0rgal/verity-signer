@@ -103,6 +103,35 @@ theorem history_step (past : List Event) (state : State) (event : Event)
     | _ => trivial
   | _ => cases phase <;> trivial
 
+abbrev Transition := State → Event → State × Option Call
+
+def afterEvents (step : Transition) (start : State) (events : List Event) : State :=
+  events.foldl (fun state event => (step state event).1) start
+
+def ConfirmedOnly (step : Transition) : Prop :=
+  ∀ charged past event record,
+    (step (afterEvents step ⟨charged, .idle⟩ past) event).2 = some record →
+    event = .execute ∧ ∃ before, past = before ++ [.host record.message, .confirm record.message]
+
+theorem history_after (state : State) (past events : List Event) (prior : History past state.phase) :
+    History (past ++ events) (afterEvents advance state events).phase := by
+  induction events generalizing state past with
+  | nil => simpa [afterEvents] using prior
+  | cons event rest ih =>
+    simpa [afterEvents] using ih (advance state event).1 (past ++ [event])
+      (history_step past state event prior)
+
+theorem confirmed_only : ConfirmedOnly advance := by
+  intro charged past event record issued
+  have history : History past (afterEvents advance ⟨charged, .idle⟩ past).phase := by
+    exact history_after ⟨charged, .idle⟩ [] past (by trivial)
+  generalize afterEvents advance ⟨charged, .idle⟩ past = current at history issued
+  rcases current with ⟨count, phase⟩
+  cases event <;> cases phase <;> simp [advance] at issued
+  all_goals try split at issued <;> simp_all
+  subst record
+  exact ⟨rfl, history⟩
+
 theorem call_history (past events : List Event) (state : State) (prior : History past state.phase)
     (record : Call) (member : record ∈ (run state events).2) :
     ∃ before after, past ++ events = before ++
@@ -166,5 +195,25 @@ theorem lifetime_limit (charged : Nat) (bound : charged ≤ 340000) (events : Li
   obtain ⟨ok, _, credit, _, order⟩ := life
   have below : floorTicket last ≤ last.charged := by unfold floorTicket; split <;> omega
   exact ⟨Nat.le_trans credit below, ok.1, order⟩
+
+def ExactSlots (send : Seed → State → List Event → List (Option Bytes)) : Prop :=
+  ∀ seed state events, (send seed state events).length = events.length ∧
+    ∀ past event rest, events = past ++ event :: rest →
+      (send seed state events)[past.length]? =
+        some ((advance (afterEvents advance state past) event).2.bind (answer seed))
+
+theorem exact_slots : ExactSlots wire := by
+  intro seed state events
+  constructor
+  · induction events generalizing state with
+    | nil => rfl
+    | cons event rest ih => simp [wire, ih]
+  · intro past event rest eq
+    subst events
+    induction past generalizing state with
+    | nil => simp [wire, afterEvents]
+    | cons first past ih =>
+      simp only [List.cons_append, List.length_cons, wire, List.getElem?_cons_succ]
+      exact ih (advance state first).1
 
 end LeanKey.Protocol
