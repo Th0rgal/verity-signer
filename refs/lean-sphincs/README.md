@@ -1,10 +1,10 @@
 # refs/lean-sphincs
 
-Verbatim copies of the files of `ethereum/lean-sphincs` at `86b9b9b59cb34ffb167fa28fb883d322c7a8bb67`, vendored so that the known-answer
+Verbatim copies of the files of `ethereum/lean-sphincs` at `f074aa8c807d3bab6230e79014761469d35a54ca`, vendored so that the known-answer
 tests and the Python cross-check of this repository are reproducible without network access.
 
 * Upstream: https://github.com/ethereum/lean-sphincs
-* Pin: `86b9b9b59cb34ffb167fa28fb883d322c7a8bb67`
+* Pin: `f074aa8c807d3bab6230e79014761469d35a54ca`
 * License: MIT or Apache-2.0, both texts are copied here
 * Hashes: [`SHA256SUMS`](SHA256SUMS)
 

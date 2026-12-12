@@ -1,0 +1,21 @@
+# DGX checkpoint, 2026-12-12
+
+* Lean 4.36.0 `611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9`, Linux arm64.
+* `ethereum/lean-sphincs` `f074aa8c807d3bab6230e79014761469d35a54ca`: the scheme diff from
+  `86b9b9b` changes documentation only. The Python oracle now checks inputs and bounds all four
+  searches. `python3 scripts/oracle_boundaries.py -v` passed five tests with reduced search budgets
+  and controlled digest/digit inputs. These are oracle tests, not device tests.
+* `lake build scheme-kat`, then `python3 scripts/scheme_kat.py --dir ../kat --bin .lake/build/bin/scheme-kat`
+  produced `kat.json` and `kat.log` with the corresponding `--json` and `--log` options.
+* `Th0rgal/lean-native` `b393177b82659de01014e83f2f5b37c35ff841f2` built with `lake build lean-native`.
+  `bash plugins/bao1x/offline/run.sh` produced `rv32-chain.log`, 9608 bytes of ELF text,
+  SHA256 `f6a0ed30ec879fef8f2b583db56a307d233484c6680fcdf500eaf170d8f3782e` for `chain.elf`.
+  This is offline emulation with four checked C shims, not a boot image.
+* `Th0rgal/turbo-lean` fetched `559cef172c5256bbdd336cab11c71f15864c9250`. The local bootstrap
+  used installed `turbo-lean 0.1.0`, not a verified build of that revision. `turbo-lean --max-memory-mb 4096 build --project-dir .`
+  and `python3 scripts/axiom_audit.py --check` passed. The audit now includes dotted and attributed theorem names.
+* Passive USB evidence: `1d50:6196`, Baochip-1x, bcdDevice 1.01, CDC ACM and `Bao Semi USB update vdisk`,
+  128 MiB synthetic disk, `BAOCHIP` FAT volume. No mount, serial writes or firmware uploads in this probe.
+  The descriptors match `betrusted-io/xous-core` `19bdc46729c7c8ebe8842d3573f9146632ad0a5a`,
+  `bao1x-boot/boot1/src/platform/bao1x/usb/{mod,handlers}.rs`. This does not identify a board revision.
+  Both stock UF2 routes program persistent storage. Do not copy an image as a RAM test.

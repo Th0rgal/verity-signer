@@ -1,0 +1,8 @@
+{
+  "coordinator": "integration, compiler and exclusive hardware access",
+  "Einstein": ["LeanKey/Framing.lean", "Spec/Framing.lean", "Tests/Framing.lean"],
+  "Dirac": "read-only hardware documentation",
+  "Noether": "read-only Q1 specification review",
+  "Claude": "read-only Q1 specification review on DGX",
+  "Kuhn": "plugins/bao1x/offline/"
+}

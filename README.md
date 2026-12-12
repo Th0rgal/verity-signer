@@ -14,23 +14,37 @@ LeanKey targets the standard profile of ethereum/lean-sphincs on the Baochip-1x 
 
 ## Human Spec Card
 
-**Sources.** `LeanKey/`, `Spec.lean`, `Spec/`, `Tests/` at `Th0rgal/leankey@main`. Details and
-pins are in the Q1 dossier.
+**Sources.** [Protocol](LeanKey/Protocol.lean), [proofs](Spec/Protocol.lean),
+[mutants](Tests/Protocol.lean), [pinned scheme](refs/lean-sphincs/formal/Scheme/Spec.lean).
 
-**Kernel-checked (180 theorems, axioms within `propext` and `Quot.sound`).**
+**Boundary.** The seed and derived secrets are private. The host chooses complete packets,
+not confirmation events. A trusted display and button must confirm the exact 36 bytes.
+Only a successful signature is sent. FORS openings and WOTS values inside it are intentional.
+Failure is observable as silence. This prototype assumes a fixed test key, a public verification
+key supplied separately, and atomic, non-rollback storage of the charge before execution.
+
+```text
+host packet -> show bytes -> physical confirmation -> durable charge -> sign once -> signature
+cancel/reset -> clear volatile authorization, retain charge
+```
+
+**Kernel-checked (365 audited theorems, axioms within `propext` and `Quot.sound`).**
 - `verify_sign`: every signature `sign` returns under a `keygen` key verifies under its public key.
 - `walletStep_spec`, `life_spec`, `lifecycle_spec`: a signature needs a provisioned wallet, the
   user's approval of the exact signed bytes, and budget left. It carries the next counter value
   and consumes exactly one unit. Resets after a reservation consume it. Over a whole life the
   counters strictly increase and never pass the limit (340,000 for the standard profile).
-- `emission_spec`, `trace_leakable`: only the device's public key, signatures of its key on
-  approved bytes, counter values, status codes and the self-test flag leave the device. The frames
-  do not depend on the seed or scratch.
+- `signed_only`, `exact_replies`: from idle, every reply is a 5,646-byte signature for a
+  received and physically confirmed message. Successful calls produce exactly the ordered replies.
+- `authorized_only`: agreement on answers to calls in this trace suffices for identical observations,
+  including silence. `lifetime_limit` counts attempted calls regardless of result. The earlier
+  `Spec/Emission.lean` status-frame model is not the firmware contract.
 - `address_spec`, `mapping_spec`, `shown_faithful`, `intentStep_spec`: the address layout, the
   36-byte intent mapping, and a display that determines the intent.
 
-**Host-checked.** The port reproduces the pinned public key and signature byte for byte (31 of 31),
-and upstream `evm/sphincs.py` agrees.
+**Host-checked.** [31 native checks and 16 cross-checks](receipts/host/kat.log) passed.
+The [RV32 emulator](plugins/bao1x/offline/README.md) runs only the WOTS chain, not the signer.
+No RTL result is claimed for this revision.
 
 **Silicon-checked on Dabao `KAX62A` (earlier design).** The pre-flash factory state is in
 [`receipts/factory-state.txt`](receipts/factory-state.txt). A freestanding RV32IMAC `.uf2`, signed
@@ -41,6 +55,9 @@ The new signer has not run on the board yet.
 
 - Lowering the port to the chip heap-free (Q2), device vectors and the persistent counter on the board (Q3), and the final report (Q4) are open gates in [PLAN.md](PLAN.md).
 - The refinement from firmware to the device model, rollback of the flash store, physical side channels and glitch resistance are trusted or out of scope, as listed in the Q1 dossier.
+- Timing, power, EM, debug access, entropy, physical erasure, interrupted USB writes, the compiler,
+  and real display and storage behavior are not proved. A packet is already delimited in the model.
+  The local port is tested against upstream, not proved universally equivalent to its oracle monad.
 
 ## Checks
 

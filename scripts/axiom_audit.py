@@ -32,6 +32,10 @@ SOURCES = [
     "Spec/Wallet.lean",
     "Spec/Lifecycle.lean",
     "Spec/Emission.lean",
+    "Spec/Framing.lean",
+    "Tests/Framing.lean",
+    "Spec/Protocol.lean",
+    "Tests/Protocol.lean",
     "Tests/Mutants.lean",
     "Tests/MutantsWallet.lean",
     "Tests/MutantsEmission.lean",
@@ -62,6 +66,10 @@ IMPORTS = [
     "Spec.Wallet",
     "Spec.Lifecycle",
     "Spec.Emission",
+    "Spec.Framing",
+    "Tests.Framing",
+    "Spec.Protocol",
+    "Tests.Protocol",
     "Tests.Mutants",
     "Tests.MutantsWallet",
     "Tests.MutantsEmission",
@@ -109,8 +117,8 @@ def theorems(path: str) -> list[str]:
             if match and stack and stack[-1] == match.group(1):
                 stack.pop()
                 continue
-            match = re.match(r"theorem\s+([A-Za-z_][A-Za-z0-9_']*)", line)
-            if match and stack:
+            match = re.match(r"(?:@\[[^]]+\]\s+)*(?:public\s+)?(?:theorem|lemma)\s+([\w'.]+)", stripped)
+            if match:
                 names.append(".".join(stack + [match.group(1)]))
     return names
 

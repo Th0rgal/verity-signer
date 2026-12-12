@@ -18,6 +18,10 @@ import Spec
 import Spec.Wallet
 import Spec.Lifecycle
 import Spec.Emission
+import Spec.Framing
+import Tests.Framing
+import Spec.Protocol
+import Tests.Protocol
 import Tests.Mutants
 import Tests.MutantsWallet
 import Tests.MutantsEmission
@@ -159,6 +163,38 @@ import Spec.Fast.Chain
 #print axioms LeanKey.Spec.trace_noninterference
 #print axioms LeanKey.Spec.deviceStep_noninterference
 #print axioms LeanKey.Spec.deviceStep_leakable
+#print axioms LeanKey.Spec.request_exact
+#print axioms LeanKey.Spec.signature_exact
+#print axioms LeanKey.Spec.request_roundtrip
+#print axioms LeanKey.Spec.signature_roundtrip
+#print axioms LeanKey.Spec.request_rejected
+#print axioms LeanKey.Spec.signature_rejected
+#print axioms LeanKey.Tests.Framing.rejects_prefixRequest
+#print axioms LeanKey.Tests.Framing.rejects_shortRequest
+#print axioms LeanKey.Tests.Framing.rejects_reversedRequest
+#print axioms LeanKey.Tests.Framing.rejects_uncheckedSignature
+#print axioms LeanKey.Tests.Framing.rejects_staleSignature
+#print axioms LeanKey.Protocol.step_accounted
+#print axioms LeanKey.Protocol.life_accounted
+#print axioms LeanKey.Protocol.authorized_only
+#print axioms LeanKey.Protocol.history_step
+#print axioms LeanKey.Protocol.call_history
+#print axioms LeanKey.Protocol.releases
+#print axioms LeanKey.Protocol.signed_only
+#print axioms LeanKey.Protocol.exact_replies
+#print axioms LeanKey.Protocol.lifetime_limit
+#print axioms LeanKey.Protocol.Tests.last_ticket
+#print axioms LeanKey.Protocol.Tests.interrupted
+#print axioms LeanKey.Protocol.Tests.cancel_blocks_replay
+#print axioms LeanKey.Protocol.Tests.replacement_invalidates
+#print axioms LeanKey.Protocol.Tests.mismatched_display
+#print axioms LeanKey.Protocol.Tests.charge_preserved
+#print axioms LeanKey.Protocol.Tests.rejects_rollback
+#print axioms LeanKey.Protocol.Tests.one_use
+#print axioms LeanKey.Protocol.Tests.rejects_retry
+#print axioms LeanKey.Protocol.Tests.rejects_host_approval
+#print axioms LeanKey.Protocol.Tests.no_extra_output
+#print axioms LeanKey.Protocol.Tests.rejects_status_leak
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_signed
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_declined
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_exhausted
@@ -269,18 +305,20 @@ import Spec.Fast.Chain
 #print axioms Spec.Fast.keccakRC_len
 #print axioms Spec.Fast.roundsF_view
 #print axioms Spec.Fast.permute_view
-#print axioms LeanKey.Fast.Region
-#print axioms LeanKey.Fast.Region
+#print axioms LeanKey.Fast.Region.low
+#print axioms LeanKey.Fast.Region.fits
 #print axioms LeanKey.Fast.pack_off
 #print axioms LeanKey.Fast.pack_len
+#print axioms LeanKey.Fast.Region.off_mk'
+#print axioms LeanKey.Fast.Region.len_mk'
 #print axioms LeanKey.Fast.region_lt
 #print axioms LeanKey.Fast.whole_iff
 #print axioms LeanKey.Fast.absorb_dec
 #print axioms LeanKey.Fast.lane_lt
 #print axioms LeanKey.Fast.squeeze_dec
 #print axioms LeanKey.Fast.pos_succ
-#print axioms Spec.Fast.Hi
-#print axioms Spec.Fast.Hi
+#print axioms Spec.Fast.Hi.refl
+#print axioms Spec.Fast.Hi.trans
 #print axioms Spec.Fast.getD_set
 #print axioms Spec.Fast.at_uset
 #print axioms Spec.Fast.put_hi
@@ -340,7 +378,13 @@ import Spec.Fast.Chain
 #print axioms Spec.Fast.bytesAt_congr
 #print axioms Spec.Fast.sub_off
 #print axioms Spec.Fast.sub_len
-#print axioms Spec.Fast.Out
+#print axioms Spec.Fast.Out.bytesAt
+#print axioms Spec.Fast.wordR_off
+#print axioms Spec.Fast.wordR_len
+#print axioms Spec.Fast.valR_off
+#print axioms Spec.Fast.valR_len
+#print axioms Spec.Fast.inR_off
+#print axioms Spec.Fast.inR_len
 #print axioms Spec.Fast.msgL_wordR
 #print axioms Spec.Fast.msgL_valR
 #print axioms Spec.Fast.msgL_inR

@@ -1,12 +1,15 @@
-"""leanSphincs in Python, used by gen.py to make the EVM test vectors. It is not the specification: that is
-formal/Scheme/Spec.lean, which this file follows definition by definition (Lean's signer also stops its two searches
-after 2^32 attempts). `python3 evm/sphincs.py` signs and verifies one message, in a few minutes."""
+"""leanSPHINCS in Python, used by gen.py to make the EVM test vectors. It is not the specification: that is
+formal/Scheme/Spec.lean, which this file follows definition by definition. As in Lean, `sign` returns None for a
+message that is not MSG_LEN bytes, or when one of its four searches reaches ATTEMPTS attempts. The caller must check
+for None. `python3 evm/sphincs.py` signs and verifies one message, in a few minutes."""
 
 N = 18                    # bytes of a hash value
 LAYERS = (5, 5, 18)       # tree heights, bottom layer first: 28 in all
 K, A = 16, 10             # FORS: K trees of height A
 V, W, T = 36, 16, 340     # WOTS+C: V chains of W positions, digits of sum T
 MSG_LEN = 36              # bytes of a message
+SEED_LEN = 32             # bytes of a key-generation seed
+ATTEMPTS = 2**32          # attempts per randomizer or WOTS+C search
 STANDARD, AUTOMATED = 10, 18    # the two pruning profiles: the signer keeps the first 2^10 leaves of the top tree, or all 2^18
 SIG = N + K * (A + 1) * N + sum(4 + V * N + h * N for h in LAYERS)
 TAG = b"leanSPHINCS"
@@ -140,9 +143,12 @@ def wots_pk(P, S, layer, tree, leaf):
 
 
 def wots_sign(P, S, layer, tree, leaf, M):
-    c = 0
-    while sum(x := digits(P, layer, tree, leaf, M, be32(c))) != T:      # the least counter whose digits sum to T
-        c += 1
+    for c in range(ATTEMPTS):
+        x = digits(P, layer, tree, leaf, M, be32(c))
+        if sum(x) == T:    # the least counter whose digits sum to T
+            break
+    else:
+        return None
     starts = wots_secrets(P, S, layer, tree, leaf)
     return be32(c) + b"".join(chain(P, layer, tree, leaf, i, starts[i], 0, x[i]) for i in range(V))
 
@@ -203,8 +209,12 @@ def position(index, layer):
 
 def keygen(S, b):
     """The key of the seed S whose signer keeps the first 2^b leaves of the top tree; the nodes of the rest
-    of the top tree are replaced by surrogates, so b changes the public key."""
-    assert b in (STANDARD, AUTOMATED)
+    of the top tree are replaced by surrogates, so b changes the public key. A seed that is not SEED_LEN bytes, or a b
+    that is not STANDARD or AUTOMATED, raises ValueError."""
+    if len(S) != SEED_LEN:
+        raise ValueError(f"seed must be {SEED_LEN} bytes")
+    if b not in (STANDARD, AUTOMATED):
+        raise ValueError("unsupported signing profile")
     o = shake256(TAG + bytes(6) + bytes([b]) + adrs(0, 0, KEYS) + S, N + 32)    # the profile b in P's place: a key per profile
     P, prf = o[:N], o[N:]
     node = tree_node(P, 2, 0)
@@ -217,23 +227,36 @@ def keygen(S, b):
     return P + root, (S, P, prf, root, b, kept, surrogates)
 
 
-def sign(sk, m):
-    S, P, prf, root, b, kept, surrogates = sk
-    assert len(m) == MSG_LEN
-    # the randomizer: the first of R0, R0 + 1, R0 + 2, ... whose index lands in the kept leaves
-    o = keccak256(prf + P + FRAME + m)
-    R0, i = int.from_bytes(o[:N], "big"), 0
-    while True:
-        R = ((R0 + i) % 2**(8 * N)).to_bytes(N, "big")
+def randomizer(P, root, b, m, R0):
+    """The first randomizer from R0 on (modulo 2^(8 N)) whose index lands in the kept leaves, with its index and FORS
+    indices, in ATTEMPTS tries, or None if no randomizer does."""
+    mod = 2**(8 * N)
+    for i in range(ATTEMPTS):
+        R = ((R0 + i) % mod).to_bytes(N, "big")
         index, indices = digest(R, P, root, m)
         if position(index, 2)[1] < 2**b:
-            break
-        i += 1
+            return R, index, indices
+    return None
+
+
+def sign(sk, m):
+    """The signature of m, or None for a wrong length or an exhausted search."""
+    if len(m) != MSG_LEN:
+        return None
+    S, P, prf, root, b, kept, surrogates = sk
+    o = keccak256(prf + P + FRAME + m)
+    selected = randomizer(P, root, b, m, int.from_bytes(o[:N], "big"))
+    if selected is None:
+        return None
+    R, index, indices = selected
     M, fors = fors_sign(P, S, *position(index, 0), indices)
     sig = R + fors
     for layer in range(3):
         tree, leaf = position(index, layer)
-        sig += wots_sign(P, S, layer, tree, leaf, M)
+        wots = wots_sign(P, S, layer, tree, leaf, M)
+        if wots is None:
+            return None
+        sig += wots
         if layer < 2:       # a lower tree is rebuilt
             levels = merkle([wots_pk(P, S, layer, tree, j) for j in range(2**LAYERS[layer])], tree_node(P, layer, tree))
             path, M = [levels[z][(leaf >> z) ^ 1] for z in range(LAYERS[layer])], levels[-1][0]
@@ -266,6 +289,8 @@ if __name__ == "__main__":
     pk, sk = keygen(bytes(32), STANDARD)
     m = bytes(range(MSG_LEN))
     sig = sign(sk, m)
+    if sig is None:
+        raise SystemExit("reference signing failed")
     assert len(sig) == SIG == 5646 and verify(pk, m, sig)
     assert not verify(pk, m[::-1], sig) and not verify(pk, m, sig[:-1] + bytes([sig[-1] ^ 1]))
     print("ok: public key", pk.hex())
