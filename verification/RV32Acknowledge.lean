@@ -1,4 +1,4 @@
-import LeanNative.Semantics.RV32Leaf
+import verification.RV32Preserved
 import verification.AcknowledgeValue
 import verification.RV32Target
 import Spec.Fast.Journal
@@ -164,7 +164,7 @@ local macro "inlineEnd " bytes:ident : tactic =>
              nextAt 0x60074220 (.alu .and 14 13 10) using $bytes
              nextAt 0x60074224 (.compact .add 10 0 8) using $bytes
              nextAt 0x60074226 (.compact .add 13 0 17) using $bytes
-             refine ⟨_, rfl, ?_, ?_, rfl, rfl, ?_, ?_⟩
+             refine ⟨_, rfl, ?_, ?_, rfl, rfl, ?_, ?_, by provePreserved⟩
              · simp [execute, inlineEntry]
              · exact UInt32.zero_add _))
 
@@ -176,7 +176,8 @@ theorem inline_refines (fetch : Fetch) (regs : Reg → UInt32)
     Reaches fetch 18 ⟨inlineEntry, regs⟩ (fun final =>
       final.pc = 0x60074228 ∧ final.read 10 = regs 8 ∧ final.read 11 = regs 11 ∧
       final.read 12 = regs 12 ∧ final.read 13 = recover (regs 13) (regs 14) ∧
-      final.read 14 = acknowledge standardLimit (regs 13) (regs 14) (regs 15) (regs 16)) := by
+      final.read 14 = acknowledge standardLimit (regs 13) (regs 14) (regs 15) (regs 16) ∧
+      Preserved regs final.regs) := by
   simp only [inlineBytes, inlineEntry, Loaded, UInt32.reduceAdd] at loaded
   have recovered : recover (regs 13) (regs 14) =
       if regs 14 < regs 13 then regs 13 else regs 14 := by

@@ -1,4 +1,4 @@
-import LeanNative.Semantics.RV32Leaf
+import verification.RV32Preserved
 import LeanKey.Fast.Journal
 import Init.Data.UInt.Bitwise
 
@@ -26,7 +26,7 @@ def exitState (regs : Reg → UInt32) (final : State) : Prop :=
   final.pc = (if coherent (regs 13) (regs 14) then 0x600741e6 else 0x60074188) ∧
     final.regs 8 = regs 10 ∧ final.regs 11 = regs 11 ∧ final.regs 12 = regs 12 ∧
     final.regs 13 = regs 13 ∧ final.regs 14 = regs 14 ∧ final.regs 15 = regs 15 ∧
-    final.regs 16 = regs 16
+    final.regs 16 = regs 16 ∧ Preserved regs final.regs
 
 local macro "bytesAtPC " pc:num " using " bytes:ident : tactic =>
   `(tactic| (simp [execute, entry]
@@ -37,7 +37,7 @@ local macro "consume " pc:num inst:term " using " bytes:ident : tactic =>
   `(tactic| (apply advance $inst; · bytesAtPC $pc using $bytes))
 
 local macro "finishGate" : tactic =>
-  `(tactic| (refine ⟨_, rfl, ?_, UInt32.zero_add _, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  `(tactic| (refine ⟨_, rfl, ?_, UInt32.zero_add _, rfl, rfl, rfl, rfl, rfl, rfl, by provePreserved⟩
              simp [execute, entry, coherent, ← UInt32.not_lt, ← UInt32.or_eq_zero_iff, *]))
 
 set_option maxRecDepth 4096 in

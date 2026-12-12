@@ -1,5 +1,7 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Nash": "verification/RV32{Preserved,Wipe,Coherent,Dispatch,Acknowledge}.lean, ABI preservation (completed)",
+  "Socrates": "lean-native/LeanNative/Semantics/RV32Word.lean, byte-accurate word operations (completed)",
   "Newton": "lean-native register-only RV32Leaf semantics and proofs for calls and compressed immediates (completed)",
   "Linnaeus": "scripts/validate_rv32_ack.py, refusal and runtime byte binding (completed)",
   "Hume": "verification/AcknowledgeValue.lean, journal mask arithmetic (completed)",

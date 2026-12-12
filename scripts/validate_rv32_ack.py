@@ -77,20 +77,32 @@ theorem linkedCoherent : entry = {pc} ∧ image = {list(code)} := by decide +ker
 
 def bind_wipe(env, box_pc, box_code, pc, code, mutant=False):
     source = f'''import verification.RV32Wipe
-import verification.RV32Coherent
 open LeanKey.Machine.Wipe
 theorem linkedBox : boxPC = {box_pc} ∧ boxBytes = {list(box_code)} := by decide +kernel
 theorem linkedWipe : entry = {pc} ∧ image = {list(code)} := by decide +kernel
-open LeanKey.Machine in
-def witness : LeanNative.RV32Leaf.Fetch := fun addr =>
-  if addr < Coherent.entry then boxBytes[(addr - boxPC).toNat]?
-  else if addr < entry then Coherent.image[(addr - Coherent.entry).toNat]?
-  else image[(addr - entry).toNat]?
-open LeanKey.Machine LeanNative.RV32Leaf in
-theorem simultaneous : Loaded witness Coherent.entry Coherent.image ∧ Wipe.Code witness := by
-  refine ⟨?_, ⟨?_, ?_⟩⟩
+'''
+    check_source(env, source, mutant)
+
+
+def bind_frame(env, base, body, box_pc, box_code, finish_pc, mutant=False):
+    source = f'''import verification.RV32Frame
+open LeanKey.Machine LeanNative.RV32Leaf
+def linkedBody : List UInt8 := {list(body)}
+def witness : Fetch := fun addr =>
+  if addr < {base} then ({list(box_code)} : List UInt8)[(addr - {box_pc}).toNat]?
+  else linkedBody[(addr - {base}).toNat]?
+theorem linkedFrame : Frame.entry = {base} ∧ Frame.finishPC = {finish_pc} ∧
+    Frame.header ++ Coherent.image ++ Wipe.image ++ Frame.restore ++ Frame.ret ++
+      inlineBytes ++ Frame.restore ++ Frame.tailJump ++ [0, 0] = linkedBody := by decide +kernel
+'''
+    if not mutant:
+        source += '''
+theorem simultaneous : Frame.Layout witness := by
+  refine ⟨?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
   all_goals
-    simp only [Loaded, Coherent.image, image, boxBytes, Coherent.entry, entry, boxPC, UInt32.reduceAdd]
+    simp only [Loaded, Coherent.image, Wipe.image, Wipe.boxBytes, Coherent.entry, Wipe.entry,
+      Wipe.boxPC, Frame.entry, Frame.header, Frame.restore, Frame.ret, Frame.tailJump,
+      inlineEntry, inlineBytes, UInt32.reduceAdd]
     repeat' first | apply And.intro | exact True.intro | decide +kernel
 #print axioms simultaneous
 '''
@@ -121,6 +133,9 @@ def main():
         raise SystemExit('ELF changed between symbol extractions')
     wipe_pc = 0x60074188
     wipe_code = body[wipe_pc - base:0x600741dc - base]
+    finish_digest, finish_pc, _, _ = extract(args.elf, 'l_LeanKey_Fast_finishDemo', 1468)
+    if finish_digest != digest:
+        raise SystemExit('ELF changed between symbol extractions')
     print(f'Box PC={box_pc:#x} file={box_offset:#x} bytes={box_code.hex()}')
     print(f'Wipe PC={wipe_pc:#x} file={start + wipe_pc - base:#x} bytes={wipe_code.hex()}')
     native = ROOT.parent / 'lean-native'
@@ -132,11 +147,18 @@ def main():
         (folder / 'verification').mkdir()
         paths = [folder, ROOT / '.lake/build/lib/lean', native / '.lake/build/lib/lean']
         env = dict(os.environ, LEAN_PATH=os.pathsep.join(map(str, paths)))
-        for module in ['RV32Target', 'AcknowledgeValue', 'RV32Acknowledge', 'RV32Coherent', 'RV32Wipe']:
+        for module in ['RV32Target', 'AcknowledgeValue', 'RV32Preserved', 'RV32Acknowledge',
+                       'RV32Coherent', 'RV32Wipe', 'RV32Frame']:
             build(env, folder, module)
         bind(env, pc, code, inline_pc, inline_code)
         bind_coherent(env, coherent_pc, coherent_code)
         bind_wipe(env, box_pc, box_code, wipe_pc, wipe_code)
+        bind_frame(env, base, body, box_pc, box_code, finish_pc)
+        for index in [3, 0x84, 0xd4, 0xde]:
+            altered = bytearray(body)
+            altered[index] ^= 0x10
+            bind_frame(env, base, altered, box_pc, box_code, finish_pc, mutant=True)
+            print(f'PASS rejected changed frame byte at +{index}')
         flipped = bytearray(box_code)
         flipped[3] ^= 0x20
         bind_wipe(env, box_pc, flipped, wipe_pc, wipe_code, mutant=True)

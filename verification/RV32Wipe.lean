@@ -1,4 +1,5 @@
 import LeanNative.Semantics.RV32Memory
+import verification.RV32Preserved
 import Init.Data.UInt.Lemmas
 import Lean.Elab.Tactic.Omega
 
@@ -88,6 +89,9 @@ local macro "storePC " pc:num inst:term " using " bytes:ident : tactic =>
 def bumped (regs : Reg → UInt32) : Reg → UInt32 :=
   fun reg => if reg = 8 then regs 8 + 1 else called regs 0x600741b8 reg
 
+private theorem bumped_preserved (regs : Reg → UInt32) : Preserved regs (bumped regs) := by
+  provePreserved
+
 theorem iteration {fetch : Fetch} (code : Code fetch) (regs : Reg → UInt32)
     (data : Bytes) (allowed : Writable) (ok : allowed (regs 8) = true) :
     RV32Memory.run fetch allowed 11 ⟨⟨0x600741ac, regs⟩, data⟩ =
@@ -122,7 +126,7 @@ theorem loop {fetch : Fetch} (code : Code fetch) (allowed : Writable) (permits :
     (stop : regs 9 = limit) (distance : (regs 8).toNat + (remaining + 1) = limit.toNat) :
     ∃ final, RV32Memory.run fetch allowed (11 * (remaining + 1)) ⟨⟨0x600741ac, regs⟩, data⟩ =
       some (⟨⟨0x600741c2, final⟩, fun addr =>
-        if regs 8 ≤ addr ∧ addr < limit then 0 else data addr⟩ : Machine) := by
+        if regs 8 ≤ addr ∧ addr < limit then 0 else data addr⟩ : Machine) ∧ Preserved regs final := by
   induction remaining generalizing regs data
   all_goals
     have inside : regs 8 < limit := by rw [UInt32.lt_iff_toNat_lt]; omega
@@ -137,7 +141,7 @@ theorem loop {fetch : Fetch} (code : Code fetch) (allowed : Writable) (permits :
   case zero =>
     have last : regs 8 + 1 = limit := by bounds
     rw [ite_eq_left last] at ran
-    refine ⟨bumped regs, ?_⟩
+    refine ⟨bumped regs, ?_, bumped_preserved regs⟩
     have exactRange : put data (regs 8) 0 = fun addr =>
         if regs 8 ≤ addr ∧ addr < limit then 0 else data addr := by
       funext addr
@@ -154,9 +158,9 @@ theorem loop {fetch : Fetch} (code : Code fetch) (allowed : Writable) (permits :
     rw [ite_eq_right more] at ran
     have bumped8 : bumped regs 8 = regs 8 + 1 := by rfl
     have bumped9 : bumped regs 9 = limit := stop
-    obtain ⟨final, rest⟩ := ih (bumped regs) (put data (regs 8) 0)
+    obtain ⟨final, rest, kept⟩ := ih (bumped regs) (put data (regs 8) 0)
       (by rw [bumped8]; bounds) bumped9 (by rw [bumped8, next]; omega)
-    refine ⟨final, ?_⟩
+    refine ⟨final, ?_, (bumped_preserved regs).trans kept⟩
     rw [show 11 * (count + 1 + 1) = 11 + 11 * (count + 1) by omega,
       RV32Memory.run_append ran, rest]
     congr 2
@@ -172,7 +176,8 @@ theorem loop {fetch : Fetch} (code : Code fetch) (allowed : Writable) (permits :
 theorem begin_wipe {fetch : Fetch} (code : Code fetch) (allowed : Writable) (permits : Permits allowed)
     (regs : Reg → UInt32) (data : Bytes) (pointer : regs 8 = base) :
     ∃ next, RV32Memory.run fetch allowed 15 ⟨⟨entry, regs⟩, data⟩ =
-      some (⟨⟨0x600741ac, next⟩, put data base 0⟩ : Machine) ∧ next 8 = base + 1 ∧ next 9 = limit := by
+      some (⟨⟨0x600741ac, next⟩, put data base 0⟩ : Machine) ∧ next 8 = base + 1 ∧ next 9 = limit ∧
+      Preserved regs next := by
   unfold entry
   rw [RV32Memory.run_append (RV32Memory.lift_run (first_call code regs) allowed data) 7]
   have body := code.body
@@ -188,11 +193,12 @@ theorem begin_wipe {fetch : Fetch} (code : Code fetch) (allowed : Writable) (per
   regAtPC 0x600741aa (.compact .add 9 9 10) using body
   simp [RV32Memory.run, RV32Memory.write, RV32Memory.Store.address, execute,
     State.read, State.write, Op.eval, limit]
+  provePreserved
 
 theorem end_wipe {fetch : Fetch} (code : Code fetch) (allowed : Writable) (permits : Permits allowed)
     (regs : Reg → UInt32) (data : Bytes) :
     ∃ final, RV32Memory.run fetch allowed 12 ⟨⟨0x600741c2, regs⟩, data⟩ =
-      some (⟨⟨0x600741dc, final⟩, put data (base + 646) 1⟩ : Machine) ∧ final 10 = base := by
+      some (⟨⟨0x600741dc, final⟩, put data (base + 646) 1⟩ : Machine) ∧ final 10 = base ∧ Preserved regs final := by
   rw [RV32Memory.run_append (RV32Memory.lift_run (last_call code regs) allowed data) 4]
   have body := code.body
   simp only [Loaded, image, entry, UInt32.reduceAdd] at body
@@ -205,6 +211,7 @@ theorem end_wipe {fetch : Fetch} (code : Code fetch) (allowed : Writable) (permi
     exact permits (base + 646) (by decide) (by decide)
   simp [RV32Memory.run, RV32Memory.write, RV32Memory.Store.address, execute,
     State.read, State.write, base]
+  provePreserved
 
 def refused (data : Bytes) (addr : UInt32) : UInt8 :=
   if addr = base + 646 then 1 else if base ≤ addr ∧ addr < limit then 0 else data addr
@@ -212,9 +219,9 @@ def refused (data : Bytes) (addr : UInt32) : UInt8 :=
 theorem wipe {fetch : Fetch} (code : Code fetch) (allowed : Writable) (permits : Permits allowed)
     (regs : Reg → UInt32) (data : Bytes) (pointer : regs 8 = base) :
     ∃ final, RV32Memory.run fetch allowed 720912 ⟨⟨entry, regs⟩, data⟩ =
-      some (⟨⟨0x600741dc, final⟩, refused data⟩ : Machine) ∧ final 10 = base := by
-  obtain ⟨first, began, start, stop⟩ := begin_wipe code allowed permits regs data pointer
-  obtain ⟨last, iterated⟩ := loop code allowed permits 65534 first (put data base 0)
+      some (⟨⟨0x600741dc, final⟩, refused data⟩ : Machine) ∧ final 10 = base ∧ Preserved regs final := by
+  obtain ⟨first, began, start, stop, keptFirst⟩ := begin_wipe code allowed permits regs data pointer
+  obtain ⟨last, iterated, keptLoop⟩ := loop code allowed permits 65534 first (put data base 0)
     (by rw [start]; decide) stop (by rw [start]; decide)
   rw [start] at iterated
   have wiped : (fun addr => if base + 1 ≤ addr ∧ addr < limit then (0 : UInt8)
@@ -231,7 +238,8 @@ theorem wipe {fetch : Fetch} (code : Code fetch) (allowed : Writable) (permits :
     split <;> first | rfl | bounds
   rw [wiped] at iterated
   rw [RV32Memory.run_append began (11 * (65534 + 1) + 12), RV32Memory.run_append iterated 12]
-  exact end_wipe code allowed permits last _
+  obtain ⟨final, ended, ret, keptEnd⟩ := end_wipe code allowed permits last _
+  exact ⟨final, ended, ret, keptFirst.trans (keptLoop.trans keptEnd)⟩
 
 end LeanKey.Machine.Wipe
 

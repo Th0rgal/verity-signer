@@ -52,13 +52,15 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `902ad2da35a6fd49e38d70817937809ac994a96a`
+For validation use its proof-only extension `77a43760f0f4350c113491b6c509d64df19daabf`
 ([draft PR 231](https://github.com/Th0rgal/lean-native/pull/231)).
 Turbo baseline `c37b8c79c55054006e176c42d434d62c739fd94c`; refresh to
 `5e011cb94f8d051714e749b9a64e27e961015297` changed benchmarks only.
 Further refresh `4d75175092df902b35288e98195058c221a2c3a3` changed documentation only.
 Refresh `431fc10bffac406a4d2ca1be303d549b9bc277a5` changed research gates,
 benchmark scripts, tests and documentation, not the compiler binary sources.
+Refresh `c1fe38dc82383c644da1af001b3819d4921bf844` adjusts only the dependency
+tampering test in `module_builder.rs` (auditor bootstrap and byte rewrite).
 Upstream scheme head observed: `a6d1db60a25539857124079b45ddc0c08d9fca65`.
 
 ```sh
@@ -69,7 +71,23 @@ python3 scripts/validate_rv32_ack.py
 bash scripts/check_upstream.sh --rv32
 ```
 
-`checked_dispatch` now starts after the prologue at `0x60074160` (file
+`Frame.refusal` and `Frame.handoff` start at `0x60074158`. The linked
+226-byte `completeDemo` body includes the 8-byte prologue, two copies of
+the 8-byte stack restore sequence and an unused 2-byte trap. Stack words
+are checked for alignment and permission on each byte, little-endian. The
+12 saved bytes at incoming sp minus 12 through sp minus 1 must be above the
+arena. `stack_witness` uses the fixture's `_stack_top` value `0x611ffff0`
+as an example, not a proof of the caller's runtime sp. `overlapping_stack`
+refutes separation with a frame starting at the arena base.
+
+Incoherent counters return to `ra & 0xfffffffe` after the wipe. Coherent
+counters tail-call the RX symbol `l_LeanKey_Fast_finishDemo` at `0x60073a9c`
+with the arena unchanged and the expected five arguments. The proof checks
+the tail jump, not the 1,468 bytes of the destination body. Both paths restore
+ra, sp and all callee-saved integer registers and preserve gp and tp. Neither
+path wipes the three stack words. No register or stack secrecy claim follows.
+
+`checked_dispatch` starts after the prologue at `0x60074160` (file
 offset `0x13fa0`). For all pairs of counter words, 4, 5, 7, 9 or 11 steps
 choose the refusal PC `0x60074188` or the acknowledgement PC `0x600741e6`
 according to the source coherence predicate. On acceptance another 18 steps
@@ -89,11 +107,12 @@ The model checks stores against a permission map permitting at least that
 arena. It assumes ordinary RAM separate from immutable code. It does not
 model power loss, DMA, interrupt handlers, physical remanence or stack restore.
 
-The fresh RV32 bridge audit passed 60 roots with at most `propext` and
-`Quot.sound`. `simultaneous` constructs one fetch map for the gate, refusal
-and runtime code. The byte checker rejected 14 changes including gate offsets
-0, 20 and 39, refusal offsets 10 and 50 and inversion of the runtime trap
-branch. These are byte identity checks, not proofs about arbitrary mutants.
+The fresh RV32 bridge audit passed 73 roots with at most `propext` and
+`Quot.sound`. `simultaneous` constructs one fetch map from the linked function
+and runtime bytes and proves `Frame.Layout`. The checker rejected 18 changes
+including frame offsets 3, 132, 212 and 222, gate offsets 0, 20 and 39,
+refusal offsets 10 and 50 and inversion of the runtime trap branch. These
+are byte identity checks, not proofs about arbitrary mutants.
 
 `layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
 `l_LeanKey_Fast_Journal_target` at PC `0x60074090`, file offset `0x13ed0`,

@@ -47,6 +47,14 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   outside a0 through a5. `selected_torn_result` connects the two leaves given
   the caller's register handoff, coherent readback and an intact peer. Neither
   storage nor the intervening caller is modeled by these register transitions.
+* [Complete call frame](../verification/RV32Complete.lean): `refusal` and
+  `handoff` start at the actual `completeDemo` entry. Both paths save and
+  reload `ra`, `s0` and `s1`, restore `sp`, and preserve `gp`, `tp` and
+  `s2` through `s11`. Invalid slot pairs return via `ra` with bit zero cleared.
+  Coherent pairs reach the linked `finishDemo` entry with intact input bytes
+  and the source arguments, including a possibly zero ticket. The remainder
+  still uses a Lean continuation. The stack must be accessible and separated
+  from the arena. The three saved words remain in memory after return.
 * [Inline dispatch](../verification/RV32Dispatch.lean): `checked_dispatch`
   starts after the prologue, checks the [coherence gate](../verification/RV32Coherent.lean)
   for every pair of words and reaches the refusal entry or executes the inlined
@@ -73,8 +81,9 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    release theorem uses upstream signing and the local constructive verifier.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the caller ABI. Extend the byte-store model to stack frames, loads, wider
-   stores and the remaining runtime. Cover the signer and policy, not just a helper.
+   the outer caller ABI. Extend coverage from `finishDemo` entry through its
+   body, signer, runtime and return. Account for stack residues and all loads
+   and stores, including accesses outside the arena.
 3. Compose transport, confirmation, cancellation and output proofs with the
    exact running code. Audit errors, partial transfers and diagnostics. Specify
    which trace observations are declassified, including failure signals.

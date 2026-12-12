@@ -33,7 +33,7 @@ def Conforms (oracle : QueryImpl RandomPermutationOracles Id) (input : Buf)
     (Authorized message length pressed before after → at_ output pos = visibleByte signature pos) ∧
     (¬ Authorized message length pressed before after → at_ output pos = visibleByte none pos)
 
-private theorem conforms_complete (oracle : QueryImpl RandomPermutationOracles Id)
+theorem conforms_complete (oracle : QueryImpl RandomPermutationOracles Id)
     (forward : ∀ state, oracle (.inr (.forward state)) = leanSphincs.Keccak.keccakF1600 state)
     (input : Buf) (length pressed : UInt32) (before after : Slots) :
     Conforms oracle input length pressed before after
@@ -47,7 +47,7 @@ theorem hybrid_output (oracle : QueryImpl RandomPermutationOracles Id)
     Reaches fetch 18 ⟨inlineEntry, regs⟩ (fun final =>
       Conforms oracle input (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16)
         (finishDemo input (final.read 11) (final.read 12) (final.read 13) (final.read 14))) := by
-  obtain ⟨final, ran, _, _, length, pressed, charged, value⟩ := inline_refines fetch regs loaded
+  obtain ⟨final, ran, _, _, length, pressed, charged, value, _⟩ := inline_refines fetch regs loaded
   have same : finishDemo input (final.read 11) (final.read 12) (final.read 13) (final.read 14) =
       completeDemo input (regs 11) (regs 12) (regs 13) (regs 14) (regs 15) (regs 16) := by
     rw [length, pressed, charged, value, completeDemo, ite_eq_left valid]
@@ -68,7 +68,7 @@ theorem checked_dispatch (oracle : QueryImpl RandomPermutationOracles Id)
         Conforms oracle input (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16)
           (finishDemo input (final.read 11) (final.read 12) (final.read 13) (final.read 14))
       else final.pc = 0x60074188 ∧ final.regs 8 = regs 10) := by
-  obtain ⟨middle, ran, pc, saved, len, press, left, right, readLeft, readRight⟩ :=
+  obtain ⟨middle, ran, pc, saved, len, press, left, right, readLeft, readRight, _⟩ :=
     Coherent.refines fetch regs gate
   dsimp only [Reaches]
   rw [run_append ran]
@@ -125,7 +125,7 @@ theorem checked_refusal {fetch : Fetch} (gate : Loaded fetch Coherent.entry Cohe
     invalid ((coherent_iff (regs 13, regs 14)).mp good)
   simp only [ite_eq_right bad] at target
   subst pc
-  obtain ⟨last, wiped, ret⟩ := Wipe.wipe code allowed permits middle data (saved.trans pointer)
+  obtain ⟨last, wiped, ret, _⟩ := Wipe.wipe code allowed permits middle data (saved.trans pointer)
   rw [RV32Memory.run_append (RV32Memory.lift_run ran allowed data) 720912]
   refine ⟨_, wiped, rfl, ret, refusal_visible data, ?_⟩
   intro addr outside
