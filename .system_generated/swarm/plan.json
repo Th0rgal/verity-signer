@@ -3,7 +3,7 @@
   "Hume": "verification/AcknowledgeValue.lean, journal mask arithmetic (completed)",
   "Leibniz": "isolated lean-sail v6 Nat.decLt compatibility fix (completed)",
   "Boyle": "WOTS and verifier layers complete; upstream final equality requires choice",
-  "Planck": "index and key generation complete; isolated RV32 Sail tuple-register generation experiment",
+  "Planck": "scripts/validate_rv32_ack.py, linked coherence block and mutants (completed); prior index, key generation and Sail work complete",
   "Goodall": "RV32 and upstream inventories, constructive SHAKE bridge (completed)",
   "Carver": "initial RV32 Sail generation investigation (handed off to Planck)",
   "Q2-Codex": "read-only offline preflight at 4f75f63 (completed, Q2 BLOCK)",

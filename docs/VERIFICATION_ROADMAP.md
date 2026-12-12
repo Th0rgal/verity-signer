@@ -47,11 +47,12 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   outside a0 through a5. `selected_torn_result` connects the two leaves given
   the caller's register handoff, coherent readback and an intact peer. Neither
   storage nor the intervening caller is modeled by these register transitions.
-* [Inline dispatch](../verification/RV32Dispatch.lean): `completeDemo` does
-  not call the standalone helper. Both paths of its inlined acknowledgement
-  block produce the scalar arguments for `finishDemo`. `hybrid_output` connects
-  this exact block to the upstream result using a Lean continuation, not a
-  machine proof of the caller, stack frame, memory or signing instructions.
+* [Inline dispatch](../verification/RV32Dispatch.lean): `checked_dispatch`
+  starts after the prologue, checks the [coherence gate](../verification/RV32Coherent.lean)
+  for every pair of words and reaches the refusal entry or executes the inlined
+  acknowledgement. The accepted path preserves the buffer pointer and connects
+  to the upstream result using a Lean `finishDemo` continuation. The refusal
+  wipe, stack frame, memory and signing instructions are not yet covered.
 * [Protocol](../Spec/Protocol.lean): the abstract trace model and its
   [review](../receipts/quorum/gate-Q1-protocol.md) do not certify every
   observable behavior of a concrete device.
@@ -67,7 +68,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    release theorem uses upstream signing and the local constructive verifier.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the caller ABI. Extend validation beyond unsigned branches to loops, stack, data memory,
+   the caller ABI. Extend validation beyond register branches to loops, stack, data memory,
    runtime and calls. Cover the signer and policy, not just a helper.
 3. Compose transport, confirmation, cancellation and output proofs with the
    exact running code. Audit errors, partial transfers and diagnostics. Specify

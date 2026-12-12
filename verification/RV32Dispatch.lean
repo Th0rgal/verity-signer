@@ -1,4 +1,5 @@
 import verification.RV32Acknowledge
+import verification.RV32Coherent
 import verification.UpstreamDevice
 
 set_option autoImplicit false
@@ -54,7 +55,41 @@ theorem hybrid_output (oracle : QueryImpl RandomPermutationOracles Id)
   rw [same]
   exact conforms_complete oracle forward input (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16)
 
+theorem checked_dispatch (oracle : QueryImpl RandomPermutationOracles Id)
+    (forward : ∀ state, oracle (.inr (.forward state)) = leanSphincs.Keccak.keccakF1600 state)
+    (fetch : Fetch) (regs : Reg → UInt32) (gate : Loaded fetch Coherent.entry Coherent.image)
+    (ackCode : Loaded fetch inlineEntry inlineBytes) (input : Buf) :
+    let valid := coherent (regs 13) (regs 14)
+    let count := Coherent.cost (regs 13) (regs 14) + (if valid then 18 else 0)
+    Reaches fetch count ⟨Coherent.entry, regs⟩ (fun final =>
+      if valid then
+        final.pc = 0x60074228 ∧ final.read 10 = regs 10 ∧
+        Conforms oracle input (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16)
+          (finishDemo input (final.read 11) (final.read 12) (final.read 13) (final.read 14))
+      else final.pc = 0x60074188 ∧ final.regs 8 = regs 10) := by
+  obtain ⟨middle, ran, pc, saved, len, press, left, right, readLeft, readRight⟩ :=
+    Coherent.refines fetch regs gate
+  dsimp only [Reaches]
+  rw [run_append ran]
+  cases valid : coherent (regs 13) (regs 14) with
+  | false =>
+    simp only [valid, Bool.false_eq_true, ↓reduceIte] at pc ⊢
+    exact ⟨middle, rfl, pc, saved⟩
+  | true =>
+    simp only [valid, ↓reduceIte] at pc ⊢
+    have good : coherent (middle.regs 13) (middle.regs 14) = true := by rw [left, right, valid]
+    obtain ⟨final, executed, stop, pointer, _⟩ := inline_refines fetch middle.regs ackCode
+    obtain ⟨other, same, output⟩ := hybrid_output oracle forward fetch middle.regs ackCode input good
+    rw [executed, Option.some.injEq] at same
+    subst other
+    have start : middle = ⟨inlineEntry, middle.regs⟩ := by cases middle; simp_all [inlineEntry]
+    refine ⟨final, ?_, stop, pointer.trans saved, ?_⟩
+    · exact congrArg (run fetch 18) start |>.trans executed
+    · rw [len, press, left, right, readLeft, readRight] at output
+      exact output
+
 end LeanKey.Machine
 
 #print axioms LeanKey.Machine.admission
 #print axioms LeanKey.Machine.hybrid_output
+#print axioms LeanKey.Machine.checked_dispatch

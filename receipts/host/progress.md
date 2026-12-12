@@ -52,11 +52,13 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `590481589bea60b1d7e8b5424aff761762e5fd1b`
+For validation use its proof-only extension `e3dc736d1103d6118746ff9d815ac063ca1e137d`
 ([draft PR 231](https://github.com/Th0rgal/lean-native/pull/231)).
 Turbo baseline `c37b8c79c55054006e176c42d434d62c739fd94c`; refresh to
 `5e011cb94f8d051714e749b9a64e27e961015297` changed benchmarks only.
 Further refresh `4d75175092df902b35288e98195058c221a2c3a3` changed documentation only.
+Refresh `431fc10bffac406a4d2ca1be303d549b9bc277a5` changed research gates,
+benchmark scripts, tests and documentation, not the compiler binary sources.
 Upstream scheme head observed: `a6d1db60a25539857124079b45ddc0c08d9fca65`.
 
 ```sh
@@ -66,6 +68,16 @@ python3 scripts/test_rv32_target.py
 python3 scripts/validate_rv32_ack.py
 bash scripts/check_upstream.sh --rv32
 ```
+
+`checked_dispatch` now starts after the prologue at `0x60074160` (file
+offset `0x13fa0`). For all pairs of counter words, 4, 5, 7, 9 or 11 steps
+choose the refusal PC `0x60074188` or the acknowledgement PC `0x600741e6`
+according to the source coherence predicate. On acceptance another 18 steps
+reach `0x60074228` with the original buffer pointer and arguments satisfying
+the upstream output rule under a Lean `finishDemo` continuation. Refusal
+stops before the wipe. No memory, prologue or signing instructions are proved
+here. The fresh RV32 bridge audit passed 55 roots with at most `propext` and
+`Quot.sound`. The byte checker rejected changes at gate offsets 0, 20 and 39.
 
 `layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
 `l_LeanKey_Fast_Journal_target` at PC `0x60074090`, file offset `0x13ed0`,
