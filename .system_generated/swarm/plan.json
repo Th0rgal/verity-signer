@@ -1,5 +1,9 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Dirac-ABI": "verification/RV32{MessageBlock,Message,Authorized}.lean, preserved caller registers (completed)",
+  "Hegel": "lean-native RV32Leaf C.ADDI16SP semantics and mutants (completed)",
+  "Zeno": "verification/RV32FinishReturn.lean, finishDemo stack and return (completed)",
+  "Carver-rejection": "verification/RV32RejectEdges.lean, rejection entries and common suffix (completed)",
   "Gibbs": "verification/RV32BoxCall.lean, generic linked runtime call (completed)",
   "Maxwell": "verification/RV32Ticket.lean, persisted ticket branch (completed)",
   "Helmholtz": "scripts/validate_rv32_ack.py, message and ticket ELF binding (completed)",

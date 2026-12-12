@@ -36,26 +36,26 @@ theorem finish {fetch : Fetch} (layout : Layout fetch) (allowed : RV32Memory.Wri
     ∃ steps final, RV32Memory.run fetch allowed steps
       ⟨⟨Admission.nextPC length pressed charged, regs⟩, data⟩ =
       some ⟨⟨destination input length pressed charged persisted, final⟩, data⟩ ∧
-      final 2 = regs 2 ∧ final 8 = Wipe.base := by
+      final 2 = regs 2 ∧ final 8 = Wipe.base ∧ Kept regs final := by
   unfold Admission.nextPC destination
   split
-  case isFalse => exact ⟨0, regs, rfl, rfl, ptr⟩
-  obtain ⟨middle, setup, ready⟩ := enter layout.setup regs ptr
-  obtain ⟨count, pc, last, ran, kept, exit⟩ := scan layout.frame.wipe.runtime layout.comparisons
+  case isFalse => exact ⟨0, regs, rfl, rfl, ptr, by proveKept⟩
+  obtain ⟨middle, setup, ready, setupKept⟩ := enter layout.setup regs ptr
+  obtain ⟨count, pc, last, ran, kept, exit, scanKept⟩ := scan layout.frame.wipe.runtime layout.comparisons
     data allowed permits (regs 2) (regs 13) (regs 14) 36 0 rfl middle ready
   obtain ⟨saved, _, sp, counter, ticket⟩ := kept
   have began := RV32Memory.lift_run setup allowed data
   rcases exit with ⟨ok, all⟩ | ⟨bad, mismatch⟩
   · subst pc
     rw [ite_eq_left ((matches_iff data input represented).mp all)]
-    refine ⟨4 + (count + 2), Ticket.updated last, ?_, sp, saved⟩
+    refine ⟨4 + (count + 2), Ticket.updated last, ?_, sp, saved, (setupKept.trans scanKept).trans (by proveKept)⟩
     refine (RV32Memory.run_append began (count + 2)).trans ((RV32Memory.run_append ran 2).trans ?_)
     have tested := Ticket.memory layout.ticket last data allowed
     rw [counter, ticket, high, acknowledged] at tested
     exact tested
   · subst pc
     rw [ite_eq_right (fun matched => mismatch ((matches_iff data input represented).mpr matched))]
-    exact ⟨4 + count, last, (RV32Memory.run_append began count).trans ran, sp, saved⟩
+    exact ⟨4 + count, last, (RV32Memory.run_append began count).trans ran, sp, saved, setupKept.trans scanKept⟩
 
 theorem checked {fetch : Fetch} (layout : Layout fetch) (allowed : RV32Memory.Writable)
     (permits : Wipe.Permits allowed) (regs : Regs) (data : RV32Memory.Bytes)
@@ -68,16 +68,26 @@ theorem checked {fetch : Fetch} (layout : Layout fetch) (allowed : RV32Memory.Wr
         (acknowledge standardLimit (regs 13) (regs 14) (regs 15) (regs 16)) ∧
       (final.cpu.pc = 0x60073ec4 ↔ Authorized (bytesAt input 500 36) (regs 11) (regs 12)
         (regs 13, regs 14) (regs 15, regs 16)) ∧ final.cpu.regs 2 = FinishFrame.sp regs ∧
-      final.cpu.regs 8 = Wipe.base ∧ Frame.Represents final.data input := by
-  obtain ⟨⟨⟨pc, middle⟩, memory⟩, ran, target, saved, high, ticket, sp, intact⟩ :=
+      final.cpu.regs 8 = Wipe.base ∧ Frame.Represents final.data input ∧
+      final.data = FinishFrame.saved regs (Frame.saved regs data) ∧ Kept regs final.cpu.regs := by
+  obtain ⟨⟨⟨pc, middle⟩, memory⟩, ran, target, saved, high, ticket, sp, intact, memorySaved, admissionKept⟩ :=
     Admission.checked layout.frame layout.push layout.scalar allowed regs data access apart deeper separate
       input represented ptr valid
   dsimp only at target
   subst pc
-  obtain ⟨steps, last, done, stack, pointer⟩ := finish layout allowed permits input (regs 11) (regs 12)
+  obtain ⟨steps, last, done, stack, pointer, finishKept⟩ := finish layout allowed permits input (regs 11) (regs 12)
     _ _ middle memory intact saved high ticket
-  exact ⟨_, _, (RV32Memory.run_append ran steps).trans done, rfl,
-    authorized_iff input _ _ (regs 13, regs 14) (regs 15, regs 16) valid, stack.trans sp, pointer, intact⟩
+  refine ⟨_, _, (RV32Memory.run_append ran steps).trans done, rfl,
+    authorized_iff input _ _ (regs 13, regs 14) (regs 15, regs 16) valid, stack.trans sp, pointer, intact,
+    memorySaved, ?_⟩
+  refine Kept.trans ?_ finishKept
+  apply kept_of_cases
+  intro reg member
+  simp only [List.mem_cons, List.not_mem_nil] at member
+  repeat' first | apply Or.elim member <;> clear member <;> intro member
+  all_goals first
+    | subst reg; exact admissionKept _ (by decide)
+    | contradiction
 
 end LeanKey.Machine.Message
 

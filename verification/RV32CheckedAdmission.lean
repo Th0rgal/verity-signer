@@ -36,7 +36,9 @@ theorem checked {fetch : Fetch} (layout : Frame.Layout fetch)
       final.cpu.pc = nextPC (regs 11) (regs 12) (recover (regs 13) (regs 14)) ∧
       final.cpu.regs 8 = Wipe.base ∧ final.cpu.regs 13 = recover (regs 13) (regs 14) ∧
       final.cpu.regs 14 = acknowledge standardLimit (regs 13) (regs 14) (regs 15) (regs 16) ∧
-      final.cpu.regs 2 = FinishFrame.sp regs ∧ Frame.Represents final.data input := by
+      final.cpu.regs 2 = FinishFrame.sp regs ∧ Frame.Represents final.data input ∧
+      final.data = FinishFrame.saved regs (Frame.saved regs data) ∧
+      Preserved (FinishFrame.pushed regs) final.cpu.regs := by
   obtain ⟨middle, ran, abi, pointer, length, button, charged, ticket⟩ :=
     Frame.dispatch layout allowed regs data access valid
   have stack : FinishFrame.sp middle = FinishFrame.sp regs := by
@@ -51,7 +53,7 @@ theorem checked {fetch : Fetch} (layout : Frame.Layout fetch)
     refines fetch (FinishFrame.pushed middle) gate
   let memory := FinishFrame.saved middle (Frame.saved regs data)
   refine ⟨⟨last, memory⟩, ?_, ?_, savedPtr.trans (pointer.trans ptr), high.trans charged,
-    acknowledged.trans ticket, (kept 2 (.inl rfl)).trans stack, ?_⟩
+    acknowledged.trans ticket, (kept 2 (.inl rfl)).trans stack, ?_, ?_, ?_⟩
   · rw [RV32Memory.run_append ran, RV32Memory.run_append began, ← length, ← button]
     exact RV32Memory.lift_run tested allowed memory
   · rw [← length, ← button, ← charged]; exact pc
@@ -59,6 +61,11 @@ theorem checked {fetch : Fetch} (layout : Frame.Layout fetch)
     have bound := Frame.arena_bound pos inside
     exact (FinishFrame.saved_below middle _ safe _ bound).trans
       ((Frame.saved_below regs data apart _ bound).trans (represented pos inside))
+  · simp only [memory, FinishFrame.saved, stack, abi.1, abi.2.1, abi.2.2.1,
+      abi.2.2.2 18 (.inr (.inr (.inr (by decide)))), abi.2.2.2 19 (.inr (.inr (.inr (by decide))))]
+  · intro reg member
+    rw [kept reg member]
+    simp only [FinishFrame.pushed, stack, abi.2.2.2 reg member]
 
 end LeanKey.Machine.Admission
 

@@ -60,11 +60,33 @@ structure Layout (fetch : Fetch) : Prop where
 
 abbrev Regs := Reg → UInt32
 
+def Kept (before after : Regs) : Prop :=
+  ∀ reg : Reg, reg = 3 ∨ reg = 4 ∨ 20 ≤ reg ∧ reg ≤ 27 → after reg = before reg
+
+theorem Kept.trans {a b c : Regs} (ab : Kept a b) (bc : Kept b c) : Kept a c :=
+  fun reg h => (bc reg h).trans (ab reg h)
+
+theorem kept_of_cases (before after : Regs)
+    (same : ∀ reg ∈ ([3, 4, 20, 21, 22, 23, 24, 25, 26, 27] : List Reg),
+      after reg = before reg) : Kept before after := by
+  intro reg h
+  apply same
+  simp only [List.mem_cons, List.not_mem_nil]
+  simp only [Fin.ext_iff, Fin.le_def] at h ⊢
+  omega
+
+macro "proveKept" : tactic =>
+  `(tactic| (apply kept_of_cases
+             intro reg h
+             simp only [List.mem_cons, List.not_mem_nil] at h
+             repeat' first | apply Or.elim h <;> clear h <;> intro h
+             all_goals first | subst reg; rfl | contradiction))
+
 def Ready (regs : Regs) (stack charged ticket : UInt32) : Prop :=
   regs 8 = Wipe.base ∧ regs 9 = Wipe.base ∧ regs 2 = stack ∧ regs 19 = charged ∧ regs 18 = ticket
 
 theorem enter {fetch : Fetch} (loaded : Loaded fetch entry header) (regs : Regs) (ptr : regs 8 = Wipe.base) :
-    ∃ final, run fetch 4 ⟨entry, regs⟩ = some ⟨start 0, final⟩ ∧ Ready final (regs 2) (regs 13) (regs 14) := by
+    ∃ final, run fetch 4 ⟨entry, regs⟩ = some ⟨start 0, final⟩ ∧ Ready final (regs 2) (regs 13) (regs 14) ∧ Kept regs final := by
   simp only [Loaded, entry, header, UInt32.reduceAdd] at loaded
   unfold entry
   rw [run_next (inst := .compact .add 19 0 13) (by
@@ -75,19 +97,20 @@ theorem enter {fetch : Fetch} (loaded : Loaded fetch entry header) (regs : Regs)
     change fetchInst fetch 0x60073ac6 = _; simp only [fetchInst, halfword, UInt32.reduceAdd, loaded]; rfl)]
   rw [run_next (inst := .immediate 9 10 0) (by
     change fetchInst fetch 0x60073aca = _; simp only [fetchInst, halfword, UInt32.reduceAdd, loaded]; rfl)]
-  refine ⟨_, rfl, ?_⟩
+  refine ⟨_, rfl, ?_, by proveKept⟩
   simp [Ready, execute, State.read, State.write, Op.eval, ptr]
 
 theorem prepare {fetch : Fetch} {index : Nat} {pc target stack charged ticket : UInt32}
     (code : Prep fetch index pc target) (regs : Regs) (ready : Ready regs stack charged ticket) :
     ∃ steps final, run fetch steps ⟨pc, regs⟩ = some ⟨target, final⟩ ∧
-      Ready final stack charged ticket ∧ (State.mk target final).read (source index) = Wipe.base := by
+      Ready final stack charged ticket ∧ (State.mk target final).read (source index) = Wipe.base ∧
+      Kept regs final := by
   obtain ⟨ptr, base, sp, high, ack⟩ := ready
   unfold Prep at code
   split at code
   · rename_i first
     obtain ⟨branch, rfl⟩ := code
-    refine ⟨1, regs, ?_, ⟨ptr, base, sp, high, ack⟩, ?_⟩
+    refine ⟨1, regs, ?_, ⟨ptr, base, sp, high, ack⟩, ?_, by proveKept⟩
     · rw [run_next branch]; simp [run, execute, State.read, ptr, base]
     · simp [source, first, State.read, base]
   rename_i later
@@ -96,17 +119,17 @@ theorem prepare {fetch : Fetch} {index : Nat} {pc target stack charged ticket : 
     obtain ⟨load, rfl⟩ := code
     refine ⟨1, ?_⟩
     rw [run_next load]
-    refine ⟨_, rfl, ?_⟩
-    simp [Ready, source, last, State.read, State.write, ptr, base, sp, high, ack]
+    refine ⟨_, rfl, ?_, ?_, by proveKept⟩
+    all_goals simp [Ready, source, last, State.read, State.write, ptr, base, sp, high, ack]
   rename_i earlier
   split at code
   · obtain ⟨load, move, rfl⟩ := code
     refine ⟨2, ?_⟩
     rw [run_next load, run_next move]
-    refine ⟨_, rfl, ?_⟩
-    simp [Ready, source, later, earlier, execute, State.read, State.write, base, sp, high, ack]
+    refine ⟨_, rfl, ?_, ?_, by proveKept⟩
+    all_goals simp [Ready, source, later, earlier, execute, State.read, State.write, base, sp, high, ack]
   · subst target
-    exact ⟨0, regs, rfl, ⟨ptr, base, sp, high, ack⟩, by simp [source, later, earlier, State.read, ptr]⟩
+    exact ⟨0, regs, rfl, ⟨ptr, base, sp, high, ack⟩, by simp [source, later, earlier, State.read, ptr], by proveKept⟩
 
 end LeanKey.Machine.Message
 

@@ -26,7 +26,7 @@ private theorem compareByte {fetch : Fetch} {index : Nat} {stack charged ticket 
     (branch : fetchInst fetch (pc + 4 + 4) = some (.equality false false 10 11 (reject - (pc + 4 + 4)))) :
     ∃ final, RV32Memory.run fetch allowed 3 ⟨⟨pc, middle⟩, data⟩ =
       some ⟨⟨if EqualAt data index then pc + 12 else reject, final⟩, data⟩ ∧
-      Ready final stack charged ticket := by
+      Ready final stack charged ticket ∧ Kept middle final := by
   have access : allowed ((Load.mk (source index) 10 (offset index)).address ⟨pc, middle⟩) = true := by
     rw [Load.address, base]; exact permitted
   rw [RV32Memory.load_next ⟨source index, 10, offset index⟩]
@@ -46,8 +46,10 @@ private theorem compareByte {fetch : Fetch} {index : Nat} {stack charged ticket 
     UInt8.toUInt32_inj
   simp [State.read, State.write, Ready, equal, ptr, saved, sp, high, ack]
   split
-  · simp [UInt32.add_assoc, *]
+  · simp only [UInt32.add_assoc, UInt32.reduceAdd, true_and, eq_self]
+    proveKept
   · rw [UInt32.add_comm, UInt32.sub_add_cancel]
+    exact ⟨rfl, by proveKept⟩
 
 theorem block {fetch : Fetch} {index : Nat} {stack charged ticket : UInt32}
     (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) (code : Code fetch index)
@@ -55,17 +57,19 @@ theorem block {fetch : Fetch} {index : Nat} {stack charged ticket : UInt32}
     (permitted : allowed (Wipe.base + offset index) = true) :
     ∃ steps final, RV32Memory.run fetch allowed steps ⟨⟨start index, regs⟩, data⟩ =
       some ⟨⟨if EqualAt data index then start (index + 1) else reject, final⟩, data⟩ ∧
-      Ready final stack charged ticket := by
+      Ready final stack charged ticket ∧ Kept regs final := by
   obtain ⟨call, prep, notReg, notStore, notStack, decoded, imm, branch⟩ := code
   have ran := BoxCall.call runtime call regs
-  obtain ⟨count, middle, prepared, stable, base⟩ :=
+  obtain ⟨count, middle, prepared, stable, base, prepKept⟩ :=
     prepare prep (Wipe.called regs (start index + 12))
       (show Ready _ stack charged ticket from ready)
   refine ⟨8 + (count + 3), ?_⟩
   rw [RV32Memory.run_append (RV32Memory.lift_run ran allowed data),
       RV32Memory.run_append (RV32Memory.lift_run prepared allowed data)]
-  simpa only [loadPC, UInt32.sub_add_cancel] using
+  obtain ⟨final, compared, readyFinal, compareKept⟩ :=
     compareByte middle stable data allowed permitted base notReg notStore notStack decoded imm branch
+  refine ⟨final, ?_, readyFinal, (Kept.trans (by proveKept) prepKept).trans compareKept⟩
+  simpa only [loadPC, UInt32.sub_add_cancel] using compared
 
 def Suffix (data : RV32Memory.Bytes) (index : Nat) : Prop :=
   ∀ pos, index ≤ pos → pos < 36 → EqualAt data pos
@@ -109,12 +113,12 @@ theorem scan {fetch : Fetch} (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
     (ready : Ready regs stack charged ticket) :
     ∃ steps pc final, RV32Memory.run fetch allowed steps ⟨⟨start index, regs⟩, data⟩ =
       some ⟨⟨pc, final⟩, data⟩ ∧ Ready final stack charged ticket ∧
-      ((pc = start 36 ∧ Suffix data index) ∨ (pc = reject ∧ ¬ Suffix data index)) := by
+      ((pc = start 36 ∧ Suffix data index) ∨ (pc = reject ∧ ¬ Suffix data index)) ∧ Kept regs final := by
   induction remaining generalizing index regs with
   | zero =>
     have last : index = 36 := by omega
     subst index
-    exact ⟨0, start 36, regs, rfl, ready, .inl ⟨rfl, fun _ lo hi => by omega⟩⟩
+    exact ⟨0, start 36, regs, rfl, ready, .inl ⟨rfl, fun _ lo hi => by omega⟩, by proveKept⟩
   | succ remaining ih =>
     have small : index < 36 := by omega
     have access : allowed (Wipe.base + offset index) = true := by
@@ -123,11 +127,11 @@ theorem scan {fetch : Fetch} (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
         change 1627389952 ≤ (1627389952 + (500 + index) % 4294967296) % 4294967296
         omega
       · exact Frame.arena_bound (500 + index) (by unfold Fast.arena; omega)
-    obtain ⟨steps, next, ran, stable⟩ := block runtime (code ⟨index, small⟩) regs ready data allowed access
+    obtain ⟨steps, next, ran, stable, blockKept⟩ := block runtime (code ⟨index, small⟩) regs ready data allowed access
     by_cases same : EqualAt data index
     · rw [ite_eq_left same] at ran
-      obtain ⟨more, pc, final, tail, kept, exit⟩ := ih (index + 1) (by omega) next stable
-      refine ⟨steps + more, pc, final, (RV32Memory.run_append ran more).trans tail, kept, ?_⟩
+      obtain ⟨more, pc, final, tail, kept, exit, tailKept⟩ := ih (index + 1) (by omega) next stable
+      refine ⟨steps + more, pc, final, (RV32Memory.run_append ran more).trans tail, kept, ?_, blockKept.trans tailKept⟩
       rcases exit with ⟨ok, rest⟩ | ⟨failed, mismatch⟩
       · refine .inl ⟨ok, ?_⟩
         intro pos lo hi
@@ -136,7 +140,7 @@ theorem scan {fetch : Fetch} (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
         · exact rest pos (by omega) hi
       · exact .inr ⟨failed, fun all => mismatch (fun pos lo hi => all pos (by omega) hi)⟩
     · rw [ite_eq_right same] at ran
-      exact ⟨steps, reject, next, ran, stable, .inr ⟨rfl, fun all => same (all index (by omega) small)⟩⟩
+      exact ⟨steps, reject, next, ran, stable, .inr ⟨rfl, fun all => same (all index (by omega) small)⟩, blockKept⟩
 
 end LeanKey.Machine.Message
 

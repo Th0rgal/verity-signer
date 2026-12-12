@@ -15,9 +15,8 @@ LeanKey targets the standard profile of ethereum/lean-sphincs on the Baochip-1x 
 | [Upstream bridge](verification/UpstreamDevice.lean), [arena policy](verification/Arena.lean) | Exact upstream keygen and signing result, authorization and every final arena byte |
 | [Trace](verification/UpstreamTrace.lean) | Final arena snapshots across visits, including skipped calls and malformed requests |
 | [RV32 dispatch](verification/RV32Dispatch.lean), [Sail checks](receipts/sail/README.md) | Linked journal helpers, counter checks, selected ISA comparisons and remaining assumptions |
-| [Refusal path](verification/RV32Wipe.lean) | Incoherent counters: exact arena writes and unchanged surrounding data in the partial RV32 model |
-| [Linked call frame](verification/RV32Complete.lean) | From `completeDemo` entry to refusal return or the `finishDemo` tail call, not the compiled signer body |
-| [Linked authorization](verification/RV32Authorized.lean) | For coherent slots, the dispatcher selects the key-generation path iff the fixed demo is authorized. This stops before key generation. |
+| [Linked decision](verification/RV32Decision.lean) | From `completeDemo` entry to the linked `keygenF` entry or refusal return, for all initial counter pairs |
+| [Authorization](verification/RV32Authorized.lean), [refusal](verification/RV32Denied.lean) | Fixed demo only. Denied calls return the cleared arena with one error byte, preserving the caller ABI but leaving stack spills. |
 | [Q1 dossier](receipts/quorum/gate-Q1-protocol.md) | Current scope, mutants, limits and review history |
 | [Offline demo](plugins/bao1x/offline/README.md) | CLI, adapter, journal and USB replay without a board |
 

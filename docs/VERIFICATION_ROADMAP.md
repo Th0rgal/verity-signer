@@ -47,6 +47,17 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   outside a0 through a5. `selected_torn_result` connects the two leaves given
   the caller's register handoff, coherent readback and an intact peer. Neither
   storage nor the intervening caller is modeled by these register transitions.
+* [Linked decision](../verification/RV32Decision.lean): `decision` covers all
+  initial counter pairs. Given a represented input, accessible separated
+  stack and permitted arena, the modeled machine executes from `completeDemo`
+  either to `keygenF` with the original input and link `0x60073ed6`, or to
+  the caller with exactly the refusal arena and restored ABI. The choice
+  agrees with `Authorized`. This describes the two stopping states, not all
+  intermediate observations. The caller must supply a safe return address.
+* [Denied calls](../verification/RV32Denied.lean): `Reject.returned` joins
+  invalid counters, scalar failure, message mismatch and bad tickets. The
+  final data map includes the actual stack saves. Neither register scrubbing
+  nor erasure of the saved stack bytes follows from arena cleanup.
 * [Complete call frame](../verification/RV32Complete.lean): `refusal` and
   `handoff` start at the actual `completeDemo` entry. Both paths save and
   reload `ra`, `s0` and `s1`, restore `sp`, and preserve `gp`, `tp` and
@@ -92,8 +103,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    release theorem uses upstream signing and the local constructive verifier.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Extend coverage from the authorization exits through
-   refusal, key generation, signing, verification, runtime and return.
+   the outer caller ABI. Extend coverage from `keygenF` entry through key
+   generation, signing, verification, internal failures, runtime and return.
    Account for stack residues and all loads
    and stores, including accesses outside the arena.
 3. Compose transport, confirmation, cancellation and output proofs with the

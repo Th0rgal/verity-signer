@@ -87,7 +87,7 @@ theorem linkedWipe : entry = {pc} ∧ image = {list(code)} := by decide +kernel
 def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=False,
                extended_mutant=None):
     extended = not mutant or extended_mutant is not None
-    imports = ('import verification.RV32MessageBlock\nimport verification.RV32Ticket\n'
+    imports = ('import verification.RV32KeygenCall\nimport verification.RV32Reject\n'
                if extended else '')
     chunks = [list(finish_code[i:i + 32]) for i in range(0, len(finish_code), 32)]
     source = f'''import verification.RV32Frame
@@ -112,6 +112,17 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
 '''
     if extended:
         certificates = {
+            'keygen': ('Loaded witness KeygenCall.entry KeygenCall.image ∧ KeygenCall.target = 0x60070830',
+                       'simp only [Loaded, KeygenCall.entry, KeygenCall.image, UInt32.reduceAdd]\n  decide +kernel'),
+            'common': ('Clear.Region witness 0x60073f4c', 'decide +kernel'),
+            'stale': ('Clear.Region witness 0x60073fae', 'decide +kernel'),
+            'jump': ('fetchInst witness 0x60073fd8 = some (.jump 0xffffff9e)', 'decide +kernel'),
+            'restore': ('Loaded witness 0x60073f94 FinishFrame.restore',
+                        'simp only [Loaded, FinishFrame.restore, UInt32.reduceAdd]\n  decide +kernel'),
+            'scalarTail': ('Loaded witness 0x60073f32 Reject.scalarBytes',
+                           'simp only [Loaded, Reject.scalarBytes, UInt32.reduceAdd]\n  decide +kernel'),
+            'suffixTail': ('Loaded witness 0x60073f82 Reject.suffixBytes',
+                           'simp only [Loaded, Reject.suffixBytes, UInt32.reduceAdd]\n  decide +kernel'),
             'header': ('Loaded witness Message.entry Message.header',
                        'simp only [Loaded, Message.entry, Message.header, UInt32.reduceAdd]\n'
                        '  decide +kernel'),
@@ -119,6 +130,9 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
                        'simp only [Loaded, Ticket.entry, Ticket.image, UInt32.reduceAdd]\n'
                        '  decide +kernel'),
         }
+        for pc, lower in [(0x60073f26, 0x51a), (0x60073f40, 0x500),
+                          (0x60073fa2, 0x49e), (0x60073f76, 0x4ca)]:
+            certificates[f'call{pc:x}'] = (f'BoxCall.Code witness {pc} 0xfffee000 {lower}', 'decide +kernel')
         for index in range(36):
             certificates[f'message{index}'] = (f'Message.Code witness {index}', 'decide +kernel')
         for name, (claim, proof) in certificates.items():
@@ -136,9 +150,13 @@ theorem linkedMessages : ∀ index : Fin 36, Message.Code witness index.val := b
         for index in range(36):
             source += f'  · simpa only [h] using linked_message{index}\n'
         source += '''
-theorem simultaneous : Message.Layout witness := by
-  refine ⟨⟨?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_,
-    linked_header, linkedMessages, linked_ticket⟩
+theorem simultaneous : Message.Layout witness ∧ Reject.Layout witness ∧
+    Loaded witness KeygenCall.entry KeygenCall.image := by
+  refine ⟨⟨⟨?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_,
+    linked_header, linkedMessages, linked_ticket⟩,
+    ⟨⟨linked_call60073f26, linked_scalarTail, linked_call60073f40, linked_call60073fa2,
+       linked_call60073f76, linked_suffixTail⟩, linked_common, linked_stale, linked_jump, linked_restore⟩,
+    linked_keygen.1⟩
   all_goals
     simp only [Loaded, Coherent.image, Wipe.image, Wipe.boxBytes, Coherent.entry, Wipe.entry,
       Wipe.boxPC, Frame.entry, Frame.header, Frame.restore, Frame.ret, Frame.tailJump,
@@ -178,9 +196,12 @@ def main():
         args.elf, 'l_LeanKey_Fast_finishDemo', 1468)
     if finish_digest != digest:
         raise SystemExit('ELF changed between symbol extractions')
-    finish_end = 0x60073ec4
+    finish_end = 0x60073fda
+    keygen_digest, keygen_pc, _, _ = extract(args.elf, 'l_LeanKey_Fast_keygenF', 0x31da)
+    if keygen_digest != digest or keygen_pc != 0x60070830:
+        raise SystemExit('unexpected keygenF mapping or ELF changed between extractions')
     if finish_pc != 0x60073a9c or finish_end - finish_pc > len(finish_body):
-        raise SystemExit('unexpected finishDemo message/ticket extent')
+        raise SystemExit('unexpected finishDemo refusal extent')
     finish_code = finish_body[:finish_end - finish_pc]
     print(f'Finish PC={finish_pc:#x} file={finish_offset:#x} bytes={finish_code.hex()}')
     print(f'Box PC={box_pc:#x} file={box_offset:#x} bytes={box_code.hex()}')
@@ -196,7 +217,8 @@ def main():
         env = dict(os.environ, LEAN_PATH=os.pathsep.join(map(str, paths)))
         for module in ['RV32Target', 'AcknowledgeValue', 'RV32Preserved', 'RV32Acknowledge',
                        'RV32Coherent', 'RV32Wipe', 'RV32Frame', 'RV32FinishFrame',
-                       'RV32Admission', 'RV32BoxCall', 'RV32Ticket', 'RV32MessageBlock']:
+                       'RV32Admission', 'RV32BoxCall', 'RV32Ticket', 'RV32MessageBlock',
+                       'RV32Clear', 'RV32FinishReturn', 'RV32RejectEdges', 'RV32Reject', 'RV32KeygenCall']:
             build(env, folder, module)
         bind(env, pc, code, inline_pc, inline_code)
         bind_coherent(env, coherent_pc, coherent_code)
@@ -222,6 +244,18 @@ def main():
             ('final message load', 0x60073eb2, 'message35'),
             ('final mismatch branch', 0x60073eba, 'message35'),
             ('ticket', 0x60073ebe, 'ticket'),
+            ('keygen argument', 0x60073ecc, 'keygen'),
+            ('keygen destination', 0x60073ed4, 'keygen'),
+            ('scalar pointer branch', 0x60073f3a, 'scalarTail'),
+            ('message refusal call', 0x60073f48, 'call60073f40'),
+            ('first clear store', 0x60073f50, 'common'),
+            ('clear loop branch', 0x60073f72, 'common'),
+            ('ticket clear store', 0x60073fce, 'stale'),
+            ('ticket jump back', 0x60073fd8, 'jump'),
+            ('refusal flag', 0x60073f88, 'suffixTail'),
+            ('saved link offset', 0x60073f94, 'restore'),
+            ('stack adjustment', 0x60073f9e, 'restore'),
+            ('return register', 0x60073fa1, 'restore'),
         ]:
             altered = bytearray(finish_code)
             altered[address - finish_pc] ^= 0x10

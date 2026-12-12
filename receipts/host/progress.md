@@ -52,7 +52,7 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `fe19333b73646fd0efba9e91362581ab81be5111`
+For validation use its proof-only extension `1efd8d1b499a6879f704b82f36417a79880daf33`
 ([draft PR 231](https://github.com/Th0rgal/lean-native/pull/231)).
 Turbo baseline `c37b8c79c55054006e176c42d434d62c739fd94c`; refresh to
 `5e011cb94f8d051714e749b9a64e27e961015297` changed benchmarks only.
@@ -111,12 +111,12 @@ model power loss, DMA, interrupt handlers, physical remanence or stack restore.
 The next 38 bytes at `0x60073a9c` save five words in a 32-byte frame and
 test length, button and recovered count. The model reaches `0x60073ac2` only
 for length 36, button 1 and count below 340000, otherwise `0x60073f26`.
-The latter implies source refusal, not yet execution of the second wipe.
+The latter leads to the scalar refusal path checked by `Reject.returned`.
 The gate preserves the arena, high counter and acknowledgement. Incoming sp
 minus 20 through sp minus 1 must be accessible and above the arena. The
-compiler proof extension supports permission-checked LBU. Compiler checks:
-479 build jobs, 946 pure
-roots and 16 LRAT roots, lint clean, turbo-lean audit-spec passed.
+compiler proof extension supports permission-checked LBU and C.ADDI16SP.
+Compiler checks: 479 build jobs, 952 pure roots and 16 LRAT roots, lint
+clean, turbo-lean audit-spec and both hosted Tier-0 checks passed.
 
 `Message.checked` extends that same execution to the exact decision made
 by the first 1064 bytes of `finishDemo`. On the scalar pass path, the
@@ -131,10 +131,25 @@ the specified arena pointer and permissions. It does not authenticate the
 button or readback, implement durable writes or prove the code after the exits.
 Kernel counterexamples cover ignoring the last byte and omitting the increment.
 
-The full bridge audit passed 98 roots with at most `propext` and `Quot.sound`.
+`Machine.decision` removes the coherent-slot precondition. `Reject.returned`
+checks all policy denials from `completeDemo` entry through the masked return
+address, with the caller ABI restored and a0 pointing at the arena. The
+scalar and message exits share the clear region at `0x60073f4c`; the ticket
+exit uses `0x60073fae` then jumps back to `0x60073f76`. Each region clears
+65,536 bytes in 720,891 modeled instructions before the common flag store.
+Every refusal returns one at offset 646 and zero in the rest of the arena.
+The exact data map retains 12 bytes of stack saves for incoherent slots or
+20 for coherent slots. This is not a trace or stack confidentiality claim.
+Authorized calls execute the 18-byte call setup and reach the mapped
+`l_LeanKey_Fast_keygenF` entry `0x60070830` with the arena unchanged,
+a0 and s0 at its base and ra `0x60073ed6`. The 12,762-byte keygen body
+is not covered. The RAM-only fixture is not installable signer evidence.
+
+The full bridge audit passed 122 roots with at most `propext` and `Quot.sound`.
 `simultaneous` constructs one fetch map from the linked function and runtime
-bytes and proves `Message.Layout`, including all 36 decoded blocks.
-The checker rejected 64 changes: eight message and ticket mutations,
+bytes and proves `Message.Layout`, `Reject.Layout` and the keygen call bytes.
+The checker rejected 76 changes: ten refusal and epilogue mutations, two
+keygen argument/target mutations, eight message and ticket mutations,
 one at each of the 38 prologue and scalar positions plus 18 earlier changes
 including frame offsets 3, 132, 212 and 222, gate offsets 0, 20 and 39,
 refusal offsets 10 and 50 and inversion of the runtime trap branch. These
