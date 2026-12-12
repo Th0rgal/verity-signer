@@ -128,6 +128,8 @@ static uint8_t g_setup_tag;
 static uint8_t g_configured;
 static uint8_t g_dtr;
 static uint8_t g_cur_iface;
+static uintptr_t g_ep0_data;
+static uintptr_t g_ep0_status;
 static uintptr_t g_tx_pending;
 static uintptr_t g_rx_pending;
 static uint8_t g_tx_failed;
@@ -244,6 +246,7 @@ static void ring_advance(ep_ring_t *ep) {
 static void ep0_queue_status(uint8_t set_addr, uint8_t stall, uint8_t dir) {
     ep_ring_t *ep = &g_eps[0];
     trb_t *trb = ep->enq_pt;
+    g_ep0_status = (uintptr_t)trb;
     trb->dplo = 0u;
     trb->dphi = 0u;
     trb->dw2  = 0u;
@@ -266,6 +269,7 @@ static void ep0_send(const void *src, size_t len) {
             mem_copy8(ep0_buf, (const uint8_t *)src, len);
         }
         trb_t *trb = ep->enq_pt;
+        g_ep0_data = (uintptr_t)trb;
         trb->dplo = (uint32_t)(uintptr_t)ep0_buf;
         trb->dphi = 0u;
         trb->dw2  = (uint32_t)(len & 0x3FFFFu);
@@ -285,11 +289,13 @@ static void ep0_receive(size_t len) {
     ep_ring_t *ep = &g_eps[0];
     if (len > 0u) {
         trb_t *trb = ep->enq_pt;
+        g_ep0_data = (uintptr_t)trb;
         trb->dplo = (uint32_t)(uintptr_t)ep0_buf;
         trb->dphi = 0u;
         trb->dw2  = (uint32_t)(len & 0x3FFFFu);
         trb->dw3  = (uint32_t)(ep->pcs & 1u)
                   | (1u << 2) /* ISP */
+                  | (1u << 5)
                   | (TRB_DATA_STAGE << 10)
                   | ((uint32_t)DIR_RECV << 16)
                   | ((uint32_t)(g_setup_tag & 3u) << 17);
@@ -427,6 +433,10 @@ static void udc_update_speed(void) {
 }
 
 static void handle_setup_pkt(const uint8_t setup[8]) {
+    if (g_ep0_status || g_ep0_data) {
+        g_tx_failed = 1u;
+        return;
+    }
     uint8_t  bmReqType = setup[0];
     uint8_t  bRequest  = setup[1];
     uint16_t wValue    = (uint16_t)setup[2] | ((uint16_t)setup[3] << 8);
@@ -491,7 +501,10 @@ static void handle_setup_pkt(const uint8_t setup[8]) {
                 invalidate_session();
                 ep0_send(NULL, 0u);
             } else if (wValue == 1u) {
-                if (g_configured) invalidate_session();
+                if (g_configured) {
+                    invalidate_session();
+                    return;
+                }
                 int is_hs = (((UDC_REG(REG_PORTSC) >> 10) & 0xFu) == 3u);
                 uint16_t bulk_mps = is_hs ? 512u : 64u;
                 uint16_t int_mps  = is_hs ? 16u  : 8u;
@@ -595,6 +608,7 @@ void usb_cdc_init(void) {
     UDC_REG(REG_USBCMD) |= (1u << 1);
     if (!reset_ready()) return;
 
+    g_ep0_data = g_ep0_status = 0u;
     mem_zero32((volatile uint32_t *)CRG_UDC_MEMBASE, (5u * 4096u) / 4u);
 
     UDC_REG(REG_DEVCONFIG) = 0x80u | 3u; /* High-Speed / Full-Speed */
@@ -705,7 +719,13 @@ void usb_cdc_poll(void) {
         } else if (trb_type == TRB_EVT_XFER) {
             uint32_t comp_code = (dw2 >> 24) & 0xFFu;
             uint32_t residual  = dw2 & 0x1FFFFu;
-            if (pei == pei_of(3u, DIR_SEND)) {
+            if (pei == 0u) {
+                uintptr_t *pending = g_ep0_data ? &g_ep0_data : &g_ep0_status;
+                if (!*pending || dw0 != *pending || dw1 || comp_code != 1u || residual)
+                    g_tx_failed = 1u;
+                else
+                    *pending = 0u;
+            } else if (pei == pei_of(3u, DIR_SEND)) {
                 if (!g_tx_pending || dw0 != g_tx_pending || dw1 || comp_code != 1u || residual)
                     g_tx_failed = 1u;
                 g_tx_pending = 0u;

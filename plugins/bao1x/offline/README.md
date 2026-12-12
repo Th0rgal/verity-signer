@@ -79,7 +79,13 @@ further submissions. Each DMA submission is irreversible: cancellation cannot re
 pending chunk. A host timeout or close without an observed event is not device cancellation.
 There is no polling inside key generation or signing. The charge is never refunded.
 Busy commands, commands that do not complete and endpoints that never enable now latch
-failure. Poll counts are not milliseconds. Real enumeration, button timing, cache coherency and reset
+failure. EP0 requires successful, ordered completions for the data (if any) and status
+descriptors before another SETUP may reuse the buffer. Overlap, including a host abort
+followed by a new SETUP, terminates the session rather than attempting recovery. Repeated
+configuration must not reinitialize a live bulk ring. This assumes one event per requested
+completion in descriptor order, including the initial address status, and no stale events
+after ring wrap. Unlike Xous we do not accept setup tag mismatch as success.
+Poll counts are not milliseconds. Real enumeration, button timing, cache coherency and reset
 behavior require silicon tests. This is not a proof of the USB driver.
 
 `adapter.sh` compiles the startup assembly, HAL and Lean signer into a relocatable RV32 object.

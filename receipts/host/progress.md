@@ -1,5 +1,16 @@
 # DGX checkpoint, 2026-12-12
 
+## EP0 ownership follow-up
+
+Compared `libs/bao1x-hal/src/usb/driver.rs` at Xous `19bdc46729c7c8ebe8842d3573f9146632ad0a5a`
+(`control_status_trb`, `EventTransfer`, PEI 0) with the polling adapter. The new
+adapter requires exact successful data and status events before reusing EP0 memory.
+`ep0-usb.log` contains 45 simulated checks including 32 alternating control reads and
+writes through ring wrap, overlap before and after the data event, and invalid completions.
+`ep0-adapter.log` covers relocatable linking and simulated trap cleanup. SHA-256 of
+`adapter.o`: `4fd526ecc9cd70eefc2a96f979da2dd2338b905167a04f5cfb258120894161d4`.
+This does not establish hardware event semantics, reset quiescence or enumeration.
+
 ## Standard randomizer refinement
 
 `Spec.Fast.randomizer_spec` connects `randomizerF` to the local mathematical

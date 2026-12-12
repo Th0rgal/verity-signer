@@ -11,6 +11,7 @@ DOOR = 0x50202440
 DMA = 0x5003B000
 EVENTS = DMA + 0x100
 TRANSFERS = DMA + 0x1600
+EP0 = DMA + 0x500
 SOURCE = 0x40000
 RETURN = 0x2F000
 SYMBOLS = {name: int(address, 16) for address, kind, name in
@@ -38,6 +39,52 @@ def configured():
     cpu.mem_write(0x10000, IMAGE)
     call(cpu, 'fixture_init')
     return cpu
+
+
+def control_transfers():
+    for mode in ('wrap', 'overlap', 'data-only', 'reordered', 'duplicate', 'error', 'residual',
+                 'high-address', 'unexpected', 'reconfigure'):
+        cpu = configured()
+        count = 0
+
+        def event(low, high=0, result=1 << 24, kind=32):
+            nonlocal count
+            flags = (kind << 10) | (1 ^ ((count // 32) % 2))
+            cpu.mem_write(EVENTS + (count % 32) * 16, pack('<4I', low, high, result, flags))
+            count += 1
+            cpu.mem_write(STATUS, pack('<I', 8))
+            call(cpu, 'usb_cdc_poll')
+
+        if mode == 'reconfigure':
+            event(0x10900, 0, 0, 40)
+        elif mode == 'unexpected':
+            event(EP0)
+        else:
+            for attempt in range(32 if mode == 'wrap' else 1):
+                event(0x21a1 if attempt % 2 == 0 else 0x2021, 7 << 16, 0, 40)
+                data = EP0 + (attempt * 2 % 15) * 16
+                status = EP0 + ((attempt * 2 + 1) % 15) * 16
+                if not unpack('<I', cpu.mem_read(data + 12, 4))[0] & 32:
+                    raise AssertionError('missing completion request')
+                if mode in ('overlap', 'data-only'):
+                    if mode == 'data-only':
+                        event(data)
+                    before = cpu.mem_read(DMA, 0x5000)[0x500:]
+                    event(0x880, 1 << 16, 0, 40)
+                    if before != cpu.mem_read(DMA, 0x5000)[0x500:]:
+                        raise AssertionError('overlapping setup changed owned DMA')
+                elif mode == 'wrap':
+                    event(data)
+                    event(status)
+                elif mode == 'duplicate':
+                    event(data)
+                    event(data)
+                else:
+                    event(status if mode == 'reordered' else data, int(mode == 'high-address'),
+                          ((4 if mode == 'error' else 1) << 24) | int(mode == 'residual'))
+        if call(cpu, 'usb_cdc_is_configured') != int(mode == 'wrap'):
+            raise AssertionError(f'wrong EP0 session state: {mode}')
+        print(f'PASS EP0 {mode}')
 
 
 def receive():
@@ -97,7 +144,9 @@ def check(length, budget, outcome='ok'):
         machine.mem_write(STATUS, bytes(4))
         if outcome == 'dtr' and polls in (1, 2):
             setup = 0x2221 | ((2 - polls) << 16)
-            machine.mem_write(EVENTS + (polls - 1) * 16, pack('<4I', setup, 0, 0, (40 << 10) | 1))
+            if polls == 2:
+                machine.mem_write(EVENTS + 16, pack('<4I', EP0, 0, 1 << 24, (32 << 10) | 1))
+            machine.mem_write(EVENTS + (polls - 1) * 32, pack('<4I', setup, 0, 0, (40 << 10) | 1))
             machine.mem_write(STATUS, pack('<I', 8))
             return
         if polls == {'late': 1, 'pending': 2, 'between': 5}.get(outcome):
@@ -190,6 +239,7 @@ def button_release():
 
 
 button_release()
+control_transfers()
 command_timeouts()
 receive()
 for size in (0, 1, 511, 512, 513, 2048, 5646, 32769):

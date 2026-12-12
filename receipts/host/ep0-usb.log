@@ -1,0 +1,47 @@
+896b2504d887d1aa668e3de8bc7382b3c15dc712f29867171029c17c8377abbe  usb.o
+4090cbd9415e2f1c0c9c9ea07c7778e7b0bf3e30a6fd3f2a8400ba82568d1fd2  fixture.bin
+PASS PC13 release: low drive to pulled-up input, no high drive
+PASS EP0 wrap
+PASS EP0 overlap
+PASS EP0 data-only
+PASS EP0 reordered
+PASS EP0 duplicate
+PASS EP0 error
+PASS EP0 residual
+PASS EP0 high-address
+PASS EP0 unexpected
+PASS EP0 reconfigure
+PASS command busy
+PASS command timeout
+PASS command disabled
+PASS command enabled
+PASS RX fragmented
+PASS RX overflow
+PASS RX error
+PASS RX wrong-trb
+PASS RX residual
+PASS ok length=0 polls=0 submitted=0
+PASS ok length=1 polls=4 submitted=1
+PASS ok length=511 polls=4 submitted=511
+PASS ok length=512 polls=4 submitted=512
+PASS ok length=513 polls=8 submitted=513
+PASS ok length=2048 polls=16 submitted=2048
+PASS ok length=5646 polls=48 submitted=5646
+PASS ok length=32769 polls=260 submitted=32769
+PASS stall length=5646 polls=60 submitted=512
+PASS disconnect length=5646 polls=4 submitted=512
+PASS reset length=5646 polls=4 submitted=512
+PASS short length=5646 polls=4 submitted=512
+PASS error length=5646 polls=4 submitted=512
+PASS residual length=5646 polls=4 submitted=512
+PASS wrong-trb length=5646 polls=4 submitted=512
+PASS late length=5646 polls=1 submitted=0
+PASS pending length=5646 polls=2 submitted=512
+PASS between length=5646 polls=5 submitted=512
+PASS dtr length=5646 polls=2 submitted=512
+PASS budget length=5646 polls=0 submitted=0
+PASS budget length=5646 polls=1 submitted=0
+PASS budget length=5646 polls=2 submitted=512
+PASS budget length=5646 polls=17 submitted=2048
+PASS budget length=5646 polls=47 submitted=5646
+PASS ok length=5646 polls=48 submitted=5646
