@@ -1,5 +1,8 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Gibbs": "verification/RV32BoxCall.lean, generic linked runtime call (completed)",
+  "Maxwell": "verification/RV32Ticket.lean, persisted ticket branch (completed)",
+  "Helmholtz": "scripts/validate_rv32_ack.py, message and ticket ELF binding (completed)",
   "Pasteur": "lean-native RV32Memory LBU semantics and witnesses (completed)",
   "Kierkegaard": "verification/RV32FinishFrame.lean, finishDemo prologue (completed)",
   "Confucius-admission": "scripts/validate_rv32_ack.py, finishDemo prologue and admission binding (completed)",

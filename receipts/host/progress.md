@@ -114,14 +114,28 @@ for length 36, button 1 and count below 340000, otherwise `0x60073f26`.
 The latter implies source refusal, not yet execution of the second wipe.
 The gate preserves the arena, high counter and acknowledgement. Incoming sp
 minus 20 through sp minus 1 must be accessible and above the arena. The
-compiler proof extension now supports permission-checked LBU, not yet a proof
-of this function's message loads. Compiler checks: 479 build jobs, 946 pure
+compiler proof extension supports permission-checked LBU. Compiler checks:
+479 build jobs, 946 pure
 roots and 16 LRAT roots, lint clean, turbo-lean audit-spec passed.
 
-The fresh RV32 bridge audit passed 81 roots with at most `propext` and
-`Quot.sound`. `simultaneous` constructs one fetch map from the linked function
-and runtime bytes and proves `Frame.Layout` plus the two new loaded regions.
-The checker rejected 56 changes, one at each of the 38 new positions plus 18
+`Message.checked` extends that same execution to the exact decision made
+by the first 1064 bytes of `finishDemo`. On the scalar pass path, the
+model executes the runtime helper for each inspected byte, checks the arena
+pointer, and compares offsets 500 through 535 against 160 through 195 in
+order. A mismatch exits at `0x60073f40`. Only a complete match reaches the
+increment and comparison at `0x60073ebe`. A stale or missing acknowledgement
+exits at `0x60073fa2`. The branch to `0x60073ec4` is equivalent to the
+independent `Authorized` predicate. All four exits preserve the input arena.
+The proof assumes coherent initial slots, an accessible separated stack,
+the specified arena pointer and permissions. It does not authenticate the
+button or readback, implement durable writes or prove the code after the exits.
+Kernel counterexamples cover ignoring the last byte and omitting the increment.
+
+The full bridge audit passed 98 roots with at most `propext` and `Quot.sound`.
+`simultaneous` constructs one fetch map from the linked function and runtime
+bytes and proves `Message.Layout`, including all 36 decoded blocks.
+The checker rejected 64 changes: eight message and ticket mutations,
+one at each of the 38 prologue and scalar positions plus 18 earlier changes
 including frame offsets 3, 132, 212 and 222, gate offsets 0, 20 and 39,
 refusal offsets 10 and 50 and inversion of the runtime trap branch. These
 are byte identity checks, not proofs about arbitrary mutants.

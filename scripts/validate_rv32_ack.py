@@ -1,4 +1,4 @@
-"""Bind acknowledgement, snapshots, refusal wipe, and finish admission to the linked RAM fixture."""
+"""Bind acknowledgement, snapshots, refusal wipe, and finish message/ticket admission to the linked RAM fixture."""
 
 import argparse
 import os
@@ -84,16 +84,22 @@ theorem linkedWipe : entry = {pc} ∧ image = {list(code)} := by decide +kernel
     check_source(env, source, mutant)
 
 
-def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=False):
+def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=False,
+               extended_mutant=None):
+    extended = not mutant or extended_mutant is not None
+    imports = ('import verification.RV32MessageBlock\nimport verification.RV32Ticket\n'
+               if extended else '')
+    chunks = [list(finish_code[i:i + 32]) for i in range(0, len(finish_code), 32)]
     source = f'''import verification.RV32Frame
 import verification.RV32FinishFrame
 import verification.RV32Admission
-open LeanKey.Machine LeanNative.RV32Leaf
+{imports}open LeanKey.Machine LeanNative.RV32Leaf
 def linkedBody : List UInt8 := {list(body)}
-def linkedFinish : List UInt8 := {list(finish_code)}
+def linkedFinish : List (List UInt8) := {chunks}
 def witness : Fetch := fun addr =>
   if {finish_pc} ≤ addr ∧ addr < {finish_pc + len(finish_code)} then
-    linkedFinish[(addr - {finish_pc}).toNat]?
+    let offset := (addr - {finish_pc}).toNat
+    (linkedFinish[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
   else if addr < {base} then ({list(box_code)} : List UInt8)[(addr - {box_pc}).toNat]?
   else linkedBody[(addr - {base}).toNat]?
 theorem linkedFrame : Frame.entry = {base} ∧ Frame.finishPC = {finish_pc} ∧
@@ -102,14 +108,37 @@ theorem linkedFrame : Frame.entry = {base} ∧ Frame.finishPC = {finish_pc} ∧
 theorem linkedFinishFrame : Frame.finishPC = {finish_pc} ∧
     FinishFrame.header = {list(finish_code[:12])} := by decide +kernel
 theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
-    Admission.image = {list(finish_code[12:])} := by decide +kernel
+    Admission.image = {list(finish_code[12:38])} := by decide +kernel
 '''
+    if extended:
+        certificates = {
+            'header': ('Loaded witness Message.entry Message.header',
+                       'simp only [Loaded, Message.entry, Message.header, UInt32.reduceAdd]\n'
+                       '  decide +kernel'),
+            'ticket': ('Loaded witness Ticket.entry Ticket.image',
+                       'simp only [Loaded, Ticket.entry, Ticket.image, UInt32.reduceAdd]\n'
+                       '  decide +kernel'),
+        }
+        for index in range(36):
+            certificates[f'message{index}'] = (f'Message.Code witness {index}', 'decide +kernel')
+        for name, (claim, proof) in certificates.items():
+            if extended_mutant is None or name == extended_mutant:
+                source += f'\ntheorem linked_{name} : {claim} := by\n  {proof}\n'
     if not mutant:
+        alternatives = ' ∨ '.join(f'index.val = {i}' for i in range(36))
+        source += f'''
+theorem linkedMessages : ∀ index : Fin 36, Message.Code witness index.val := by
+  intro index
+  have bound := index.isLt
+  have cases : {alternatives} := by omega
+  rcases cases with {' | '.join('h' for _ in range(36))}
+'''
+        for index in range(36):
+            source += f'  · simpa only [h] using linked_message{index}\n'
         source += '''
-theorem simultaneous : Frame.Layout witness ∧
-    Loaded witness Frame.finishPC FinishFrame.header ∧
-    Loaded witness Admission.entry Admission.image := by
-  refine ⟨⟨?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
+theorem simultaneous : Message.Layout witness := by
+  refine ⟨⟨?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_,
+    linked_header, linkedMessages, linked_ticket⟩
   all_goals
     simp only [Loaded, Coherent.image, Wipe.image, Wipe.boxBytes, Coherent.entry, Wipe.entry,
       Wipe.boxPC, Frame.entry, Frame.header, Frame.restore, Frame.ret, Frame.tailJump,
@@ -149,7 +178,10 @@ def main():
         args.elf, 'l_LeanKey_Fast_finishDemo', 1468)
     if finish_digest != digest:
         raise SystemExit('ELF changed between symbol extractions')
-    finish_code = finish_body[:38]
+    finish_end = 0x60073ec4
+    if finish_pc != 0x60073a9c or finish_end - finish_pc > len(finish_body):
+        raise SystemExit('unexpected finishDemo message/ticket extent')
+    finish_code = finish_body[:finish_end - finish_pc]
     print(f'Finish PC={finish_pc:#x} file={finish_offset:#x} bytes={finish_code.hex()}')
     print(f'Box PC={box_pc:#x} file={box_offset:#x} bytes={box_code.hex()}')
     print(f'Wipe PC={wipe_pc:#x} file={start + wipe_pc - base:#x} bytes={wipe_code.hex()}')
@@ -164,7 +196,7 @@ def main():
         env = dict(os.environ, LEAN_PATH=os.pathsep.join(map(str, paths)))
         for module in ['RV32Target', 'AcknowledgeValue', 'RV32Preserved', 'RV32Acknowledge',
                        'RV32Coherent', 'RV32Wipe', 'RV32Frame', 'RV32FinishFrame',
-                       'RV32Admission']:
+                       'RV32Admission', 'RV32BoxCall', 'RV32Ticket', 'RV32MessageBlock']:
             build(env, folder, module)
         bind(env, pc, code, inline_pc, inline_code)
         bind_coherent(env, coherent_pc, coherent_code)
@@ -173,14 +205,29 @@ def main():
         for index in [3, 0x84, 0xd4, 0xde]:
             altered = bytearray(body)
             altered[index] ^= 0x10
-            bind_frame(env, base, altered, box_pc, box_code, finish_pc, finish_code, mutant=True)
+            bind_frame(env, base, altered, box_pc, box_code, finish_pc, finish_code[:38], mutant=True)
             print(f'PASS rejected changed frame byte at +{index}')
-        for index in range(len(finish_code)):
-            altered = bytearray(finish_code)
+        for index in range(38):
+            altered = bytearray(finish_code[:38])
             altered[index] ^= 0x10
             bind_frame(env, base, body, box_pc, box_code, finish_pc, altered, mutant=True)
             block = 'prologue' if index < 12 else 'scalar gate'
             print(f'PASS rejected changed finish {block} byte at +{index}')
+        for label, address, certificate in [
+            ('message header', 0x60073ac2, 'header'),
+            ('message load', 0x60073ade, 'message0'),
+            ('message branch', 0x60073ae6, 'message0'),
+            ('message immediate', 0x60073ae4, 'message0'),
+            ('middle runtime call', 0x60073c96, 'message16'),
+            ('final message load', 0x60073eb2, 'message35'),
+            ('final mismatch branch', 0x60073eba, 'message35'),
+            ('ticket', 0x60073ebe, 'ticket'),
+        ]:
+            altered = bytearray(finish_code)
+            altered[address - finish_pc] ^= 0x10
+            bind_frame(env, base, body, box_pc, box_code, finish_pc, altered,
+                       mutant=True, extended_mutant=certificate)
+            print(f'PASS rejected changed {label} byte at {address:#x}')
         flipped = bytearray(box_code)
         flipped[3] ^= 0x20
         bind_wipe(env, box_pc, flipped, wipe_pc, wipe_code, mutant=True)
