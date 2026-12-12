@@ -87,12 +87,14 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   for arbitrary represented data. [Dispatcher composition](../verification/RV32LaneDispatch.lean)
   establishes the path to `0x60064212` for the first lane. `StateRead.live`
   identifies the region, final-block flag and byte offsets for the next step.
-* [Input read](../verification/RV32InputDispatch.lean): the authorized path
-  reaches `0x6006424a` with the first byte of the keygen hash input in `s8`.
+* [Input read](../verification/RV32SecondRead.lean): the authorized path
+  reaches `0x60064396` with the first two bytes of the keygen hash input in `s8` and `s3`.
   From the lane index step with the sample stack, `linkedInputRead` covers
   every active lane, any represented arena and any final-block region.
-  The first input byte matches `Fast.rdz`, including zero at and beyond
-  the end of the region. At offset 72 the SHAKE domain byte is still pending.
+  Both bytes match `Fast.rdz`, including zero at and beyond the region end.
+  At offset 72 the SHAKE domain byte is still pending. Five load sites share
+  a [bounds and value proof](../verification/RV32RegionValue.lean), but the
+  continuous execution proof has reached only the first two.
   `check_upstream.sh --rv32` specializes the dispatcher to the ELF fetch witness.
   This still trusts extraction, loading and the partial RV32 model.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
@@ -159,8 +161,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    release theorem uses upstream signing and the local constructive verifier.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen from `0x6006424a` and the zero-fill
-   alternative at `0x6006436a` through the other seven input bytes, padding, lane
+   the outer caller ABI. Continue keygen from `0x60064396` and the zero-fill
+   alternative at `0x60064252` through the other six input bytes, padding, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`
    to its return. Cover
    verification, internal failures and the remaining runtime.

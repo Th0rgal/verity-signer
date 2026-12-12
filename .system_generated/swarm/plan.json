@@ -1,7 +1,8 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
-  "Boyle-region": "verification/RV32RegionRead.lean",
-  "Gibbs-second": "verification/RV32SecondGate.lean",
+  "Boyle-region": "verification/RV32RegionRead.lean (completed)",
+  "Hooke-region": "scripts/validate_rv32_ack.py, five sites and second gate (completed)",
+  "Gibbs-second": "verification/RV32SecondGate.lean (completed)",
   "Boyle-input": "verification/RV32InputLoad.lean (completed)",
   "Gibbs-input": "verification/RV32InputSlots.lean (completed)",
   "Hooke-input": "scripts/validate_rv32_ack.py, input gate and load (completed)",

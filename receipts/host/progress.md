@@ -391,6 +391,31 @@ mapping tests passed. No hardware access. Upstream heads were unchanged:
 `c1fe38dc82383c644da1af001b3819d4921bf844` (turbo-lean main). The proof
 uses the compiler branch at `8a91b5d081855254412d16153e0941545827ce8c`.
 
+### Second input byte and shared region loads
+
+`RegionRead.run` replaces the single-site `InputLoad.run`. The same 15-step
+proof covers five linked sites, including the third byte where the load
+overwrites its address register. `RegionValue.read` proves the index plus
+region offset does not wrap, permission follows from the arena bounds and
+the byte equals `Fast.rdz` when the index is in range. The earlier addition
+of a block base to a lane position still uses the source `UInt32` semantics.
+
+`linkedInputRead` now follows both entry edges for the second byte. From
+`0x60064138`, the first part takes 122 or 108 steps. The second adds 17
+steps when in range or three otherwise. The result retains both raw bytes
+in `s8` and `s3`, the exact state word and the represented arena. In a
+one-byte region containing 17 with 99 immediately after it, copying the
+first byte or reading past the end both disagree with the required zero.
+`linkedDispatch` reaches `0x60064396` on authorization with both source
+`inB` values. Six other input bytes and actual padding remain open.
+
+The preceding checkpoint's full validator run rejected 203 mutations.
+On the unchanged fixture the extended validator rejected nine more targeted
+mutations, covering four further load sites, both pairs of gate instructions
+and the second zero fill. `bash scripts/check_upstream.sh --rv32` passed
+with 257 module roots and seven linked roots using only `propext` and
+`Quot.sound`. All five ELF mapping tests passed. No silicon claim.
+
 `layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
 `l_LeanKey_Fast_Journal_target` at PC `0x60074090`, file offset `0x13ed0`,
 `33b5a5008280` (`sltu a0,a1,a0; c.jr ra`). `linkedTarget` and
