@@ -19,5 +19,12 @@ with scope corrections. Both withheld Q2. Neither review covers later fixes or f
 | Opus H5, cross-target ABI and RV32 composition | Boundary warning, executable-reproduced | `adapter-qemu.log` now covers the C adapter and signer together, not compiler correctness, the USB controller or silicon. |
 | Opus M1, seed write between preparation and completion | Boundary warning, source-derived | Need a frame proof for the message read by `prepareDemo` and `completeDemo`. |
 
+Post-review: `Spec/Fast/Dispatch.lean` addresses M1 with `seed_frame`, M2 with `dispatch`
+and `missing_ack`. `execution_bound` computes enabled entries from the invocation log,
+not success or a caller-supplied count. `Tests.Journal.final_attempt` distinguishes a cut
+before the call from an admitted invocation with identical slots. The 442-declaration audit
+passed. This is a proof about Lean evaluations given a faithful serialized trace, not
+an operational proof of C execution, trap behavior or storage. F2 stays open at that boundary.
+
 Open hardware gate: no authorized application replacement, slot provisioning, board USB
 enumeration, self-test, reboot, cut tests or measured signing performance for this signer.

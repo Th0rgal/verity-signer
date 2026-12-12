@@ -61,6 +61,7 @@ SOURCES = [
     "Spec/Fast/Inputs.lean",
     "Spec/Fast/Journal.lean",
     "Spec/Fast/Device.lean",
+    "Spec/Fast/Dispatch.lean",
     "Tests/Journal.lean",
 ]
 IMPORTS = [
@@ -105,6 +106,7 @@ IMPORTS = [
     "Spec.Fast.Inputs",
     "Spec.Fast.Journal",
     "Spec.Fast.Device",
+    "Spec.Fast.Dispatch",
     "Tests.Journal",
     "LeanKey.Fast.Signer",
 ]

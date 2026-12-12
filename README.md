@@ -41,7 +41,7 @@ device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readbac
        +-- verify with pinned evm/sphincs.py before writing stdout
 ```
 
-**Kernel-checked (438 audited declarations, axioms within `propext` and `Quot.sound`).**
+**Kernel-checked (442 audited declarations, axioms within `propext` and `Quot.sound`).**
 - `verify_sign`: every signature `sign` returns under a `keygen` key verifies under its public key.
 - `confirmed_only`: every call immediately follows receipt and physical confirmation of those
   same bytes. `life_accounted`: tickets strictly increase up to 340,000. Reset cannot refund one.
@@ -63,9 +63,10 @@ device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readbac
   slots, and replies use strictly increasing tickets under serialized, durable, non-rollback
   commits. `torn_write` proves that if an interrupted write leaves the other slot intact,
   any accepted pair is the old or intended pair. No ReRAM driver is certified by this proof.
-- `Spec.Fast.Journal.lifetime`: in a serialized history, even failed signing attempts count.
-  A cut before execution can waste a ticket or leave storage unreadable, never refund one.
-  The adapter must invoke the signer at most once per durable acknowledgement.
+- `execution_bound` counts the enabled branches of `completeDemo` in a serialized log,
+  regardless of their outcome. `dispatch` identifies the guard; `seed_frame` shows that
+  writing only the seed preserves authorization. A cut before entry may waste a ticket.
+  Faithful logging, one invocation per readback and compiled execution remain trusted.
 - `address_spec`: the fixed-buffer hash input starts with the public seed and the reference
   22-byte address. The fast path uses a zero-extended 32-bit tree number.
 - `wots_secrets` and `fors_secrets`: SHAKE expansion in the arena yields the reference

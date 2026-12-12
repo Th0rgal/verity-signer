@@ -1,4 +1,4 @@
-import Spec.Fast.Device
+import Spec.Fast.Dispatch
 
 namespace Tests.Journal
 
@@ -13,7 +13,9 @@ private theorem fixture_byte {size pos : Nat} (data : Nat → UInt8) (inside : p
 
 open LeanKey.Fast Spec.Fast in
 theorem final_attempt : History (339998, 339999) (340000, 339999) 1 ∧
-    ¬ History (339998, 339999) (340000, 339999) 2 := by
+    ¬ History (339998, 339999) (340000, 339999) 2 ∧
+    ∃ visit, Serialized (339998, 339999) [visit] ∧ entries (339998, 339999) [visit] = 1 ∧
+      entries (339998, 339999) [{visit with invoked := none}] = 0 := by
   let fixture : Buf := ⟨⟨((List.range arena).map (fun pos => UInt8.ofNat (160 + (pos - 500)))).toArray⟩,
     by simp [ByteArray.size]⟩
   have message : matchesDemo fixture 0 = true := by
@@ -21,13 +23,22 @@ theorem final_attempt : History (339998, 339999) (340000, 339999) 1 ∧
     intro pos _ bound
     have inside : 500 + pos < arena := by unfold arena; omega
     simp only [at_, fixture, fixture_byte _ inside, Nat.add_sub_cancel_left]
-  have ticket : prepareDemo fixture 36 1 339998 339999 ≠ 0 := by
+  have charged : prepareDemo fixture 36 1 339998 339999 = 340000 := by
     rw [prepareDemo, ite_eq_left (by decide), demoTicket, ite_eq_left (by decide), ite_eq_left message]
     decide
-  constructor
+  have ticket : prepareDemo fixture 36 1 339998 339999 ≠ 0 := by rw [charged]; decide
+  let visit : Visit := ⟨fixture, 36, 1, (340000, 339999), some fixture⟩
+  have entered : entries (339998, 339999) [visit] = 1 := by
+    simp only [entries, Visit.count, visit, enters, charged]; decide
+  refine ⟨?_, ?_, visit, ?_, entered, rfl⟩
   · exact .attempt (.start (by apply (coherent_iff _).mp; decide)) ticket (by decide)
   · intro twice
     exact (by decide : ¬ high (339998, 339999) + 2 ≤ 340000) (lifetime twice).1
+  · refine .next ticket (by rfl) ?_ .done
+    intro loaded same
+    have eq : fixture = loaded := Option.some.inj same
+    subst loaded
+    exact fun _ _ _ => rfl
 
 theorem torn_examples :
     coherent 0 0 = true ∧ coherent 339999 340000 = true ∧
