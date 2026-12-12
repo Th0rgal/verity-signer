@@ -1,6 +1,7 @@
 """Exercise the CLI against a pseudo-terminal, never a hardware port."""
 
 import os
+import fcntl
 from pathlib import Path
 import pty
 import select
@@ -37,13 +38,15 @@ class DeviceSignTest(unittest.TestCase):
         self.path = Path(directory.name) / "message"
 
     def run_cli(self, reply=None, *, key=KEY, message=MESSAGE, timeout="0.5", reject=False,
-                stale=False, delay=0.02):
+                stale=False, delay=0.02, destination=None, stdout=subprocess.PIPE):
         self.path.write_bytes(message)
         command = [sys.executable, "-B", str(CLI), "--tty", os.ttyname(self.slave),
                    "--message", str(self.path), "--timeout", timeout]
         if key is not None:
             command.extend(["--public-key", key])
-        with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+        if destination is not None:
+            command.extend(['--output', str(destination)])
+        with subprocess.Popen(command, stdout=stdout, stderr=subprocess.PIPE) as process:
             try:
                 if not reject and not stale:
                     request = bytearray()
@@ -64,16 +67,40 @@ class DeviceSignTest(unittest.TestCase):
         self.assertFalse(select.select([self.master], [], [], 0)[0], "unexpected request or retry")
         self.assertEqual(self.original, termios.tcgetattr(self.slave))
         if process.returncode:
-            self.assertEqual(output, b"")
+            self.assertEqual(output, b"" if stdout == subprocess.PIPE else None)
             self.assertNotIn(b"Traceback", error)
             self.assertEqual(process.returncode, 2 if reject else 1, error)
         else:
-            self.assertEqual(output, SIGNATURE)
+            self.assertEqual(output, SIGNATURE if destination is None else b"")
         return process.returncode, error
 
     def test_fragmented_signature(self):
         status, error = self.run_cli([SIGNATURE[:1], SIGNATURE[1:4000], SIGNATURE[4000:]])
         self.assertEqual(status, 0, error)
+
+    def test_nonblocking_pipe_rejected_before_request(self):
+        reader, writer = os.pipe()
+        self.addCleanup(os.close, reader)
+        self.addCleanup(os.close, writer)
+        if hasattr(fcntl, 'F_SETPIPE_SZ'):
+            fcntl.fcntl(writer, fcntl.F_SETPIPE_SZ, 4096)
+        os.set_blocking(writer, False)
+        status, error = self.run_cli(reject=True, stdout=writer)
+        self.assertEqual(status, 2, error)
+        self.assertIn(b'blocking', error)
+        self.assertFalse(select.select([reader], [], [], 0)[0])
+
+    def test_atomic_publication(self):
+        destination = self.path.with_name('signature')
+        status, error = self.run_cli([bytes(len(SIGNATURE))], destination=destination)
+        self.assertEqual(status, 1, error)
+        self.assertFalse(destination.exists())
+        status, error = self.run_cli([SIGNATURE], destination=destination)
+        self.assertEqual(status, 0, error)
+        self.assertEqual(destination.read_bytes(), SIGNATURE)
+        self.assertEqual(self.run_cli(reject=True, destination=destination)[0], 2)
+        self.assertEqual(destination.read_bytes(), SIGNATURE)
+        self.assertEqual(set(destination.parent.iterdir()), {self.path, destination})
 
     def test_invalid_arguments_never_send(self):
         for options in ({"key": None}, {"key": KEY[:-2]}, {"key": "g" * 72},

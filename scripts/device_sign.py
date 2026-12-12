@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import select
 import sys
+import tempfile
 import termios
 import time
 
@@ -61,11 +62,29 @@ def exchange(path, message, timeout):
         os.close(fd)
 
 
+def publish(signature, output):
+    if output is None:
+        remaining = memoryview(signature)
+        while remaining:
+            count = os.write(sys.stdout.fileno(), remaining)
+            if not count:
+                raise OSError('no progress writing verified signature')
+            remaining = remaining[count:]
+        return
+    with tempfile.NamedTemporaryFile(dir=output.parent) as staged:
+        if staged.write(signature) != len(signature):
+            raise OSError('short signature file write')
+        staged.flush()
+        os.fsync(staged.fileno())
+        os.link(staged.name, output)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--tty", required=True, help="dedicated idle serial port")
     parser.add_argument("--public-key", required=True, help="72 hex digits from a trusted source")
     parser.add_argument("--message", required=True, type=Path, help="file containing 36 raw bytes")
+    parser.add_argument("--output", type=Path, help="atomically publish a new signature file instead of stdout")
     parser.add_argument("--timeout", type=float, default=60, help="reply deadline in seconds (default 60)")
     args = parser.parse_args()
     if not 0 < args.timeout <= 3600:
@@ -73,8 +92,11 @@ def main():
     if len(args.public_key) != 2 * PUBLIC_KEY_LENGTH or not re.fullmatch(r"[0-9a-fA-F]+", args.public_key):
         parser.error("expected a 36-byte hexadecimal public key")
     public_key = bytes.fromhex(args.public_key)
-    if sys.stdout.isatty():
-        parser.error("redirect binary stdout to a file or pipe")
+    if args.output is None:
+        if sys.stdout.isatty() or not os.get_blocking(sys.stdout.fileno()):
+            parser.error("use --output or redirect binary stdout to a blocking file or pipe")
+    elif os.path.lexists(args.output) or not args.output.parent.is_dir():
+        parser.error("--output requires a new file in an existing directory")
     try:
         with args.message.open("rb") as source:
             message = source.read(MESSAGE_LENGTH + 1)
@@ -85,8 +107,7 @@ def main():
         signature = exchange(args.tty, message, args.timeout)
         if not verify(public_key, message, signature):
             raise ValueError("signature verification failed")
-        sys.stdout.buffer.write(signature)
-        sys.stdout.buffer.flush()
+        publish(signature, args.output)
     except (OSError, ValueError, termios.error, KeyboardInterrupt) as error:
         reason = str(error) or "interrupted"
         parser.exit(1, f"{reason}; a ticket may have been used. Do not retry automatically.\n")

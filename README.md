@@ -101,7 +101,11 @@ The new signer has not run on the board yet.
 ## Checks
 
 The host client in `scripts/device_sign.py` sends one request with no retry. It checks the
-pinned Python verifier and verifies the signature before writing binary stdout. Run
+pinned Python verifier and verifies the entire signature before output. Prefer `--output signature.bin`
+for atomic publication at a new path in a trusted directory on a hard-link-capable filesystem.
+It never overwrites an existing destination. This is not a power-loss durability guarantee.
+Blocking stdout is supported, but a downstream failure can expose a prefix. Nonblocking
+stdout is refused before requesting a ticket. Never automatically retry a failed publication. Run
 `python3 scripts/test_device_sign.py -v` to test it on pseudo-terminals. The serial port must
 be dedicated and already running signer firmware. **Do not send requests to the bootloader.**
 The client rejects immediately visible trailing data, not bytes delayed beyond its 100 ms
