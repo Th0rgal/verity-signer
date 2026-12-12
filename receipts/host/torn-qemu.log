@@ -1,0 +1,17 @@
+formal/Scheme/Spec.lean: OK
+formal/Tests/Spec.lean: OK
+formal/Tests/Vectors.lean: OK
+evm/sphincs.py: OK
+LICENSE-MIT: OK
+LICENSE-APACHE: OK
+QEMU artifacts: qemu.UWSQILn9
+a376b105e7c42ac1775d63729d2022278b5e7ced6b1ebad55ef7a496df1cfa48  chain.bin
+0ac74186ea213f9463a507e53a46ec4efaa867f3552c13e546b223a2ab8e7bb4  chain.elf
+79483dd9ac6425989caad0313f1bd402d7a882cd15b0caf6ce3256a3af53cbd7  qemu.elf
+f8c866256a10a90524fecdad9b67c5e6678a4ecaa18bf32f60ab18600907e0fd  qemu-riscv32
+qemu-riscv32 version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1)
+
+real	8m18.308s
+user	8m17.911s
+sys	0m0.356s
+PASS QEMU RV32 completeDemo simulated final journal ticket c4695ca32e892dea01f77d1535bed0482204c3f65590545935a49e7d98fbca85

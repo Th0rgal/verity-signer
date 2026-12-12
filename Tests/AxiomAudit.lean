@@ -467,6 +467,9 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.Journal.release_coherent
 #print axioms Spec.Fast.Journal.release_commit
 #print axioms Spec.Fast.Journal.releases_strict
+#print axioms Spec.Fast.Journal.prepared
+#print axioms Spec.Fast.Journal.lifetime
+#print axioms Tests.Journal.final_attempt
 #print axioms Tests.Journal.torn_examples
 #print axioms Tests.Journal.max_only_accepts_torn
 #print axioms Tests.Journal.standard_trace

@@ -41,7 +41,7 @@ device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readbac
        +-- verify with pinned evm/sphincs.py before writing stdout
 ```
 
-**Kernel-checked (425 audited declarations, axioms within `propext` and `Quot.sound`).**
+**Kernel-checked (428 audited declarations, axioms within `propext` and `Quot.sound`).**
 - `verify_sign`: every signature `sign` returns under a `keygen` key verifies under its public key.
 - `confirmed_only`: every call immediately follows receipt and physical confirmation of those
   same bytes. `life_accounted`: tickets strictly increase up to 340,000. Reset cannot refund one.
@@ -63,6 +63,9 @@ device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readbac
   slots, and replies use strictly increasing tickets under serialized, durable, non-rollback
   commits. `torn_write` proves that if an interrupted write leaves the other slot intact,
   any accepted pair is the old or intended pair. No ReRAM driver is certified by this proof.
+- `Spec.Fast.Journal.lifetime`: in a serialized history, even failed signing attempts count.
+  A cut before execution can waste a ticket or leave storage unreadable, never refund one.
+  The adapter must invoke the signer at most once per durable acknowledgement.
 - `address_spec`: the fixed-buffer hash input starts with the public seed and the reference
   22-byte address. The fast path uses a zero-extended 32-bit tree number.
 - `wots_secrets` and `fors_secrets`: SHAKE expansion in the arena yields the reference
@@ -73,7 +76,7 @@ device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readbac
 **Host-checked.** [31 native checks and 16 cross-checks](receipts/host/kat.log) passed.
 The [fixed-buffer signer](LeanKey/Fast/Signer.lean) also passed ten independent signature
 checks on arm64 from lean-native LLVM. [Offline RV32 checks](plugins/bao1x/offline/README.md)
-cover the chain, runtime traps and arena cleanup. [QEMU RV32](receipts/host/journal-qemu.log)
+cover the chain, runtime traps and arena cleanup. [QEMU RV32](receipts/host/torn-qemu.log)
 also ran key generation and signing on the final simulated ticket. The signature matched the
 upstream vector and passed Python verification. `sealReply_at` describes the arena after
 cleanup, not stack erasure or authorization. The full fixed-buffer refinement remains open.

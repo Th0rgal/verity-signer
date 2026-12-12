@@ -1,8 +1,33 @@
-import Spec.Fast.Journal
+import Spec.Fast.Device
 
 namespace Tests.Journal
 
 open LeanKey.Fast.Journal Spec.Fast.Journal
+
+private theorem fixture_byte {size pos : Nat} (data : Nat → UInt8) (inside : pos < size) :
+    ((List.range size).map data).toArray.getD pos 0 = data pos := by
+  have fits : pos < ((List.range size).map data).toArray.size := by simpa using inside
+  rw [Array.getD, dite_eq_left fits]
+  change ((List.range size).map data).toArray[pos] = _
+  rw [List.getElem_toArray, List.getElem_map, List.getElem_range]
+
+open LeanKey.Fast Spec.Fast in
+theorem final_attempt : History (339998, 339999) (340000, 339999) 1 ∧
+    ¬ History (339998, 339999) (340000, 339999) 2 := by
+  let fixture : Buf := ⟨⟨((List.range arena).map (fun pos => UInt8.ofNat (160 + (pos - 500)))).toArray⟩,
+    by simp [ByteArray.size]⟩
+  have message : matchesDemo fixture 0 = true := by
+    rw [matchesDemo_iff]
+    intro pos _ bound
+    have inside : 500 + pos < arena := by unfold arena; omega
+    simp only [at_, fixture, fixture_byte _ inside, Nat.add_sub_cancel_left]
+  have ticket : prepareDemo fixture 36 1 339998 339999 ≠ 0 := by
+    rw [prepareDemo, ite_eq_left (by decide), demoTicket, ite_eq_left (by decide), ite_eq_left message]
+    decide
+  constructor
+  · exact .attempt (.start (by apply (coherent_iff _).mp; decide)) ticket (by decide)
+  · intro twice
+    exact (by decide : ¬ high (339998, 339999) + 2 ≤ 340000) (lifetime twice).1
 
 theorem torn_examples :
     coherent 0 0 = true ∧ coherent 339999 340000 = true ∧

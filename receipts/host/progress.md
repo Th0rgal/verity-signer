@@ -1,5 +1,22 @@
 # DGX checkpoint, 2026-12-12
 
+## Coherent journal QEMU and lifetime proof
+
+`6ed2a9028e6abc6967cc95cab5a502be35ab8a7d` passed the same complete RV32 fixture
+(`torn-qemu.log`, 498.308 seconds) after adding pre-state checks. The extracted `.image`
+matched `a376b105e7c42ac1775d63729d2022278b5e7ced6b1ebad55ef7a496df1cfa48`.
+The 5646-byte output was identical to the earlier optimized run. Neither wrapper tests a HAL.
+The older `c2c8860` `finishDemo` QEMU run (session 23060, flat `dc71266a99b8ce438f4e1115bcfda9c285aef25e8e91c48c8c7f04279d643ef8`,
+wrapper `1a0c2787d5413a8bc851ae8215f2ba403bb0be4f656252a64f74d4577a0896f5`) timed out
+at 1800 seconds, exit 124, zero output bytes. No rerun.
+
+The subsequent `History` proof counts every entry into signing independently of outcome.
+A cut before entry may leave the target slot arbitrary; an invalid pair cannot enable a
+later step. `final_attempt` exhibits the published message in a 65536-byte arena, admits
+one last attempt from 339999 and excludes two. This assumes one serialized invocation
+per durable acknowledgement and no external modifications. It does not derive those
+assumptions from the C adapter. The build and audit passed with 428 declarations.
+
 ## Controller timeouts and post-reply handling
 
 `cmd-usb.log`: 30 synthetic RV32 checks, including a busy command register, a command that
