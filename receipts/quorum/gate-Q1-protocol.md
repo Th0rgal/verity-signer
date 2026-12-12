@@ -2,7 +2,7 @@
 
 ## Review pin and scope
 
-Review `Th0rgal/leankey` at `94cf51dc909554e67198d7cc71f524e8f5d694bf`.
+Review `Th0rgal/leankey` at `11ff66c73be5b6f510ed51ee419ac4008582b884`.
 The older `gate-Q1-dossier.md` describes a superseded model, not the current firmware contract.
 This pin covers one provisioned 32-byte seed, the standard profile (b=10, limit 340000),
 raw 36-byte messages and no transaction interface. The public verification key is external.
@@ -17,7 +17,7 @@ includes authorized FORS and WOTS values. Tickets count calls and are not crypto
 * `LeanKey/Framing.lean`, `Spec/Framing.lean`: `request_exact`, `signature_exact`,
   `request_roundtrip`, `signature_roundtrip`, `request_rejected`, `signature_rejected`.
 * `LeanKey/Protocol.lean`, `Spec/Protocol.lean`: `step_accounted`, `life_accounted`,
-  `lifetime_limit`, `history_step`, `history_after`, `confirmed_only`, `call_history`,
+  `lifetime_limit`, `within_limit`, `history_step`, `history_after`, `confirmed_only`, `call_history`,
   `releases`, `signed_only`, `authorized_only`, `exact_replies`, `exact_slots`.
   `ConfirmedOnly` is parametric in the transition; `ExactSlots` in the output function.
   `Spec/Correct.lean` supplies `verify_sign` for the local port, not the upstream oracle monad.
@@ -27,13 +27,14 @@ includes authorized FORS and WOTS values. Tickets count calls and are not crypto
 * `Tests/Protocol.lean`: `last_ticket`, `interrupted`, `cancel_blocks_replay`,
   `replacement_invalidates`, `mismatched_display`, `charge_preserved`, `one_use` passed.
   So did `rejects_rollback`, `rejects_retry`, `rejects_host_approval`,
-  `rejects_charged_auto_approval`, `rejects_status_leak`. The charged auto-approval mutant
+  `rejects_charged_auto_approval`, `rejects_status_leak`, `rejects_extra_ticket`. The latter
+  changes `<` to `≤` and is refuted on ticket 340001 without relying on signing success. The charged auto-approval mutant
   spends a fresh ticket for a valid host packet but has no physical confirmation.
 
 ## Evidence and limits
 
 Lean 4.36.0, turbo-lean `559cef17`: `turbo-lean --max-memory-mb 4096 build --project-dir .`
-passed. `python3 scripts/axiom_audit.py --check` passed 368 theorems, only `propext` and
+passed. `python3 scripts/axiom_audit.py --check` passed 370 theorems, only `propext` and
 `Quot.sound`. Reproduce the exact list with `Tests/AxiomAudit.lean`.
 `ethereum/lean-sphincs` moved from `86b9b9b59cb34ffb167fa28fb883d322c7a8bb67` to
 `f074aa8c807d3bab6230e79014761469d35a54ca`: comments only in `formal/Scheme/Spec.lean`,
@@ -45,6 +46,10 @@ signing test. No RTL, full firmware, physical display, actual storage atomicity,
 transport interruption, timing, power, EM, entropy, compiler correctness or fault claim.
 
 ## Review history
+
+At `94cf51d`, Codex (Huygens) passed the abstract contract. Opus closed the earlier findings
+but blocked on the missing transition-level exhaustion predicate. `11ff66c` adds `WithinLimit`,
+its real-step theorem and the off-by-one mutant. The protocol implementation is unchanged.
 
 At `fa1f009` Opus closed the earlier disclosure, approval and accounting findings in the model
 but returned BLOCK on scope, the missing confirmation mutant and the dossier. This revision
