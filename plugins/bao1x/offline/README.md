@@ -84,6 +84,11 @@ behavior require silicon tests. This is not a proof of the USB driver.
 
 `adapter.sh` compiles the startup assembly, HAL and Lean signer into a relocatable RV32 object.
 Only linker layout symbols and `journal_read` / `journal_commit` may remain unresolved.
+It also links the startup object alone at synthetic addresses to exercise `_trap_reset`
+in Unicorn. With an unusable stack pointer, it checks that the 65536-byte arena is wiped
+before the reset register write. This requires writable SRAM and a functioning CPU. No
+stack, register, cache, pending DMA or power-loss erasure is implied. The legacy self-test
+has no signing arena and is compiled separately with `LEANKEY_LEGACY_SELFTEST`.
 The test storage is intentionally excluded. There is no default location for persistent writes.
 The production backend needs two reserved, independently writable, provisioned slots bound to
 this key and profile, uncached durable readback and a verified power-loss contract. Never

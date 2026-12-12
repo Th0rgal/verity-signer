@@ -28,7 +28,7 @@ sed \
 echo "[2/4] Compiling RV32IMAC objects (crt0.S + usb_cdc.c + mmio.c + BootSelfTest.rv32.ll)..."
 RV_CFLAGS=(--target=riscv32-unknown-none-elf -march=rv32imac -mabi=ilp32 -Oz -ffreestanding -fno-builtin -fno-stack-protector -ffunction-sections -fdata-sections -Wall -Wextra)
 
-"${CLANG}" "${RV_CFLAGS[@]}" -c "${REPO_ROOT}/hw/crt0.S" -o "${BUILD_DIR}/crt0.o"
+"${CLANG}" "${RV_CFLAGS[@]}" -DLEANKEY_LEGACY_SELFTEST -c "${REPO_ROOT}/hw/crt0.S" -o "${BUILD_DIR}/crt0.o"
 "${CLANG}" "${RV_CFLAGS[@]}" -c "${REPO_ROOT}/plugins/bao1x/hal/usb_cdc.c" -o "${BUILD_DIR}/usb_cdc.o"
 "${CLANG}" "${RV_CFLAGS[@]}" -I"${REPO_ROOT}/plugins/bao1x/hal" -c "${REPO_ROOT}/hw/mmio.c" -o "${BUILD_DIR}/mmio.o"
 "${CLANG}" "${RV_CFLAGS[@]}" -Wno-override-module -c "${BUILD_DIR}/BootSelfTest.rv32.ll" -o "${BUILD_DIR}/BootSelfTest.o"

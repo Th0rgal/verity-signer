@@ -51,6 +51,19 @@ _start:
     .globl _trap_reset
     .type _trap_reset, @function
 _trap_reset:
+#ifndef LEANKEY_LEGACY_SELFTEST
+    .option push
+    .option norelax
+    la      t0, arena
+    .option pop
+    li      t1, 65536
+    add     t1, t1, t0
+6:
+    sb      zero, 0(t0)
+    addi    t0, t0, 1
+    bne     t0, t1, 6b
+    fence   iorw, iorw
+#endif
     li      t0, 0x40040080      /* HW_SYSCTRL_BASE (0x40040000) + SFR_RCURST0 (32*4) */
     li      t1, 0x55AA
     sw      t1, 0(t0)

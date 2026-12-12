@@ -23,3 +23,10 @@ awk '$NF ~ /^(malloc|free|calloc|realloc|lean_(alloc|apply)_.*|usb_cdc_puts)$/ {
 diff -u <(printf '%s\n' _ebss _edata _sbss _sdata _sidata _stack_top journal_commit journal_read | LC_ALL=C sort) \
         <(awk '$1 == "U" {print $2}' adapter.nm | LC_ALL=C sort)
 echo 'PASS RV32 relocatable adapter: only linker layout and storage backend remain unresolved'
+ld.lld-18 -e _trap_reset -Ttext=0x10000 --defsym=arena=0x40003 --defsym=leankey_hw_entry=0x18000 \
+    --defsym=_stack_top=0x30000 --defsym=_sidata=0 --defsym=_sdata=0 --defsym=_edata=0 \
+    --defsym=_sbss=0 --defsym=_ebss=0 crt0.o -o trap.elf
+llvm-objcopy-18 -O binary trap.elf trap.bin
+llvm-nm-18 trap.elf > trap.nm
+sha256sum crt0.o trap.bin
+../venv/bin/python -B ../../offline/trap.py

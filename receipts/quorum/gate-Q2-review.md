@@ -14,7 +14,7 @@ with scope corrections. Both withheld Q2. Neither review covers later fixes or f
 | Codex F4 / Opus D1,H1,H2, physical confirmation | Grey assumption, conditional-API-hazard | Pass sampled result, still trust C and PC13. No verified time base, electrical isolation, debounce or display. |
 | Codex F5, EP0 retirement, inherited DMA, reset | Boundary warning, conditional-API-hazard | Clear IFRAM after controller stop and reset. Outstanding control-buffer ownership, completion and reset quiescence remain open. |
 | Opus D2, 60-second default could consume a ticket before reply | Grey assumption, conditional-API-hazard | Require an explicit deadline. No silicon latency can be inferred from QEMU. |
-| Opus H3, trap bypasses normal wipe | Confirmed defect, source-derived | No guarantee on trap or power loss. Never provision a private key. |
+| Opus H3, trap bypasses normal wipe | Confirmed defect, source-derived | Reset handler now wipes the arena without using the stack. `trap-adapter.log` tests the simulated reset write. No guarantee under power loss or a second fault. |
 | Opus H4, torn target may lock out all future signing | Boundary warning, kernel-checked | Intentional fail closed, e.g. `(5,6)` to `(6,6)`. No recovery by resetting counters. |
 | Opus H5, cross-target ABI and RV32 composition | Boundary warning, executable-reproduced | `adapter-qemu.log` now covers the C adapter and signer together, not compiler correctness, the USB controller or silicon. |
 | Opus M1, seed write between preparation and completion | Boundary warning, source-derived | Need a frame proof for the message read by `prepareDemo` and `completeDemo`. |
