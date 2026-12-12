@@ -20,6 +20,11 @@ python3 scripts/test_rv32_target.py
 `l_LeanKey_Fast_Journal_target` at PC `0x60074090`, file offset `0x13ed0`,
 `33b5a5008280` (`sltu a0,a1,a0; c.jr ra`). `linkedTarget` and
 `LeanKey.Machine.update_high` reported only `propext, Quot.sound`.
+`LeanKey.Machine.interrupted_selection` passed the same audit. For a valid
+nonexhausted pair, arbitrary damage to the selected slot with its peer intact
+and a coherent readback either leaves both slots unchanged with zero ack or
+advances exactly one with the new count acknowledged. The readback and ack
+use Lean definitions, not independently validated instructions.
 Reversed operands and a link-writing return failed the kernel certificate.
 Five mapping tests rejected writable text, aliasing, duplicate mappings,
 zero-fill and wrapping extents. Goodall's engineering review motivated

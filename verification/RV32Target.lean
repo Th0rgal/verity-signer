@@ -31,4 +31,24 @@ theorem update_high (code : Code) (decoded : Valid code .sltu 11 10)
   rw [← same, value]
   exact Spec.Fast.Journal.written (state.read 10, state.read 11) ticket
 
+open Spec.Fast.Journal in
+theorem interrupted_selection (code : Code) (decoded : LeanNative.RV32Leaf.Valid code .sltu 11 10)
+    (fetch : Fetch) (state final : State) (aligned : state.pc.toNat % 2 = 0)
+    (loaded : Loaded fetch state.pc code.bytes) (executed : run fetch 2 state = some final)
+    (damaged : UInt32) :
+    let before := (state.read 10, state.read 11)
+    let after := if final.read 10 = 0 then (damaged, before.2) else (before.1, damaged)
+    Spec.Fast.Journal.Valid before → high before < 340000 →
+    coherent after.1 after.2 = true →
+    (after = before ∧ ack standardLimit before after = 0) ∨
+    (high after = high before + 1 ∧ high after ≤ 340000 ∧
+      (ack standardLimit before after).toNat = high after) := by
+  intro before after start room accepted
+  obtain ⟨actual, steps, _, value, _⟩ := target_refines code decoded fetch state aligned loaded
+  have same := Option.some.inj (steps.symm.trans executed)
+  have peer : PeerIntact before after := by
+    simp only [PeerIntact, after, before, ← same, value]
+    split <;> rfl
+  exact interrupted standardLimit before after (torn_write start room peer accepted)
+
 end LeanKey.Machine

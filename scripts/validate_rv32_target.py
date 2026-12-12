@@ -61,6 +61,7 @@ theorem linkedTarget (fetch : Fetch) (regs : Reg → UInt32)
     (by change ({pc} : UInt32).toNat % 2 = 0; decide) loaded
 #print axioms linkedTarget
 #print axioms LeanKey.Machine.update_high
+#print axioms LeanKey.Machine.interrupted_selection
 '''
     paths = [ROOT / '.lake/build/lib/lean', ROOT.parent / 'lean-native/.lake/build/lib/lean']
     env = dict(os.environ, LEAN_PATH=os.pathsep.join(map(str, paths)))
@@ -81,7 +82,9 @@ def main():
     print(f'ELF SHA256 {digest} PC={pc:#x} file={offset:#x} bytes={code.hex()}')
     status, output = prove(pc, code)
     print(output, end='')
-    if status or output.count('depends on axioms: [propext, Quot.sound]') != 2:
+    roots = ('linkedTarget', 'LeanKey.Machine.update_high', 'LeanKey.Machine.interrupted_selection')
+    if status or any(f"'{name}' depends on axioms: [propext, Quot.sound]" not in output.splitlines()
+                     for name in roots):
         raise SystemExit('proof or axiom check failed')
     if args.mutants:
         for label, bad in [('operands', bytes.fromhex('3335b500') + code[4:]),
