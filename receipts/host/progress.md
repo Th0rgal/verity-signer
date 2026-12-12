@@ -142,8 +142,8 @@ The exact data map retains 12 bytes of stack saves for incoherent slots or
 20 for coherent slots. This is not a trace or stack confidentiality claim.
 Authorized calls execute the 18-byte call setup and reach the mapped
 `l_LeanKey_Fast_keygenF` entry `0x60070830` with the arena unchanged,
-a0 and s0 at its base and ra `0x60073ed6`. The 12,762-byte keygen body
-is not covered. The RAM-only fixture is not installable signer evidence.
+a0 and s0 at its base and ra `0x60073ed6`. The RAM-only fixture is not
+installable signer evidence.
 
 The full bridge audit passed 122 roots with at most `propext` and `Quot.sound`.
 `simultaneous` constructs one fetch map from the linked function and runtime
@@ -154,6 +154,31 @@ one at each of the 38 prologue and scalar positions plus 18 earlier changes
 including frame offsets 3, 132, 212 and 222, gate offsets 0, 20 and 39,
 refusal offsets 10 and 50 and inversion of the runtime trap branch. These
 are byte identity checks, not proofs about arbitrary mutants.
+
+### Keygen prefix and crypto return sites
+
+`bash scripts/check_upstream.sh --rv32` passed 138 printed roots with only
+`propext` and `Quot.sound` allowed. `python3 scripts/validate_rv32_ack.py`
+checked one fetch witness and rejected 90 mutations. Five ELF mapping tests
+passed with `python3 scripts/test_rv32_target.py`. Upstream main heads were
+unchanged on refresh: lean-sphincs `a6d1db60a25539857124079b45ddc0c08d9fca65`,
+lean-native `b393177b82659de01014e83f2f5b37c35ff841f2` and turbo-lean
+`c1fe38dc82383c644da1af001b3819d4921bf844`. The checked model is lean-native
+`1efd8d1b499a6879f704b82f36417a79880daf33`.
+
+`address_entry` extends `decision` by 27 instructions on approval, through
+the first 66 of 12,762 keygen bytes. Four saved words require the next
+16 stack bytes below the 32-byte `finishDemo` frame. The pointer check
+passes, byte 646 is cleared, and control reaches `address` at `0x60065a6c`
+with link `0x60070872`. `Frame.store_byte` relates an arbitrary in-bounds
+RV32 byte update to Lean `store` over all arena positions.
+
+Separately, `CryptoReturn.resume` starts at `0x60073ed6` or `0x60073fec`.
+It requires the represented output and `Ready`, not a claim that either
+callee returns correctly. A nonzero byte 646 takes 720,932 modeled steps
+to return the refusal arena and restore the caller ABI. Zero takes 17 steps
+to `signF` (`0x6006a83a`) or 22 to `sealReply` (`0x60065fbc`). No cycles,
+hardware execution, stack erasure or full signing refinement are inferred.
 
 `layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
 `l_LeanKey_Fast_Journal_target` at PC `0x60074090`, file offset `0x13ed0`,

@@ -30,10 +30,10 @@ theorem saved_intact (regs : Regs) (data : RV32Memory.Bytes) : Intact regs (save
   · refine Eq.trans ?_ (RV32Word.load_store (RV32Word.store (RV32Word.store (RV32Word.store data (sp regs + 28) (regs 1)) (sp regs + 24) (regs 8)) (sp regs + 20) (regs 9)) (sp regs + 16) _)
     apply RV32Word.load_congr <;> simp [RV32Word.store, UInt32.add_assoc]
 
-theorem intact_refused (regs : Regs) (data : RV32Memory.Bytes) (apart : Separate regs) :
-    Intact regs (Wipe.refused (saved regs data)) := by
+theorem Intact.refused {regs : Regs} {data : RV32Memory.Bytes} (slots : Intact regs data)
+    (apart : Separate regs) : Intact regs (Wipe.refused data) := by
   have safe (offset : UInt32) (lo : 12 ≤ offset) (hi : offset < 32) :
-      Wipe.refused (saved regs data) (sp regs + offset) = saved regs data (sp regs + offset) := by
+      Wipe.refused data (sp regs + offset) = data (sp regs + offset) := by
     have outside := apart offset lo hi
     have flag : sp regs + offset ≠ Wipe.base + 646 := by
       intro same
@@ -41,7 +41,7 @@ theorem intact_refused (regs : Regs) (data : RV32Memory.Bytes) (apart : Separate
       exact (by decide : ¬ Wipe.limit ≤ Wipe.base + 646) outside
     rw [Wipe.refused, ite_eq_right flag,
       ite_eq_right (fun inside => UInt32.not_lt.mpr outside inside.2)]
-  obtain ⟨link, old0, old1, old2, old3⟩ := saved_intact regs data
+  obtain ⟨link, old0, old1, old2, old3⟩ := slots
   refine ⟨Eq.trans ?_ link, Eq.trans ?_ old0, Eq.trans ?_ old1,
     Eq.trans ?_ old2, Eq.trans ?_ old3⟩
   all_goals
@@ -49,6 +49,10 @@ theorem intact_refused (regs : Regs) (data : RV32Memory.Bytes) (apart : Separate
     all_goals
       try simp only [UInt32.add_assoc, UInt32.reduceAdd]
       exact safe _ (by decide) (by decide)
+
+theorem intact_refused (regs : Regs) (data : RV32Memory.Bytes) (apart : Separate regs) :
+    Intact regs (Wipe.refused (saved regs data)) :=
+  (saved_intact regs data).refused apart
 
 def restored (regs last : Regs) : Regs := fun reg =>
   if reg = 2 ∨ reg = 1 ∨ reg = 8 ∨ reg = 9 ∨ reg = 18 ∨ reg = 19 then regs reg else last reg
@@ -140,6 +144,7 @@ theorem restored_preserved (regs last : Regs)
 end LeanKey.Machine.FinishFrame
 
 #print axioms LeanKey.Machine.FinishFrame.saved_intact
+#print axioms LeanKey.Machine.FinishFrame.Intact.refused
 #print axioms LeanKey.Machine.FinishFrame.intact_refused
 #print axioms LeanKey.Machine.FinishFrame.pop
 #print axioms LeanKey.Machine.FinishFrame.restored_a0

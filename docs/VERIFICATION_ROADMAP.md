@@ -54,6 +54,16 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   the caller with exactly the refusal arena and restored ABI. The choice
   agrees with `Authorized`. This describes the two stopping states, not all
   intermediate observations. The caller must supply a safe return address.
+* [Keygen prefix](../verification/RV32AddressEntry.lean): `address_entry`
+  extends the accepted path through the first 66 bytes of `keygenF`. It
+  reaches `address` with arguments `(store input 646 0) 0 0 9 0 0 0`,
+  accounting for four more saved words and the checked runtime call.
+* [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
+  at either return site with the callee's represented output, correct arena
+  pointers, saved words and live registers. Any nonzero flag returns the
+  exact `refuseDemo` arena. A zero flag transfers to `signF` or, after the
+  stack pop, `sealReply`. These are separate fragments. The callee bodies
+  have not been proved to reach those return states.
 * [Denied calls](../verification/RV32Denied.lean): `Reject.returned` joins
   invalid counters, scalar failure, message mismatch and bad tickets. The
   final data map includes the actual stack saves. Neither register scrubbing
@@ -103,8 +113,9 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    release theorem uses upstream signing and the local constructive verifier.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Extend coverage from `keygenF` entry through key
-   generation, signing, verification, internal failures, runtime and return.
+   the outer caller ABI. Connect the first `address` call to the keygen
+   return, `signF` to its return, and `sealReply` to the caller. Cover
+   verification, internal failures and the remaining runtime.
    Account for stack residues and all loads
    and stores, including accesses outside the arena.
 3. Compose transport, confirmation, cancellation and output proofs with the

@@ -13,7 +13,7 @@ SYMBOL = 'l_LeanKey_Fast_Journal_target'
 DEFAULT = ROOT / 'plugins/bao1x/build/adapter/layout.elf'
 
 
-def extract(path, symbol=SYMBOL, length=6):
+def extract(path, symbol=SYMBOL, length=6, *, binding='GLOBAL'):
     raw = path.read_bytes()
     if raw[:7] != b'\x7fELF\x01\x01\x01' or struct.unpack_from('<HHI', raw, 16) != (2, 243, 1):
         raise ValueError('expected little-endian ELF32 RISC-V executable')
@@ -23,8 +23,8 @@ def extract(path, symbol=SYMBOL, length=6):
         raise ValueError('invalid program headers')
     listing = subprocess.check_output(['llvm-readelf-18', '--wide', '--symbols', '-'], input=raw).decode()
     matches = [line.split() for line in listing.splitlines() if line.split()[-1:] == [symbol]]
-    if len(matches) != 1 or matches[0][2:6] != [str(length), 'FUNC', 'GLOBAL', 'DEFAULT'] or not matches[0][6].isdigit():
-        raise ValueError(f'expected one defined {length}-byte global {symbol}')
+    if len(matches) != 1 or matches[0][2:6] != [str(length), 'FUNC', binding, 'DEFAULT'] or not matches[0][6].isdigit():
+        raise ValueError(f'expected one defined {length}-byte {binding.lower()} {symbol}')
     pc = int(matches[0][1], 16)
     if pc % 2 or length <= 0 or pc + length > 2**32:
         raise ValueError('invalid PC')

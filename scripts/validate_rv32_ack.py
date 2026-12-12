@@ -85,9 +85,12 @@ theorem linkedWipe : entry = {pc} ∧ image = {list(code)} := by decide +kernel
 
 
 def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=False,
-               extended_mutant=None):
+               extended_mutant=None, *, keygen_pc, keygen_code, address_pc, seal_pc, sign_pc):
     extended = not mutant or extended_mutant is not None
-    imports = ('import verification.RV32KeygenCall\nimport verification.RV32Reject\n'
+    imports = ('import verification.RV32KeygenFrame\nimport verification.RV32KeygenInit\n'
+               'import verification.RV32CryptoReject\nimport verification.RV32Reject\n'
+               'import verification.RV32CryptoFlag\nimport verification.RV32SealCall\n'
+               'import verification.RV32SignCall\n'
                if extended else '')
     chunks = [list(finish_code[i:i + 32]) for i in range(0, len(finish_code), 32)]
     source = f'''import verification.RV32Frame
@@ -100,6 +103,8 @@ def witness : Fetch := fun addr =>
   if {finish_pc} ≤ addr ∧ addr < {finish_pc + len(finish_code)} then
     let offset := (addr - {finish_pc}).toNat
     (linkedFinish[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
+  else if {keygen_pc} ≤ addr ∧ addr < {keygen_pc + len(keygen_code)} then
+    ({list(keygen_code)} : List UInt8)[(addr - {keygen_pc}).toNat]?
   else if addr < {base} then ({list(box_code)} : List UInt8)[(addr - {box_pc}).toNat]?
   else linkedBody[(addr - {base}).toNat]?
 theorem linkedFrame : Frame.entry = {base} ∧ Frame.finishPC = {finish_pc} ∧
@@ -112,8 +117,19 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
 '''
     if extended:
         certificates = {
-            'keygen': ('Loaded witness KeygenCall.entry KeygenCall.image ∧ KeygenCall.target = 0x60070830',
+            'keygen': (f'Loaded witness KeygenCall.entry KeygenCall.image ∧ KeygenCall.target = {keygen_pc}',
                        'simp only [Loaded, KeygenCall.entry, KeygenCall.image, UInt32.reduceAdd]\n  decide +kernel'),
+            'frame': ('Loaded witness KeygenCall.target KeygenFrame.header',
+                      'simp only [Loaded, KeygenCall.target, KeygenFrame.header, UInt32.reduceAdd]\n  decide +kernel'),
+            'init': (f'Loaded witness KeygenInit.entry KeygenInit.image ∧ KeygenInit.target = {address_pc}',
+                     'simp only [Loaded, KeygenInit.entry, KeygenInit.image, UInt32.reduceAdd]\n'
+                     "  repeat' apply And.intro\n  all_goals decide +kernel"),
+            'crypto': ('CryptoReject.Layout witness', 'decide +kernel'),
+            'flag': ('CryptoFlag.Layout witness', 'decide +kernel'),
+            'seal': (f'Loaded witness SealCall.entry SealCall.image ∧ SealCall.target = {seal_pc}',
+                     'simp only [Loaded, SealCall.entry, SealCall.image, UInt32.reduceAdd]\n  decide +kernel'),
+            'sign': (f'Loaded witness SignCall.entry SignCall.image ∧ SignCall.target = {sign_pc}',
+                     'simp only [Loaded, SignCall.entry, SignCall.image, UInt32.reduceAdd]\n  decide +kernel'),
             'common': ('Clear.Region witness 0x60073f4c', 'decide +kernel'),
             'stale': ('Clear.Region witness 0x60073fae', 'decide +kernel'),
             'jump': ('fetchInst witness 0x60073fd8 = some (.jump 0xffffff9e)', 'decide +kernel'),
@@ -151,12 +167,15 @@ theorem linkedMessages : ∀ index : Fin 36, Message.Code witness index.val := b
             source += f'  · simpa only [h] using linked_message{index}\n'
         source += '''
 theorem simultaneous : Message.Layout witness ∧ Reject.Layout witness ∧
-    Loaded witness KeygenCall.entry KeygenCall.image := by
+    Loaded witness KeygenCall.entry KeygenCall.image ∧ Loaded witness KeygenCall.target KeygenFrame.header ∧
+    Loaded witness KeygenInit.entry KeygenInit.image ∧ CryptoReject.Layout witness ∧
+    CryptoFlag.Layout witness ∧ Loaded witness SealCall.entry SealCall.image ∧
+    Loaded witness SignCall.entry SignCall.image := by
   refine ⟨⟨⟨?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_,
     linked_header, linkedMessages, linked_ticket⟩,
     ⟨⟨linked_call60073f26, linked_scalarTail, linked_call60073f40, linked_call60073fa2,
        linked_call60073f76, linked_suffixTail⟩, linked_common, linked_stale, linked_jump, linked_restore⟩,
-    linked_keygen.1⟩
+    linked_keygen.1, linked_frame, linked_init.1, linked_crypto, linked_flag, linked_seal.1, linked_sign.1⟩
   all_goals
     simp only [Loaded, Coherent.image, Wipe.image, Wipe.boxBytes, Coherent.entry, Wipe.entry,
       Wipe.boxPC, Frame.entry, Frame.header, Frame.restore, Frame.ret, Frame.tailJump,
@@ -196,13 +215,21 @@ def main():
         args.elf, 'l_LeanKey_Fast_finishDemo', 1468)
     if finish_digest != digest:
         raise SystemExit('ELF changed between symbol extractions')
-    finish_end = 0x60073fda
-    keygen_digest, keygen_pc, _, _ = extract(args.elf, 'l_LeanKey_Fast_keygenF', 0x31da)
+    keygen_digest, keygen_pc, _, keygen_body = extract(args.elf, 'l_LeanKey_Fast_keygenF', 0x31da)
     if keygen_digest != digest or keygen_pc != 0x60070830:
         raise SystemExit('unexpected keygenF mapping or ELF changed between extractions')
-    if finish_pc != 0x60073a9c or finish_end - finish_pc > len(finish_body):
-        raise SystemExit('unexpected finishDemo refusal extent')
-    finish_code = finish_body[:finish_end - finish_pc]
+    if finish_pc != 0x60073a9c:
+        raise SystemExit('unexpected finishDemo mapping')
+    finish_code = finish_body
+    targets = {}
+    for symbol, size, binding in [('address', 1042, 'LOCAL'), ('sealReply', 214, 'GLOBAL'),
+                                  ('signF', 24566, 'GLOBAL')]:
+        target_digest, target_pc, _, _ = extract(args.elf, 'l_LeanKey_Fast_' + symbol, size, binding=binding)
+        if target_digest != digest:
+            raise SystemExit(f'ELF changed while extracting {symbol}')
+        targets[symbol] = target_pc
+    keygen = dict(keygen_pc=keygen_pc, keygen_code=keygen_body[:66], address_pc=targets['address'],
+                  seal_pc=targets['sealReply'], sign_pc=targets['signF'])
     print(f'Finish PC={finish_pc:#x} file={finish_offset:#x} bytes={finish_code.hex()}')
     print(f'Box PC={box_pc:#x} file={box_offset:#x} bytes={box_code.hex()}')
     print(f'Wipe PC={wipe_pc:#x} file={start + wipe_pc - base:#x} bytes={wipe_code.hex()}')
@@ -218,21 +245,29 @@ def main():
         for module in ['RV32Target', 'AcknowledgeValue', 'RV32Preserved', 'RV32Acknowledge',
                        'RV32Coherent', 'RV32Wipe', 'RV32Frame', 'RV32FinishFrame',
                        'RV32Admission', 'RV32BoxCall', 'RV32Ticket', 'RV32MessageBlock',
-                       'RV32Clear', 'RV32FinishReturn', 'RV32RejectEdges', 'RV32Reject', 'RV32KeygenCall']:
+                       'RV32Clear', 'RV32FinishReturn', 'RV32RejectEdges', 'RV32Reject', 'RV32KeygenCall',
+                       'RV32KeygenFrame', 'RV32KeygenInit', 'RV32CryptoReject', 'RV32CryptoFlag',
+                       'RV32SignCall', 'RV32SealCall']:
             build(env, folder, module)
         bind(env, pc, code, inline_pc, inline_code)
         bind_coherent(env, coherent_pc, coherent_code)
         bind_wipe(env, box_pc, box_code, wipe_pc, wipe_code)
-        bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code)
+        bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, **keygen)
+        for index in [1, 8, 10, 32, 42, 64]:
+            altered = bytearray(keygen_body[:66])
+            altered[index] ^= 0x10
+            bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=True,
+                       extended_mutant='frame' if index < 10 else 'init', **(keygen | dict(keygen_code=altered)))
+            print(f'PASS rejected changed keygen byte at +{index}')
         for index in [3, 0x84, 0xd4, 0xde]:
             altered = bytearray(body)
             altered[index] ^= 0x10
-            bind_frame(env, base, altered, box_pc, box_code, finish_pc, finish_code[:38], mutant=True)
+            bind_frame(env, base, altered, box_pc, box_code, finish_pc, finish_code[:38], mutant=True, **keygen)
             print(f'PASS rejected changed frame byte at +{index}')
         for index in range(38):
             altered = bytearray(finish_code[:38])
             altered[index] ^= 0x10
-            bind_frame(env, base, body, box_pc, box_code, finish_pc, altered, mutant=True)
+            bind_frame(env, base, body, box_pc, box_code, finish_pc, altered, mutant=True, **keygen)
             block = 'prologue' if index < 12 else 'scalar gate'
             print(f'PASS rejected changed finish {block} byte at +{index}')
         for label, address, certificate in [
@@ -246,6 +281,14 @@ def main():
             ('ticket', 0x60073ebe, 'ticket'),
             ('keygen argument', 0x60073ecc, 'keygen'),
             ('keygen destination', 0x60073ed4, 'keygen'),
+            ('first crypto clear store', 0x60073efe, 'crypto'),
+            ('first crypto exit jump', 0x60073f24, 'crypto'),
+            ('second crypto clear store', 0x60074014, 'crypto'),
+            ('second crypto exit jump', 0x6007403a, 'crypto'),
+            ('keygen flag load', 0x60073ee8, 'flag'),
+            ('sign flag branch', 0x60074002, 'flag'),
+            ('sign call destination', 0x60073fea, 'sign'),
+            ('seal tail destination', 0x60074056, 'seal'),
             ('scalar pointer branch', 0x60073f3a, 'scalarTail'),
             ('message refusal call', 0x60073f48, 'call60073f40'),
             ('first clear store', 0x60073f50, 'common'),
@@ -260,7 +303,7 @@ def main():
             altered = bytearray(finish_code)
             altered[address - finish_pc] ^= 0x10
             bind_frame(env, base, body, box_pc, box_code, finish_pc, altered,
-                       mutant=True, extended_mutant=certificate)
+                       mutant=True, extended_mutant=certificate, **keygen)
             print(f'PASS rejected changed {label} byte at {address:#x}')
         flipped = bytearray(box_code)
         flipped[3] ^= 0x20
