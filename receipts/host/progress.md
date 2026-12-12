@@ -1,5 +1,18 @@
 # DGX checkpoint, 2026-12-12
 
+## Selected signature prefix and preservation
+
+`Spec.Fast.Opening.selected_fors` assumes `KeyLayout` and a successful
+`selected (randomizerF s)`. It proves the exact 3,186-byte randomizer plus
+FORS prefix, the message for the next layer, a clear failure flag and preserved
+key layout. `randomizer_frame` bounds writes even on retry and exhaustion.
+`wots_sign_spec` now includes preservation outside scratch and destination on
+success. None of these statements alone establishes a complete signature.
+
+Turbo built 437 artifacts (`94fb80433647..`). The audit passed 505 declarations
+within `{propext, Quot.sound}`. Only proofs and audit inventory changed. No
+firmware was uploaded or booted during this check.
+
 ## Standard FORS composition
 
 `Spec.Fast.Opening.fors_sign_spec` proves that for any input arena, tree and

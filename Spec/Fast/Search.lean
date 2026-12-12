@@ -104,4 +104,40 @@ theorem randomizer_spec (s : Buf) (sk : SecretKey) (standard : sk.b = 10)
       tag.out.bytesAt (o' := 482) (l' := 18) (by decide) (.inl (by decide)),
       tag.out.bytesAt (o' := 500) (l' := 36) (by decide) (.inl (by decide)), pub, root]
 
+theorem select_frame (s : Buf) (attempt : UInt32) (pos : Nat) (low : 400 ≤ pos)
+    (digest : pos < 578 ∨ 610 ≤ pos) (flag : pos ≠ 646) (scratch : pos < 700 ∨ 718 ≤ pos)
+    (output : pos < 23000 ∨ 23018 ≤ pos) : at_ (selectF s attempt) pos = at_ s pos := by
+  let hashed := digestAt s 700 132 578
+  have frame : Out 578 32 s hashed := hashWork_frame s 1 (src := 700) (len := 132)
+    (dst := 578) (count := 32) (by unfold Window; decide) (by unfold Window; decide)
+  apply Eq.trans _ (frame pos low digest)
+  rw [selectF]
+  split
+  · exact (copy_spec hashed 700 23000 18 (by decide) (by decide) (by decide)).frame pos output
+  · split
+    · have inc := increment_writes hashed 0 18 _ rfl (encode_window hashed 700 18).symm
+      exact (select_frame (incrementR hashed 0) (attempt + 1) pos low digest flag scratch output).trans
+        (inc.frame pos scratch)
+    · exact (store_writes hashed 646 1 (by decide)).frame pos (by simp; omega)
+termination_by (0xffffffff : UInt32).toNat - attempt.toNat
+decreasing_by apply put_dec; assumption
+
+theorem randomizer_frame (s : Buf) (pos : Nat) (low : 400 ≤ pos)
+    (digest : pos < 536 ∨ 610 ≤ pos) (flag : pos ≠ 646) (scratch : pos < 700 ∨ 832 ≤ pos)
+    (output : pos < 23000 ∨ 23018 ≤ pos) : at_ (randomizerF s) pos = at_ s pos := by
+  let staged := copy (copy (contextF s) 450 700 32) 432 732 18
+  let input := copy (copy staged 536 750 42) 500 792 36
+  let hashed := hashAt input 700 128 700
+  have frame : Out 700 18 input hashed := hashWork_frame input 1 (src := 700) (len := 128)
+    (dst := 700) (count := 18) (by unfold Window; decide) (by unfold Window; decide)
+  have first := copy_spec hashed 432 718 18 (by decide) (by decide) (by decide)
+  have key := first.extend 482 736 18 rfl (by decide) (by decide) (by decide)
+  have framed := key.extend 536 754 42 rfl (by decide) (by decide) (by decide)
+  have tail := framed.extend 500 796 36 rfl (by decide) (by decide) (by decide)
+  simp only [UInt32.reduceToNat] at tail
+  unfold randomizerF
+  apply Eq.trans (select_frame _ 0 pos low (by omega) flag (by omega) output)
+  exact (tail.frame pos (by omega)).trans ((frame pos low (by omega)).trans
+    (((randomizer_input s).frame pos (by omega)).trans ((context_writes s).frame pos (by omega))))
+
 end Spec.Fast

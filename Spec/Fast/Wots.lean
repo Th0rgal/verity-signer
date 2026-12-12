@@ -182,7 +182,10 @@ theorem wots_sign_spec (s : Buf) (layer tree leaf dst : UInt32) (clean : at_ s 6
     let result := wotsSignF s layer tree leaf dst
     let signature := if at_ result 646 = 0 then some (bytesAt result dst.toNat 652) else none
     signature = LeanKey.wotsSign (bytesAt s 432 18) (bytesAt s 400 32)
-      layer.toNat tree.toNat leaf.toNat (bytesAt s 610 18) := by
+      layer.toNat tree.toNat leaf.toNat (bytesAt s 610 18) ∧
+    (at_ result 646 = 0 → ∀ pos, 400 ≤ pos → (pos < 700 ∨ 772 ≤ pos) →
+      (pos < 3100 ∨ 3888 ≤ pos) → (pos < dst.toNat ∨ dst.toNat + 652 ≤ pos) →
+      at_ result pos = at_ s pos) := by
   have header := (address_writes s layer tree 7 leaf 0 0).extend 610 740 18 rfl (by decide) (by decide) (by decide)
   have search := wots_counter_spec s layer tree leaf dst
   dsimp only at search ⊢
@@ -190,7 +193,9 @@ theorem wots_sign_spec (s : Buf) (layer tree leaf dst : UInt32) (clean : at_ s 6
   generalize LeanKey.wotsCounter (bytesAt s 432 18) layer.toNat tree.toNat leaf.toNat
     (bytesAt s 610 18) LeanKey.ATTEMPTS 0 = outcome at search ⊢
   cases search with
-  | exhausted flag => rw [flag, ite_eq_right (by decide)]
+  | exhausted flag =>
+    rw [flag, ite_eq_right (by decide)]
+    exact ⟨rfl, fun impossible => False.elim (by contradiction)⟩
   | found hashed counter frame done =>
     have same (pos : Nat) (left : 400 ≤ pos) (right : pos < 700) : at_ hashed pos = at_ s pos :=
       (frame pos left (.inl (by omega)) (.inl (by omega))).trans (header.frame pos (.inl right))
@@ -205,10 +210,16 @@ theorem wots_sign_spec (s : Buf) (layer tree leaf dst : UInt32) (clean : at_ s 6
     simp only [UInt32.reduceToNat] at encoded saved
     have ready : at_ values 646 = 0 := (outside 646 (by decide) (.inl (by decide)) (.inl (by decide))).trans
       ((same 646 (by decide) (by decide)).trans clean)
-    rw [done, saved.frame 646 (.inl (by omega)), encoded.frame 646 (.inl (by decide)), ready,
-      ite_eq_left rfl, saved.bytes, show 652 = 4 + 648 by rfl, bytesAt_add, encoded.bytes,
-      encoded.out.bytesAt (by decide) (.inr (by decide)), show 3236 + 4 = 3240 by rfl, output, pub, seed]
-    rfl
+    rw [done]
+    constructor
+    · rw [saved.frame 646 (.inl (by omega)), encoded.frame 646 (.inl (by decide)), ready,
+        ite_eq_left rfl, saved.bytes, show 652 = 4 + 648 by rfl, bytesAt_add, encoded.bytes,
+        encoded.out.bytesAt (by decide) (.inr (by decide)), show 3236 + 4 = 3240 by rfl, output, pub, seed]
+      rfl
+    · intro _ pos min scratch work apart
+      exact (saved.frame pos apart).trans ((encoded.frame pos (by omega)).trans
+        ((outside pos min scratch (by omega)).trans ((frame pos min (by omega) (by omega)).trans
+          (header.frame pos (by simp; omega)))))
 
 theorem wots_pk_spec (s : Buf) (layer tree leaf dst : UInt32)
     (low : 4096 ≤ dst.toNat) (fits : dst.toNat + 18 ≤ arena) :
@@ -247,7 +258,7 @@ theorem wots_verified (s : Buf) (layer tree leaf dst : UInt32) (clean : at_ s 64
     let publicKey := bytesAt (wotsPkF s layer tree leaf dst) dst.toNat 18
     LeanKey.wotsPkFromSig (bytesAt s 432 18) layer.toNat tree.toNat leaf.toNat
       (bytesAt s 610 18) signature = some publicKey := by
-  have signed := wots_sign_spec s layer tree leaf dst clean low fits
+  have signed := (wots_sign_spec s layer tree leaf dst clean low fits).1
   simp only [success, ite_true] at signed
   have verified := LeanKey.Spec.Correct.wots_correct signed.symm
   rw [List.take_of_length_le (by rw [bytesAt_length]; decide)] at verified

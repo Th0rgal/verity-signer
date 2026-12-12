@@ -1,6 +1,7 @@
 import Spec.Fast.Fors
 import Spec.Fast.Index
 import Spec.Fast.Secrets
+import Spec.Fast.Root
 import Spec.Correct.Fors
 
 namespace Spec.Fast
@@ -225,5 +226,60 @@ theorem fors_sign_spec (s : Buf) (tree leaf : UInt32) :
     <;> rfl
   · intro pos low dest scratch work free
     exact (keep pos low dest scratch).trans (frame pos low (by omega) (by omega) (by omega) free)
+
+theorem selected_fors (s : Buf) (sk : LeanKey.SecretKey) (layout : KeyLayout s sk)
+    (random : Bytes) (index : Nat) (indices : List Nat)
+    (found : selected (randomizerF s) = some (random, index, indices)) :
+    let mid := randomizerF s
+    let result := forsSignF mid (indexF mid >>> 5) (indexF mid &&& 31)
+    let ref := LeanKey.forsSign sk.P sk.S (LeanKey.position index 0).1 (LeanKey.position index 0).2 indices
+    bytesAt result 23000 3186 = random ++ ref.2 ∧ bytesAt result 610 18 = ref.1 ∧
+      at_ result 646 = 0 ∧ KeyLayout result sk := by
+  let mid := randomizerF s
+  let result := forsSignF mid (indexF mid >>> 5) (indexF mid &&& 31)
+  change selected mid = _ at found
+  rw [selected] at found
+  split at found
+  · rename_i clear
+    obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (Option.some.inj found) |>.imp_right Prod.mk.inj
+    have picks : ((List.range 16).map fun column => (forsIndex mid column.toUInt32).toNat) =
+        (List.range LeanKey.K).map (selection (bytesAt mid 578 20)) := by
+      apply List.map_congr_left
+      intro column member
+      have small := List.mem_range.mp member
+      have limit : column.toUInt32 < 16 := by rw [UInt32.lt_iff_toNat_lt]; simp; omega
+      rw [fors_index _ _ limit, show column.toUInt32.toNat = column by simp; omega]; rfl
+    obtain ⟨signed, frame⟩ := fors_sign_spec mid (indexF mid >>> 5) (indexF mid &&& 31)
+    have fields (off len : Nat) (low : 400 ≤ off) (high : off + len ≤ 536) :
+        bytesAt mid off len = bytesAt s off len :=
+      bytesAt_congr fun pos left right => randomizer_frame s pos (by omega) (by omega) (by omega) (by omega) (by omega)
+    have tree : (indexF mid >>> 5).toNat = (LeanKey.position (indexF mid).toNat 0).1 := by
+      rw [UInt32.toNat_shiftRight, Nat.shiftRight_eq_div_pow, LeanKey.position, List.take_zero,
+        List.sum_nil, Nat.pow_zero, Nat.div_one]; rfl
+    have leaf : (indexF mid &&& 31).toNat = (LeanKey.position (indexF mid).toNat 0).2 := by
+      rw [low_bits _ 5 31 rfl, LeanKey.position, List.take_zero, List.sum_nil, Nat.pow_zero, Nat.div_one]; rfl
+    rw [fields 432 18 (by decide) (by decide), fields 400 32 (by decide) (by decide), layout.pub,
+      layout.seed, tree, leaf, ← picks] at signed
+    have kept (pos : Nat) (low : 400 ≤ pos) (outside : pos < 536 ∨ 3900 ≤ pos)
+        (apart : pos < 4096 ∨ 26186 ≤ pos) : at_ result pos = at_ s pos :=
+      (frame pos low (by omega) (by omega) (by omega) (by omega)).trans
+        (randomizer_frame s pos low (by omega) (by omega) (by omega) (by omega))
+    have saved (off len : Nat) (low : 400 ≤ off) (high : off + len ≤ 536) :
+        bytesAt result off len = bytesAt s off len :=
+      bytesAt_congr fun pos left right => kept pos (by omega) (by omega) (by omega)
+    refine ⟨?_, congrArg Prod.fst signed, (frame 646 (by decide) (by decide) (by decide)
+      (by decide) (by decide)).trans clear, ⟨(saved 400 32 (by decide) (by decide)).trans layout.seed,
+      (saved 432 18 (by decide) (by decide)).trans layout.pub, (saved 450 32 (by decide) (by decide)).trans layout.prf,
+      (saved 482 18 (by decide) (by decide)).trans layout.root, ?_,
+      layout.kept.transfer (fun pos left _ => kept pos (by omega) (by omega) (by omega))⟩⟩
+    · have prefixEq : bytesAt result 23000 18 = bytesAt mid 23000 18 :=
+        bytesAt_congr fun pos left right => frame pos (by omega) (by omega) (by omega) (by omega) (by omega)
+      rw [show 3186 = 18 + 3168 by rfl, bytesAt_add, prefixEq, show 23000 + 18 = 23018 by rfl]
+      apply congrArg (fun tail => bytesAt mid 23000 18 ++ tail)
+      have tailEq := congrArg Prod.snd signed
+      dsimp only at tailEq
+      exact tailEq
+    · exact (bytesAt_congr fun pos left right => kept pos (by omega) (by omega) (by omega)).trans layout.nodes
+  · contradiction
 
 end Spec.Fast

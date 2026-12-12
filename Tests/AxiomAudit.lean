@@ -481,6 +481,8 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.increment_writes
 #print axioms Spec.Fast.select_spec
 #print axioms Spec.Fast.randomizer_spec
+#print axioms Spec.Fast.select_frame
+#print axioms Spec.Fast.randomizer_frame
 #print axioms Spec.Fast.nibble_pair
 #print axioms Spec.Fast.digit_sum_loop
 #print axioms Spec.Fast.digit_sum
@@ -527,6 +529,7 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.fors_columns
 #print axioms Spec.Fast.compress_roots
 #print axioms Spec.Fast.fors_sign_spec
+#print axioms Spec.Fast.selected_fors
 #print axioms Spec.Fast.context_writes
 #print axioms Spec.Fast.Writes.extend
 #print axioms Spec.Fast.randomizer_input
