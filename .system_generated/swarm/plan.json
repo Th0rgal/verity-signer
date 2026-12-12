@@ -1,5 +1,8 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Boyle-sixth": "verification/RV32SixthLoad.lean (completed)",
+  "Gibbs-sixth": "verification/RV32SixthGate.lean (completed)",
+  "Hooke-sixth": "scripts/validate_rv32_ack.py, sixth input byte (completed)",
   "Boyle-fourth": "verification/RV32FourthGate.lean (completed)",
   "Hooke-fourth": "scripts/validate_rv32_ack.py, fourth and fifth gates (completed)",
   "Gibbs-fifth": "verification/RV32FifthGate.lean (completed)",

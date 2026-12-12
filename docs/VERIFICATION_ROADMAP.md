@@ -87,9 +87,10 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   for arbitrary represented data. [Dispatcher composition](../verification/RV32LaneDispatch.lean)
   establishes the path to `0x60064212` for the first lane. `StateRead.live`
   identifies the region, final-block flag and byte offsets for the next step.
-* [Input read](../verification/RV32FiveBytes.lean): the authorized path
-  reaches `0x600642ba` with five bytes of the keygen hash input in `s8`,
-  `s3`, the word at `sp + 12`, `s0` and `s4`. The [remaining offsets](../verification/RV32InputOffsets.lean)
+* [Input read](../verification/RV32SixthRead.lean): the authorized path
+  reaches `0x6006440c` with six bytes of the keygen hash input in `s5`,
+  the words at `sp + 8` and `sp + 12`, `s0`, `s4` and `s1`.
+  The [remaining offsets](../verification/RV32InputOffsets.lean)
   are preserved in stack words, not assumed as preconditions.
   From the lane index step with the sample stack, `linkedInputRead` covers
   every active lane, any represented arena and any final-block region.
@@ -162,10 +163,16 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
 1. Reconcile upstream's final verifier equality with the restricted axiom
    policy. The upstream verifier itself imports `Classical.choice`; the checked
    release theorem uses upstream signing and the local constructive verifier.
+   A separate candidate changes only the final byte-list comparison in the
+   scheme and its proof twin to `decide (M = root)`, with a corresponding
+   digest lemma. This removed `Classical.choice` from the verifier and allowed
+   the full release comparison in an isolated build. The candidate is not the
+   pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen from `0x600642ba` and the zero-fill
-   alternative at `0x600643d8` through the other three input bytes, padding, lane
+   the outer caller ABI. Continue keygen from `0x6006440c` through the other
+   two input bytes. Cover the sixth byte's alternate paths at `0x600643d8`
+   and `0x600642c6`, padding, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`
    to its return. Cover
    verification, internal failures and the remaining runtime.

@@ -14,7 +14,8 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32BoxSeries', 'RV32Memset', 'RV32AbsorbCall',
                   'RV32XorFrame', 'RV32XorSetup', 'RV32XorIndex', 'RV32LaneLoad',
                   'RV32LaneAdvance', 'RV32LaneSweep', 'RV32InputGate', 'RV32RegionRead',
-                  'RV32SecondGate', 'RV32ThirdGate', 'RV32FourthGate', 'RV32FifthGate']
+                  'RV32SecondGate', 'RV32ThirdGate', 'RV32FourthGate', 'RV32FifthGate',
+                  'RV32SixthGate', 'RV32SixthLoad']
 
 
 def check_axioms(output, roots):
@@ -109,7 +110,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32FiveBytes\n'
+        imports += 'import verification.RV32SixthRead\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -243,6 +244,18 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             'fetchInst witness 0x600643d6 = some (.li 20 0)',
             'simp only [FifthGate.Code, LaneLoad.Save, UInt32.reduceAdd]\n'
             "  repeat' apply And.intro\n  all_goals decide +kernel")
+        certificates['sixthGate'] = (
+            'SixthGate.Code witness',
+            'simp only [SixthGate.Code, Loaded, UInt32.reduceAdd]\n'
+            "  repeat' apply And.intro\n  all_goals decide +kernel")
+        certificates['sixthLoad'] = (
+            'SixthLoad.Code witness',
+            "unfold SixthLoad.Code\n  repeat' apply And.intro\n  all_goals decide +kernel")
+        certificates['sixthRestore'] = (
+            'fetchInst witness 0x6006440a = none ∧ '
+            'LeanNative.RV32Memory.storeAt witness 0x6006440a = none ∧ '
+            'LeanNative.RV32Memory.stackAt witness 0x6006440a = some ⟨false, 25, 116⟩',
+            "repeat' apply And.intro\n  all_goals decide +kernel")
         certificates['inputZero'] = ('fetchInst witness 0x60064368 = some (.li 24 0)', 'decide +kernel')
         certificates['sealTrap'] = ('Loaded witness 0x60066090 [0, 0]',
                                     'simp only [Loaded, UInt32.reduceAdd]\n  decide +kernel')
@@ -401,16 +414,16 @@ theorem linkedInputRead (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : B
 
 open LeanNative LeanKey.Fast LeanKey.Upstream _root_.Spec.Fast in
 theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
-    (regs : Frame.Regs) (stack : FiveBytes.Stack allowed regs) (data : RV32Memory.Bytes)
+    (regs : Frame.Regs) (stack : SixthRead.Stack allowed regs) (data : RV32Memory.Bytes)
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.run witness allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        FiveBytes.Read regs data input final ∨
+        SixthRead.Read regs data input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) :=
-  FiveBytes.dispatch linkedFirstLane linked_laneSweep allowed permits regs stack data input rep ptr
+  SixthRead.dispatch linkedFirstLane linked_laneSweep allowed permits regs stack data input rep ptr
     linked_inputGate ⟨linked_second, linked_secondZero, linked_inputLoad⟩ linked_third
-    ⟨linked_fourth, linked_fifth⟩
+    ⟨linked_fourth, linked_fifth⟩ ⟨linked_sixthGate, linked_sixthLoad, linked_sixthRestore⟩
 #print axioms linkedFirstBlock
 #print axioms linkedFirstLane
 #print axioms linkedStateRead
@@ -476,7 +489,7 @@ def main():
     if addr_digest != digest or sign_digest != digest:
         raise SystemExit('ELF changed while extracting address or signF')
     keygen_prefix = keygen_body[:0x60070dd8 - keygen_pc]
-    xor_prefix = xor_body[:0x600643d8 - xor_pc]
+    xor_prefix = xor_body[:0x6006440c - xor_pc]
     keygen = dict(xor_pc=xor_pc, xor_code=xor_prefix,
                   keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,
                   address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc,
@@ -512,7 +525,10 @@ def main():
         input_mutants = []
         for start, end, certificate in [(0x60064212, 0x60064224, 'inputGate'),
                                         (0x60064224, 0x6006424a, 'inputLoad'),
-                                        (0x60064368, 0x6006436a, 'inputZero')]:
+                                        (0x60064368, 0x6006436a, 'inputZero'),
+                                        (0x600642ba, 0x600642c6, 'sixthGate'),
+                                        (0x600643e2, 0x6006440a, 'sixthLoad'),
+                                        (0x6006440a, 0x6006440c, 'sixthRestore')]:
             instruction_pc = start
             while instruction_pc < end:
                 input_mutants.append((instruction_pc, certificate))
@@ -557,7 +573,7 @@ def main():
             (0x60074256, 'memset'), (0x6007425c, 'memset'), (0x6007425e, 'memset'),
             (0x60074260, 'memset'), (0x60074263, 'memset'),
         ]:
-            gate_mutant = certificate.startswith(('input', 'second')) or certificate in ('third', 'fourth', 'fifth')
+            gate_mutant = certificate.startswith(('input', 'second', 'sixth')) or certificate in ('third', 'fourth', 'fifth')
             if certificate.startswith('xor') or certificate == 'laneSweep' or gate_mutant:
                 altered = bytearray(xor_prefix)
                 altered[changed_pc - xor_pc] ^= 1 if gate_mutant else 0x10

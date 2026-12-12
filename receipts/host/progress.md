@@ -443,6 +443,39 @@ rejected all 232 changes, including 20 new mutations to the third, fourth
 and fifth input gates, stores and zero paths. The five mapping tests passed.
 No device operation was attempted.
 
+### Sixth keygen byte and stack reload
+
+The authorized branch now reaches `0x6006440c` in the same RAM fixture.
+`SixthRead.refines` executes 22 more instructions from `0x600642ba` when
+the index is in range. The two words reloaded from offsets 108 and 116 are
+5 and 0 on this path. The earlier proofs supply these values; the caller
+does not choose them. The program saves the region offset at `sp + 20`,
+computes the address, then reuses `s5` for byte zero. Byte one is recovered
+from `sp + 8`, byte two from `sp + 12`, and bytes three through five are
+in `s0`, `s4`, `s1`. `SixthRead.dispatch` also retains the original arena,
+state words, region length and offsets for the last two reads. This is not
+a proof of the remaining absorption, non-final blocks or the permutation.
+
+`bash scripts/check_upstream.sh --rv32` passed 285 module roots and seven
+generated roots under the two-axiom allowlist. The validator rejected the
+18 new single-instruction changes at the gate, load and stack restore. All
+five ELF mapping tests passed. No device operation was attempted.
+
+### Constructive verifier experiment, not part of acceptance
+
+At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms
+of `leanSphincs.Spec.verify` itself reports `Classical.choice`, `propext` and
+`Quot.sound`. In a separate worktree, replacing `pure (M == root)` with
+`pure (decide (M = root))` in `Scheme/Spec.lean` and `Proof/Spec/Twin.lean`
+and restating the digest comparison in `Proof/Spec/BridgeVerify.lean` removed
+`Classical.choice` from this definition. The root tests agree by
+`Bool.beq_eq_decide_eq`; the old test is not imported into the candidate
+proof. With the candidate scheme, a fresh downstream compilation checked
+the whole verifier simulation and a version of `release_upstream` concluding
+`simulateQ oracle (leanSphincs.Spec.verify keys.1 demoMessage signature) = true`
+within the restricted axiom set. The pinned checkout and the accepted
+`release_upstream` statement are unchanged.
+
 `layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
 `l_LeanKey_Fast_Journal_target` at PC `0x60074090`, file offset `0x13ed0`,
 `33b5a5008280` (`sltu a0,a1,a0; c.jr ra`). `linkedTarget` and

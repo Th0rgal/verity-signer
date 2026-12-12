@@ -28,7 +28,8 @@ if [[ ${1:-} == --rv32 ]]; then
            RV32LaneSweep RV32LaneStep RV32LanePack RV32LaneSlots RV32LaneDispatch RV32StateRead
            RV32InputGate RV32InputSlots RV32RegionRead RV32RegionValue RV32InputDispatch
            RV32SecondGate RV32SecondRead RV32ThirdGate RV32ThirdRead RV32OptionalRead
-           RV32FourthGate RV32FifthGate RV32MoreReads RV32FiveBytes RV32InputOffsets)
+           RV32FourthGate RV32FifthGate RV32MoreReads RV32FiveBytes RV32InputOffsets
+           RV32SixthGate RV32SixthLoad RV32SixthRead)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--rv32]' >&2
     exit 2
