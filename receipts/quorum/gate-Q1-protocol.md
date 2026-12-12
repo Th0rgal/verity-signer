@@ -1,5 +1,57 @@
 # Q1 protocol revision, 2026-12-12
 
+## Review pin and scope
+
+Review `Th0rgal/leankey` at `94cf51dc909554e67198d7cc71f524e8f5d694bf`.
+The older `gate-Q1-dossier.md` describes a superseded model, not the current firmware contract.
+This pin covers one provisioned 32-byte seed, the standard profile (b=10, limit 340000),
+raw 36-byte messages and no transaction interface. The public verification key is external.
+The host can replace or truncate a packet, but cannot create trusted confirmation events.
+Each call requires consecutive receipt, confirmation of the same bytes and execution.
+Confirmation charges storage. Failure, reset and cancellation never refund a charge.
+The only reply is the exact 5646-byte signature or silence at that event. A signature
+includes authorized FORS and WOTS values. Tickets count calls and are not cryptographic inputs.
+
+## Files and theorem inventory
+
+* `LeanKey/Framing.lean`, `Spec/Framing.lean`: `request_exact`, `signature_exact`,
+  `request_roundtrip`, `signature_roundtrip`, `request_rejected`, `signature_rejected`.
+* `LeanKey/Protocol.lean`, `Spec/Protocol.lean`: `step_accounted`, `life_accounted`,
+  `lifetime_limit`, `history_step`, `history_after`, `confirmed_only`, `call_history`,
+  `releases`, `signed_only`, `authorized_only`, `exact_replies`, `exact_slots`.
+  `ConfirmedOnly` is parametric in the transition; `ExactSlots` in the output function.
+  `Spec/Correct.lean` supplies `verify_sign` for the local port, not the upstream oracle monad.
+* `Tests/Framing.lean`: all five refutations passed (`rejects_prefixRequest`,
+  `rejects_shortRequest`, `rejects_reversedRequest`, `rejects_uncheckedSignature`,
+  `rejects_staleSignature`).
+* `Tests/Protocol.lean`: `last_ticket`, `interrupted`, `cancel_blocks_replay`,
+  `replacement_invalidates`, `mismatched_display`, `charge_preserved`, `one_use` passed.
+  So did `rejects_rollback`, `rejects_retry`, `rejects_host_approval`,
+  `rejects_charged_auto_approval`, `rejects_status_leak`. The charged auto-approval mutant
+  spends a fresh ticket for a valid host packet but has no physical confirmation.
+
+## Evidence and limits
+
+Lean 4.36.0, turbo-lean `559cef17`: `turbo-lean --max-memory-mb 4096 build --project-dir .`
+passed. `python3 scripts/axiom_audit.py --check` passed 368 theorems, only `propext` and
+`Quot.sound`. Reproduce the exact list with `Tests/AxiomAudit.lean`.
+`ethereum/lean-sphincs` moved from `86b9b9b59cb34ffb167fa28fb883d322c7a8bb67` to
+`f074aa8c807d3bab6230e79014761469d35a54ca`: comments only in `formal/Scheme/Spec.lean`,
+unchanged `formal/Tests/Spec.lean`, 32 lines added to `formal/Tests/Vectors.lean`, input checks
+and four bounded searches in `evm/sphincs.py`. `refs/lean-sphincs/SHA256SUMS` pins vendored files.
+`receipts/host/kat.log`: 31 native and 16 oracle checks passed. `receipts/host/rv32-chain.log`
+is emulation only. `receipts/dabao-identification.md` is bootloader identification, not a
+signing test. No RTL, full firmware, physical display, actual storage atomicity, RAM wiping,
+transport interruption, timing, power, EM, entropy, compiler correctness or fault claim.
+
+## Review history
+
+At `fa1f009` Opus closed the earlier disclosure, approval and accounting findings in the model
+but returned BLOCK on scope, the missing confirmation mutant and the dossier. This revision
+separates transaction semantics from raw-message authorization, adds a per-prefix predicate and
+mutant, and checks silence at every event rather than comparing just the list of replies.
+The prior Codex follow-up handle was unavailable after handoff. No vote inferred.
+
 Review baseline `367a52328977379fbb6422ef1fe685c65becb202`. Q1 remains open.
 The initial Astra and Fable consultations both failed before review (fork workspace unavailable).
 Substitutes: local Codex reviewer Noether, `01a26a33-5858-71c3-8549-bcf23db27298`, and
