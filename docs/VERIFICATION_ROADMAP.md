@@ -67,6 +67,10 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   successful state to discharge the bound, returning at `0x60070872` with
   the exact source arena and caller ABI. The nine spilled words remain in
   memory. Other call sites still need their own argument proofs.
+* [First sponge call](../verification/RV32KeygenSponge.lean): `enter` links
+  the address call, domain initialization and seed copy to the first
+  `sponge` entry at `0x60064dd6`. The represented arena and arguments match
+  the first hash in `keygenF`. The callee has not yet executed at this PC.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -129,8 +133,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    release theorem uses upstream signing and the local constructive verifier.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen from `0x60070872` through domain
-   serialization, seed copying, SHAKE and tree construction. Connect `signF`
+   the outer caller ABI. Continue keygen from `0x60064dd6` through the
+   200-byte lane clear, absorption, permutation, squeeze and tree construction. Connect `signF`
    to its return. Cover
    verification, internal failures and the remaining runtime.
    Account for stack residues and all loads

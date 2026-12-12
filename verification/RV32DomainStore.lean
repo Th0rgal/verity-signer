@@ -1,0 +1,159 @@
+import verification.RV32BoxCall
+
+set_option autoImplicit false
+
+namespace LeanKey.Machine.DomainStore
+
+open LeanNative LeanNative.RV32Leaf
+open RV32Memory (Writable put)
+
+def entry : UInt32 := 0x60070872
+
+def image : List UInt8 := [
+  0x01, 0x45, 0x81, 0x45, 0x97, 0x20, 0xff, 0xff, 0xe7, 0x80, 0xe0, 0xbc, 0x13, 0x05,
+  0xc0, 0x06, 0x23, 0x0e, 0xa4, 0x2a, 0x01, 0x45, 0x81, 0x45, 0x97, 0x20, 0xff, 0xff,
+  0xe7, 0x80, 0xa0, 0xbb, 0x13, 0x05, 0x50, 0x06, 0xa3, 0x0e, 0xa4, 0x2a, 0x01, 0x45,
+  0x81, 0x45, 0x97, 0x20, 0xff, 0xff, 0xe7, 0x80, 0x60, 0xba, 0x13, 0x05, 0x10, 0x06,
+  0x23, 0x0f, 0xa4, 0x2a, 0x01, 0x45, 0x81, 0x45, 0x97, 0x20, 0xff, 0xff, 0xe7, 0x80,
+  0x20, 0xb9, 0x13, 0x05, 0xe0, 0x06, 0xa3, 0x0f, 0xa4, 0x2a, 0x01, 0x45, 0x81, 0x45,
+  0x97, 0x20, 0xff, 0xff, 0xe7, 0x80, 0xe0, 0xb7, 0x93, 0x04, 0x30, 0x05, 0x23, 0x00,
+  0x94, 0x2c, 0x01, 0x45, 0x81, 0x45, 0x97, 0x20, 0xff, 0xff, 0xe7, 0x80, 0xa0, 0xb6,
+  0x13, 0x05, 0x00, 0x05, 0xa3, 0x00, 0xa4, 0x2c, 0x01, 0x45, 0x81, 0x45, 0x97, 0x20,
+  0xff, 0xff, 0xe7, 0x80, 0x60, 0xb5, 0x13, 0x05, 0x80, 0x04, 0x23, 0x01, 0xa4, 0x2c,
+  0x01, 0x45, 0x81, 0x45, 0x97, 0x20, 0xff, 0xff, 0xe7, 0x80, 0x20, 0xb4, 0x13, 0x05,
+  0x90, 0x04, 0xa3, 0x01, 0xa4, 0x2c, 0x01, 0x45, 0x81, 0x45, 0x97, 0x20, 0xff, 0xff,
+  0xe7, 0x80, 0xe0, 0xb2, 0x13, 0x05, 0xe0, 0x04, 0x23, 0x02, 0xa4, 0x2c, 0x01, 0x45,
+  0x81, 0x45, 0x97, 0x20, 0xff, 0xff, 0xe7, 0x80, 0xa0, 0xb1, 0x13, 0x05, 0x30, 0x04,
+  0xa3, 0x02, 0xa4, 0x2c, 0x01, 0x45, 0x81, 0x45, 0x97, 0x20, 0xff, 0xff, 0xe7, 0x80,
+  0x60, 0xb0, 0x23, 0x03, 0x94, 0x2c, 0x01, 0x45, 0x81, 0x45, 0x97, 0x20, 0xff, 0xff,
+  0xe7, 0x80, 0x60, 0xaf, 0x01, 0x45, 0x81, 0x45, 0x97, 0x20, 0xff, 0xff, 0xe7, 0x80,
+  0xa0, 0xae, 0x01, 0x45, 0x81, 0x45, 0x97, 0x20, 0xff, 0xff, 0xe7, 0x80, 0xe0, 0xad,
+  0x01, 0x45, 0x81, 0x45, 0x97, 0x20, 0xff, 0xff, 0xe7, 0x80, 0x20, 0xad, 0x01, 0x45,
+  0x81, 0x45, 0x97, 0x20, 0xff, 0xff, 0xe7, 0x80, 0x60, 0xac, 0x01, 0x45, 0x81, 0x45,
+  0x97, 0x20, 0xff, 0xff, 0xe7, 0x80, 0xa0, 0xab, 0x01, 0x45, 0x81, 0x45, 0x97, 0x20,
+  0xff, 0xff, 0xe7, 0x80, 0xe0, 0xaa, 0xa3, 0x03, 0x04, 0x2c, 0x23, 0x04, 0x04, 0x2c,
+  0xa3, 0x04, 0x04, 0x2c, 0x23, 0x05, 0x04, 0x2c, 0xa3, 0x05, 0x04, 0x2c, 0x23, 0x06,
+  0x04, 0x2c, 0x29, 0x45, 0xa3, 0x06, 0xa4, 0x2c, 0x01, 0x45, 0x81, 0x45, 0x97, 0x20,
+  0xff, 0xff, 0xe7, 0x80, 0x40, 0xa8]
+
+def written (data : RV32Memory.Bytes) : RV32Memory.Bytes :=
+  let data := put data (Wipe.base + 700) 108
+  let data := put data (Wipe.base + 701) 101
+  let data := put data (Wipe.base + 702) 97
+  let data := put data (Wipe.base + 703) 110
+  let data := put data (Wipe.base + 704) 83
+  let data := put data (Wipe.base + 705) 80
+  let data := put data (Wipe.base + 706) 72
+  let data := put data (Wipe.base + 707) 73
+  let data := put data (Wipe.base + 708) 78
+  let data := put data (Wipe.base + 709) 67
+  let data := put data (Wipe.base + 710) 83
+  let data := put data (Wipe.base + 711) 0
+  let data := put data (Wipe.base + 712) 0
+  let data := put data (Wipe.base + 713) 0
+  let data := put data (Wipe.base + 714) 0
+  let data := put data (Wipe.base + 715) 0
+  let data := put data (Wipe.base + 716) 0
+  put data (Wipe.base + 717) 10
+
+local macro "callAt " pc:num imm:num rest:num " using " fetch:ident bytes:ident runtime:ident : tactic =>
+  `(tactic| (have code : BoxCall.Code $fetch $pc 0xffff2000 $imm := by
+               unfold BoxCall.Code
+               simp only [fetchInst, halfword, UInt32.reduceAdd, ($bytes)]
+               decide +kernel
+             try simp only [execute, RV32Memory.write, UInt32.reduceAdd]
+             rw [RV32Memory.run_append (RV32Memory.lift_run (BoxCall.call $runtime code _) _ _) $rest]))
+
+local macro "storeAt " pc:num src:num off:num " using " bytes:ident ptr:ident permits:ident : tactic =>
+  `(tactic| (rw [RV32Memory.store_next ⟨8, $src, $off⟩]
+             case notReg =>
+               change fetchInst _ $pc = _
+               simp only [fetchInst, halfword, UInt32.reduceAdd, ($bytes)]; rfl
+             case decoded =>
+               change RV32Memory.storeAt _ $pc = _
+               simp only [RV32Memory.storeAt, halfword, UInt32.reduceAdd, ($bytes)]; rfl
+             case permitted =>
+               simp [RV32Memory.Store.address, RV32Memory.write, execute, State.read,
+                 State.write, Wipe.called, ($ptr)]
+               apply $permits <;> decide))
+
+local macro "regAt " pc:num inst:term " using " bytes:ident : tactic =>
+  `(tactic| rw [RV32Memory.reg_next $inst (by
+    change fetchInst _ $pc = _
+    simp only [fetchInst, halfword, UInt32.reduceAdd, ($bytes)]; rfl)])
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 4000000
+
+theorem run {fetch : Fetch} (loaded : Loaded fetch entry image)
+    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) (regs : Reg → UInt32)
+    (data : RV32Memory.Bytes) (allowed : Writable) (ptr : regs 8 = Wipe.base)
+    (permits : Wipe.Permits allowed) :
+    ∃ final, RV32Memory.run fetch allowed 181 ⟨⟨entry, regs⟩, data⟩ =
+      some ⟨⟨0x600709c8, final⟩, written data⟩ ∧ Preserved regs final ∧ final 8 = Wipe.base := by
+  simp only [Loaded, image, entry, UInt32.reduceAdd] at loaded
+  unfold entry
+  callAt 0x60070872 0xfffffbce 173 using fetch loaded runtime
+  regAt 0x6007087e (.immediate 10 0 0x6c) using loaded
+  storeAt 0x60070882 10 700 using loaded ptr permits
+  callAt 0x60070886 0xfffffbba 163 using fetch loaded runtime
+  regAt 0x60070892 (.immediate 10 0 0x65) using loaded
+  storeAt 0x60070896 10 701 using loaded ptr permits
+  callAt 0x6007089a 0xfffffba6 153 using fetch loaded runtime
+  regAt 0x600708a6 (.immediate 10 0 0x61) using loaded
+  storeAt 0x600708aa 10 702 using loaded ptr permits
+  callAt 0x600708ae 0xfffffb92 143 using fetch loaded runtime
+  regAt 0x600708ba (.immediate 10 0 0x6e) using loaded
+  storeAt 0x600708be 10 703 using loaded ptr permits
+  callAt 0x600708c2 0xfffffb7e 133 using fetch loaded runtime
+  regAt 0x600708ce (.immediate 9 0 0x53) using loaded
+  storeAt 0x600708d2 9 704 using loaded ptr permits
+  callAt 0x600708d6 0xfffffb6a 123 using fetch loaded runtime
+  regAt 0x600708e2 (.immediate 10 0 0x50) using loaded
+  storeAt 0x600708e6 10 705 using loaded ptr permits
+  callAt 0x600708ea 0xfffffb56 113 using fetch loaded runtime
+  regAt 0x600708f6 (.immediate 10 0 0x48) using loaded
+  storeAt 0x600708fa 10 706 using loaded ptr permits
+  callAt 0x600708fe 0xfffffb42 103 using fetch loaded runtime
+  regAt 0x6007090a (.immediate 10 0 0x49) using loaded
+  storeAt 0x6007090e 10 707 using loaded ptr permits
+  callAt 0x60070912 0xfffffb2e 93 using fetch loaded runtime
+  regAt 0x6007091e (.immediate 10 0 0x4e) using loaded
+  storeAt 0x60070922 10 708 using loaded ptr permits
+  callAt 0x60070926 0xfffffb1a 83 using fetch loaded runtime
+  regAt 0x60070932 (.immediate 10 0 0x43) using loaded
+  storeAt 0x60070936 10 709 using loaded ptr permits
+  callAt 0x6007093a 0xfffffb06 73 using fetch loaded runtime
+  storeAt 0x60070946 9 710 using loaded ptr permits
+  callAt 0x6007094a 0xfffffaf6 64 using fetch loaded runtime
+  callAt 0x60070956 0xfffffaea 56 using fetch loaded runtime
+  callAt 0x60070962 0xfffffade 48 using fetch loaded runtime
+  callAt 0x6007096e 0xfffffad2 40 using fetch loaded runtime
+  callAt 0x6007097a 0xfffffac6 32 using fetch loaded runtime
+  callAt 0x60070986 0xfffffaba 24 using fetch loaded runtime
+  callAt 0x60070992 0xfffffaae 16 using fetch loaded runtime
+  storeAt 0x6007099e 0 711 using loaded ptr permits
+  storeAt 0x600709a2 0 712 using loaded ptr permits
+  storeAt 0x600709a6 0 713 using loaded ptr permits
+  storeAt 0x600709aa 0 714 using loaded ptr permits
+  storeAt 0x600709ae 0 715 using loaded ptr permits
+  storeAt 0x600709b2 0 716 using loaded ptr permits
+  regAt 0x600709b6 (.li 10 0xa) using loaded
+  storeAt 0x600709b8 10 717 using loaded ptr permits
+  callAt 0x600709bc 0xfffffa84 0 using fetch loaded runtime
+  simp [RV32Memory.run, RV32Memory.Store.address, State.read,
+    State.write, Wipe.called, written, ptr]
+  provePreserved
+
+theorem above (data : RV32Memory.Bytes) (addr : UInt32) (high : Wipe.limit ≤ addr) :
+    written data addr = data addr := by
+  have other (dst : UInt32) (low : dst < Wipe.limit) : addr ≠ dst := by
+    intro same
+    subst addr
+    exact (UInt32.not_le.mpr low) high
+  simp (disch := decide) only [written, RV32Memory.put, other, ↓reduceIte]
+
+end LeanKey.Machine.DomainStore
+
+#print axioms LeanKey.Machine.DomainStore.run
+#print axioms LeanKey.Machine.DomainStore.above

@@ -1,5 +1,8 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Godel-shake": "verification/RV32ShakeEntry.lean (completed)",
+  "Curie-domain": "verification/RV32DomainStore.lean and RV32DomainValue.lean (completed)",
+  "Galileo-seed": "scripts/validate_rv32_ack.py, keygen through SHAKE entry (completed)",
   "Carson": "verification/RV32AddressFrame.lean (completed)",
   "Godel": "verification/RV32AddressSetup.lean and RV32AddressFields.lean (completed)",
   "Curie": "verification/RV32PutWord.lean, RV32PutDomain.lean and RV32AddressTail.lean (completed)",

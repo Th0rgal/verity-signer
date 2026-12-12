@@ -247,6 +247,22 @@ This is the RAM layout fixture, not a booted image or a timing measurement.
 checked the simultaneous fetch witness and rejected 117 mutations, 19 in
 `address`. `python3 scripts/test_rv32_target.py` passed five mapping tests.
 
+### First linked sponge call
+
+`KeygenSponge.enter` extends the dispatcher run reaching `AddressEntry` by
+1,321 modeled instructions (564 for address, 181 for the domain, 568 for
+the seed and 8 for the call). The common copy proof accounts for the missing
+trailing runtime call on byte 31. At `0x60064dd6`, the represented arena is
+`prepared input`, and `a0` through `a5` carry 31, 700, 72, 432, 50 and the
+arena base. `KeygenSponge.source` exposes this invocation in `keygenF`.
+The link is `0x60070dd8`. The sponge result is not yet a machine theorem.
+
+The same RAM fixture passed `bash scripts/check_upstream.sh --rv32` (188
+printed roots within the allowlist) and `python3 scripts/validate_rv32_ack.py`
+(129 rejected mutations). The keygen prefix now covers 1,448 bytes, including
+all 32 source loads and destination stores. The ELF mapping check identifies
+the local `sponge` symbol; it does not certify the body at that symbol.
+
 `layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
 `l_LeanKey_Fast_Journal_target` at PC `0x60074090`, file offset `0x13ed0`,
 `33b5a5008280` (`sltu a0,a1,a0; c.jr ra`). `linkedTarget` and
