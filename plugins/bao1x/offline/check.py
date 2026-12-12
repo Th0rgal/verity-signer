@@ -1,6 +1,8 @@
 from pathlib import Path
 from random import Random
 import sys
+from time import monotonic
+from hashlib import sha256
 
 from unicorn import (Uc, UcError, UC_ARCH_RISCV, UC_MODE_RISCV32, UC_ERR_EXCEPTION,
                      UC_PROT_READ, UC_PROT_WRITE, UC_PROT_EXEC)
@@ -12,9 +14,9 @@ import sphincs as oracle
 
 ENTRY = 'l_LeanKey_Fast_chainF___redArg'
 CODE = 0x10000
-RETURN = 0x1fffc
+RETURN = 0x2dffc
 STACK = 0x30000
-SIZE = 4096
+SIZE = 65536
 SYMBOLS = {name: int(address, 16) for address, kind, name in
            map(str.split, Path('chain.nm').read_text().splitlines()) if kind in ('T', 'A')}
 ARENA = SYMBOLS['arena']
@@ -23,19 +25,21 @@ IMAGE = Path('chain.bin').read_bytes()
 
 def machine():
     cpu = Uc(UC_ARCH_RISCV, UC_MODE_RISCV32)
-    cpu.mem_map(CODE, 65536, UC_PROT_READ | UC_PROT_EXEC)
+    if len(IMAGE) > RETURN - CODE:
+        raise ValueError('image overlaps return sentinel')
+    cpu.mem_map(CODE, RETURN + 4 - CODE, UC_PROT_READ | UC_PROT_EXEC)
     cpu.mem_write(CODE, IMAGE)
-    cpu.mem_map(STACK - SIZE, SIZE, UC_PROT_READ | UC_PROT_WRITE)
+    cpu.mem_map(STACK - 4096, 4096, UC_PROT_READ | UC_PROT_WRITE)
     cpu.mem_map(ARENA, SIZE, UC_PROT_READ | UC_PROT_WRITE)
     return cpu
 
 
-def call(cpu, symbol, *args):
+def call(cpu, symbol, *args, timeout=10_000_000):
     cpu.reg_write(UC_RISCV_REG_SP, STACK)
     cpu.reg_write(UC_RISCV_REG_RA, RETURN)
     for index, value in enumerate(args):
         cpu.reg_write(UC_RISCV_REG_A0 + index, value)
-    cpu.emu_start(SYMBOLS[symbol], RETURN, timeout=10_000_000)
+    cpu.emu_start(SYMBOLS[symbol], RETURN, timeout=timeout)
     if cpu.reg_read(UC_RISCV_REG_PC) != RETURN or cpu.reg_read(UC_RISCV_REG_SP) != STACK:
         raise RuntimeError(f'{symbol}: timeout or invalid return')
     return cpu.reg_read(UC_RISCV_REG_A0)
@@ -78,10 +82,57 @@ def check_chain(offset, start, stop):
     print(f'PASS offset={offset} [{start}, {stop}): {actual[offset + 40:offset + 58].hex()}')
 
 
+def check_seal():
+    for flag in (0, 1, 255):
+        cpu = machine()
+        source = bytearray(Random(flag).randbytes(SIZE))
+        source[646] = flag
+        cpu.mem_write(ARENA, bytes(source))
+        length = call(cpu, 'l_LeanKey_Fast_replySize', ARENA)
+        if length != (0 if flag else 5646):
+            raise AssertionError('wrong release length')
+        expected = bytearray(SIZE)
+        expected[23000:23000 + length] = source[23000:23000 + length]
+        if call(cpu, 'l_LeanKey_Fast_sealReply', ARENA) != ARENA or cpu.mem_read(ARENA, SIZE) != expected:
+            raise AssertionError(f'cleanup mismatch for {flag=}')
+    print('PASS RV32 cleanup: success, failure and noncanonical failure')
+
+
+def check_signer():
+    root = Path(__file__).resolve().parents[3]
+    sys.path.insert(0, str(root / 'scripts'))
+    import gen_scheme_kat
+    blocks = gen_scheme_kat.collect((root / 'refs/lean-sphincs/formal/Tests/Spec.lean').read_text())
+    expected = {name: bytes.fromhex(''.join(blocks[name]['hex']))
+                for name in ('publicKey', 'signature')}
+    cpu = machine()
+    cpu.mem_write(ARENA + 400, bytes(range(0x80, 0xa0)))
+    cpu.mem_write(ARENA + 500, bytes(range(0xa0, 0xc4)))
+    for operation in ('keygenF', 'signF'):
+        cpu.mem_write(STACK - 4096, b'\xa5' * 4096)
+        started = monotonic()
+        result = call(cpu, 'l_LeanKey_Fast_' + operation, ARENA, timeout=1800_000_000)
+        data = bytes(cpu.mem_read(ARENA, SIZE))
+        if result != ARENA or data[646]:
+            raise AssertionError(f'{operation}: invalid pointer or failure flag')
+        public = data[432:450] + data[482:500]
+        if public != expected['publicKey']:
+            raise AssertionError(f'{operation}: public key {public.hex()}')
+        touched = len(bytes(cpu.mem_read(STACK - 4096, 4096)).lstrip(b'\xa5'))
+        print(f'PASS RV32 {operation} {monotonic() - started:.3f}s stack watermark {touched} bytes')
+    signature = data[23000:28646]
+    if signature != expected['signature'] or not oracle.verify(public, bytes(range(0xa0, 0xc4)), signature):
+        raise AssertionError('signature mismatch or verification failure')
+    print('PASS RV32 signature', sha256(signature).hexdigest())
+
+
 if __name__ == '__main__':
     check_traps()
     print('PASS four shim rejection cases')
+    check_seal()
     for case in [(400, 0, 0), (401, 15, 3), (400, 0, 1), (513, 7, 12),
                  (SIZE - 58, 0, 15), (999, 0x010203ff, 0x01020401),
                  (400, 0xfffffffe, 0xffffffff)]:
         check_chain(*case)
+    if '--signer' in sys.argv:
+        check_signer()

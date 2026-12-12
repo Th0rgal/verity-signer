@@ -52,6 +52,7 @@ SOURCES = [
     "Spec/Fast/Sponge.lean",
     "LeanKey/Fast/Chain.lean",
     "Spec/Fast/Chain.lean",
+    "Spec/Fast/Work.lean",
 ]
 IMPORTS = [
     "Spec.Bytes",
@@ -86,6 +87,8 @@ IMPORTS = [
     "Spec.Fast.Sponge",
     "LeanKey.Fast.Chain",
     "Spec.Fast.Chain",
+    "Spec.Fast.Work",
+    "LeanKey.Fast.Signer",
 ]
 OUT = "Tests/AxiomAudit.lean"
 ALLOWED = {"propext", "Quot.sound"}
@@ -127,6 +130,7 @@ def render() -> tuple[str, list[str]]:
     names: list[str] = []
     for source in SOURCES:
         names.extend(theorems(source))
+    names.extend(['LeanKey.Fast.keygenF', 'LeanKey.Fast.signF', 'LeanKey.Fast.sealReply'])
     body = "".join(f"#print axioms {name}\n" for name in names)
     return HEADER + "".join(f"import {name}\n" for name in IMPORTS) + "\n" + body, names
 
@@ -170,7 +174,7 @@ def main() -> int:
         for name in missing:
             print(f"not audited: {name}", file=sys.stderr)
         return 1
-    print(f"axiom audit: {len(seen)} theorems, axioms within {{{', '.join(sorted(ALLOWED))}}}")
+    print(f"axiom audit: {len(seen)} declarations, axioms within {{{', '.join(sorted(ALLOWED))}}}")
     return 0
 
 

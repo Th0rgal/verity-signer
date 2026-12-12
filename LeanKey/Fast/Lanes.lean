@@ -8,7 +8,7 @@ set_option linter.unusedSimpArgs false
 namespace LeanKey.Fast
 
 /-- The arena size in bytes. -/
-abbrev arena : Nat := 4096
+abbrev arena : Nat := 65536
 
 /-- The working arena. Bytes 0 to 399 are 50 lanes of 8 bytes (lanes 0 to 24 the state, 25 to 49
 a scratch copy); the bytes after them hold hash inputs and outputs, so that hashing reads and

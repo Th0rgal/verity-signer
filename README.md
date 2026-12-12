@@ -29,7 +29,7 @@ host packet -> show bytes -> physical confirmation -> durable charge -> sign onc
 cancel/reset -> clear volatile authorization, retain charge
 ```
 
-**Kernel-checked (370 audited theorems, axioms within `propext` and `Quot.sound`).**
+**Kernel-checked (384 audited declarations, axioms within `propext` and `Quot.sound`).**
 - `verify_sign`: every signature `sign` returns under a `keygen` key verifies under its public key.
 - `confirmed_only`: every call immediately follows receipt and physical confirmation of those
   same bytes. `life_accounted`: tickets strictly increase up to 340,000. Reset cannot refund one.
@@ -43,7 +43,10 @@ cancel/reset -> clear volatile authorization, retain charge
   are separate models and are not security guarantees for this prototype.
 
 **Host-checked.** [31 native checks and 16 cross-checks](receipts/host/kat.log) passed.
-The [RV32 emulator](plugins/bao1x/offline/README.md) runs only the WOTS chain, not the signer.
+The [fixed-buffer signer](LeanKey/Fast/Signer.lean) also passed ten independent signature
+checks on arm64 from lean-native LLVM. [Offline RV32 checks](plugins/bao1x/offline/README.md)
+cover the chain, runtime traps and arena cleanup. `sealReply_at` describes the arena after
+cleanup, not stack erasure or authorization. The full fixed-buffer refinement remains open.
 No RTL result is claimed for this revision.
 
 **Silicon-checked on Dabao `KAX62A` (earlier design).** The pre-flash factory state is in

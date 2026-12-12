@@ -1,5 +1,23 @@
 # DGX checkpoint, 2026-12-12
 
+## Fixed-buffer signer, after Q1
+
+Upstreams fetched again: same `f074aa8c`, `b393177b`, `559cef17` as pinned below.
+The built turbo-lean and Lean 4.36.0 passed the project build and 384-declaration audit,
+including `keygenF`, `signF` and `sealReply`. The proof for `copy` requires nonoverlap
+or a destination no higher than its source. `hashWork_keccak` and `shakeAt_spec` require
+valid windows outside the first 400 bytes. Neither establishes that every caller meets them.
+
+See `plugins/bao1x/offline/README.md`. LLVM 18 linked and internalized the Lean modules
+and checked shims before optimization. On arm64, keygen plus five signatures took 0.812 s
+and 0.810 s for the two test keys, excluding Python verification. The RV32 flat binary
+SHA-256 was `3bf31490e99091c20e4839508d9460b368abe77ef5d128959e3cb0326309be8a`.
+ELF text plus constants: 66302 bytes, external arena: 65536, largest static frame: 336.
+No unresolved symbols or final relocations. Host and emulator logs: `fixed-host.log`,
+`fixed-rv32.log`. Neither result is a silicon execution or a firmware policy test.
+
+## Earlier probes
+
 * Lean 4.36.0 `611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9`, Linux arm64.
 * `ethereum/lean-sphincs` `f074aa8c807d3bab6230e79014761469d35a54ca`: the scheme diff from
   `86b9b9b` changes documentation only. The Python oracle now checks inputs and bounds all four

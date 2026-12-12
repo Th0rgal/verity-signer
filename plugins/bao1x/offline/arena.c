@@ -1,6 +1,6 @@
 #include <stdint.h>
 
-extern uint8_t arena[4096];
+extern uint8_t arena[65536];
 
 static void check(const uint8_t *buffer, uint64_t index) {
     if (buffer != arena || index >= sizeof arena)
@@ -19,6 +19,10 @@ uint8_t *lean_native_rt_byte_array_uset(uint8_t *buffer, uint64_t index, uint8_t
 }
 
 uint64_t lean_native_rt_uint32_to_usize(uint32_t value) {
+    return value;
+}
+
+uint32_t lean_native_rt_uint8_to_uint32(uint8_t value) {
     return value;
 }
 

@@ -38,6 +38,8 @@ import Spec.Fast.Absorb
 import Spec.Fast.Sponge
 import LeanKey.Fast.Chain
 import Spec.Fast.Chain
+import Spec.Fast.Work
+import LeanKey.Fast.Signer
 
 #print axioms LeanKey.Spec.uniform_map_on
 #print axioms LeanKey.Spec.flatten_uniform
@@ -409,3 +411,17 @@ import Spec.Fast.Chain
 #print axioms Spec.Fast.sponge_out_frame
 #print axioms Spec.Fast.chain_step
 #print axioms Spec.Fast.chainF_spec
+#print axioms Spec.Fast.load_at
+#print axioms Spec.Fast.store_at
+#print axioms Spec.Fast.copyLoop_at
+#print axioms Spec.Fast.copy_spec
+#print axioms Spec.Fast.Window.checked
+#print axioms Spec.Fast.hashWork_valid
+#print axioms Spec.Fast.hashWork_frame
+#print axioms Spec.Fast.hashWork_keccak
+#print axioms Spec.Fast.shakeAt_spec
+#print axioms Spec.Fast.wipeLoop_at
+#print axioms Spec.Fast.sealReply_at
+#print axioms LeanKey.Fast.keygenF
+#print axioms LeanKey.Fast.signF
+#print axioms LeanKey.Fast.sealReply

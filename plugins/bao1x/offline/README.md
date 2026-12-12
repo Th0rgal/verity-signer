@@ -1,7 +1,7 @@
-# Offline RV32 chain regression
+# Offline signer regression
 
-`run.sh` re-emits Permute, Lanes, Sponge and Chain from `LeanKey/Fast`, links
-`l_LeanKey_Fast_chainF___redArg` and runs the resulting RV32IMAC code in Unicorn.
+`run.sh` emits eight `LeanKey/Fast` modules including the signer, links a freestanding
+RV32IMAC image and runs selected functions in Unicorn. This is not a boot image.
 It checks the local `evm/sphincs.py` against `refs/lean-sphincs/SHA256SUMS`
 and uses its `chain` function, not a host build of the Lean implementation.
 
@@ -18,22 +18,30 @@ export UV_CACHE_DIR="$PWD/build/cache"
 uv venv --no-python-downloads build/venv
 uv pip install --python build/venv/bin/python unicorn==2.1.4
 bash offline/run.sh
+bash offline/host.sh
+bash offline/run.sh --signer
 ```
 
 Only setup needs a wheel download on a cold cache. Repeat just the last
 command with the same PATH. Outputs in `build/chain/` include host `.ll`,
-RV32 `.o`, stack `.su`, `chain-all.o` before shims, `chain.elf`, `chain.nm`
+RV32 `signer.o`, stack `signer.su`, `chain.map`, `chain.dis`, `chain.elf`, `chain.nm`
 and the flat `chain.bin` loaded at `0x10000`. No firmware packaging or device I/O.
+
+`host.sh` consumes the `.ll` emitted by `run.sh`. It uses the test-only `host.c` entry
+point, which accepts seeds from stdin and has no authorization or counter. Do not deploy it.
+Two public seeds exercise repeated, all-zero, all-one and pseudorandom messages. The first
+public key and signature must equal the upstream fixture. Python verifies every signature
+and rejects its one-bit mutation. `--signer` runs the full fixture on emulated RV32.
 
 ## Assumptions and limits
 
 - This tests the current LLVM emission, not production LNIR lowering. Strip
-  host layout and triple, rename the two cross-module references and discard
+  host layout and triple, normalize cross-module Lean symbol prefixes and discard
   unreachable wrappers. Pointers become 32 bits but emitted USize stays i64.
   The only supported box is scalar zero (tagged pointer 1).
 - ILP32 registers `a0..a4` carry offset, length (58), buffer, start and
   exclusive stop. The caller supplies a valid region. The buffer is uniquely
-  owned, represented by one raw 4096-byte page at `0x40000`, not a Lean object.
+  owned, represented by a raw 65536-byte arena at `0x40000`, not a Lean object.
   Reads and in-place writes check pointer identity and the full 64-bit index.
 - Seven deterministic cases cover empty and reversed ranges, one step,
   a partial chain, all 15 steps, a byte carry and the unsigned upper boundary.
@@ -44,6 +52,11 @@ and the flat `chain.bin` loaded at `0x10000`. No firmware packaging or device I/
   and unsupported boxing.
 - The symbol gate rejects unresolved, heap and Lean allocation/application
   symbols. Static frames must be at most 512 bytes. Each run has a separate
-  4096-byte stack ending at `0x30000` and a ten-second return deadline.
+  4096-byte stack ending at `0x30000` and a ten-second return deadline (1800 seconds
+  per full keygen or sign). A touched-byte watermark can underestimate stack use.
   These checks do not prove a global stack bound, compiler correctness,
   full signature compatibility or silicon behavior.
+- `replySize` must be sampled before `sealReply`. The latter destroys the flag, seed,
+  cache and scratch. It leaves only bytes `[23000,28646)` when the original flag was zero,
+  and zeros everything on failure. This does not establish that the call was authorized or
+  that fresh signature bytes were produced. Never use a cleared flag as proof of success.
