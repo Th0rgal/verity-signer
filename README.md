@@ -11,6 +11,7 @@ LeanKey targets the standard profile of ethereum/lean-sphincs on the Baochip-1x 
 | [Silicon bring-up](docs/SILICON_BRINGUP.md) | Factory audit and signed boot image |
 | [Protocol](Spec/Protocol.lean), [framing](Spec/Framing.lean) | Firmware refinement targets |
 | [Q1 dossier](receipts/quorum/gate-Q1-protocol.md) | Current scope, mutants, limits and review history |
+| [Offline demo](plugins/bao1x/offline/README.md) | CLI, adapter, journal and USB replay without a board |
 
 ## Human Spec Card
 
@@ -27,6 +28,17 @@ key supplied separately, and atomic, non-rollback storage of the charge before e
 ```text
 host packet -> show bytes -> physical confirmation -> durable charge -> sign once -> signature
 cancel/reset -> clear volatile authorization, retain charge
+```
+
+**Current implementation.** The offline adapter accepts only the published message `a0` through
+`c3` and uses the public seed `80` through `9f`. A fresh button edge is not a trusted display.
+It does not authorize arbitrary messages. The PTY test simulates the button and storage, while
+the RV32 USB tests simulate controller events. There is no deployable signer image yet.
+
+```text
+device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readback
+       |                       -> Lean completeDemo -> 5646 bytes or silence
+       +-- verify with pinned evm/sphincs.py before writing stdout
 ```
 
 **Kernel-checked (412 audited declarations, axioms within `propext` and `Quot.sound`).**

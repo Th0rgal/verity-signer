@@ -19,6 +19,9 @@ uv venv --no-python-downloads build/venv
 uv pip install --python build/venv/bin/python unicorn==2.1.4
 bash offline/run.sh
 bash offline/host.sh
+bash offline/usb.sh
+bash offline/adapter.sh
+bash offline/device.sh
 bash offline/qemu.sh
 bash offline/run.sh --signer
 ```
@@ -40,6 +43,29 @@ and rejects its one-bit mutation. `--signer` runs the full fixture on emulated R
 Only the fixture wrapper uses syscalls. It invokes `completeDemo` with simulated slot values
 `(339998,339999)` and `(340000,339999)`, then compares the result to the upstream vector
 and verifies it independently. This is not a storage, USB, reset or board test.
+
+## Hardware adapter without a board
+
+`device.sh` links the arm64 compilation of the emitted Lean LLVM to the actual `hal/device.c`
+and test-only I/O in `device_fixture.c`. The CLI sends the fixture over a pseudo-terminal.
+The harness simulates reading both slots, observing a button release and press, committing the
+last ticket and reading it back. The real client verifies the reply before emitting it.
+Failure tests include stale reads, a held button and interruptions on both sides of the write.
+This process does not load `usb_cdc.c` or access any physical serial port.
+
+`usb.sh` instead runs RV32 `hal/usb_cdc.c` with a synthetic event ring, endpoint state and
+MMIO in Unicorn. The TX path holds one DMA buffer until its matching successful completion.
+All chunks share a polling budget. An interruption may deliver a prefix, even the entire
+signature before the final acknowledgement. Errors latch until initialization, never resend.
+Poll counts are not milliseconds. Real enumeration, button timing, cache coherency and reset
+behavior require silicon tests. This is not a proof of the USB driver.
+
+`adapter.sh` compiles the startup assembly, HAL and Lean signer into a relocatable RV32 object.
+Only linker layout symbols and `journal_read` / `journal_commit` may remain unresolved.
+The test storage is intentionally excluded. There is no default location for persistent writes.
+The production backend needs two reserved, independently writable, provisioned slots bound to
+this key and profile, uncached durable readback and a verified power-loss contract. Never
+initialize an unreadable journal to zero. No test here writes ReRAM or packages a UF2.
 
 ## Assumptions and limits
 

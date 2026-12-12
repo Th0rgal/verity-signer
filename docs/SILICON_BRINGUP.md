@@ -34,7 +34,7 @@ Example of the exact RV32IMAC machine code emitted from `LeanKey/BootSelfTest.le
 | Top-level formal specification & proofs | `Spec.lean` | **Pure Lean 4** | Kernel-checked wire sizes (`4,164 B` / `4,660 B` / `5,684 B`), §14 RRAM cache-node footprints (`1,024` / `65,535` nodes), `WalletStepSpec`, and proved `counter_monotone_and_bounded` (`0 sorryAx`) |
 | On-device `Keccak-f[1600]` & WOTS+C kernel | `LeanKey/BootSelfTest.lean` | **Pure Lean 4 → RV32IMAC** | Compiled via `lean-native` to freestanding RV32IMAC machine code (`leankey_verify_keccak_zero_lane0`, `leankey_base4_sum_u32`, `leankey_wots_sum64_check`) |
 | Reset vector & trap fail-safe | `hw/crt0.S` | **RV32IMAC Assembly** | Sets stack in 2 MiB SRAM (`0x611ffff0`), installs `mtvec` fail-safe reset, copies `.data`, zeroes `.bss`, jumps to `leankey_hw_entry` |
-| Peripheral MMIO & Corigine xUDC USB CDC | `hw/usb_cdc.c`, `hw/mmio.c` | **Freestanding C99 (`0` Rust)** | Polling Corigine xUDC USB 2.0 HS CDC-ACM driver (`0x50202000`), Dabao `PC13` `SE0`/button IOX (`0x5012F000`), and `combohash` `HF_SHA3` DMA (`0x4002b000`) |
+| Peripheral MMIO & Corigine xUDC USB CDC | `plugins/bao1x/hal/usb_cdc.c`, `hw/mmio.c` | **Freestanding C99 (`0` Rust)** | Polling Corigine xUDC USB 2.0 HS CDC-ACM driver (`0x50202000`), Dabao `PC13` `SE0`/button IOX (`0x5012F000`), and `combohash` `HF_SHA3` DMA (`0x4002b000`) |
 | Image signing & UF2 flashing | `scripts/baosign_uf2.py`, `scripts/uf2_flash.py` | **Python 3 (stdlib only)** | Zero-Rust RFC 8032 `Ed25519ph` `SignatureInFlash` signer (`768 B` header at `0x60060000`) and `0xa7d76373` UF2 packer/uploader |
 
 ### Planned Upstream Addition to `Th0rgal/turbo-lean` (`lean-native`)

@@ -1,0 +1,139 @@
+"""Exercise the RV32 CDC writer with simulated controller events, without a device."""
+
+from pathlib import Path
+from struct import pack, unpack
+
+from unicorn import Uc, UC_ARCH_RISCV, UC_MODE_RISCV32, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
+from unicorn.riscv_const import UC_RISCV_REG_A0, UC_RISCV_REG_RA, UC_RISCV_REG_SP, UC_RISCV_REG_PC
+
+STATUS = 0x50202424
+DOOR = 0x50202440
+DMA = 0x5003B000
+EVENTS = DMA + 0x100
+TRANSFERS = DMA + 0x1600
+SOURCE = 0x40000
+RETURN = 0x2F000
+SYMBOLS = {name: int(address, 16) for address, kind, name in
+           map(str.split, Path('fixture.nm').read_text().splitlines()) if kind == 'T'}
+IMAGE = Path('fixture.bin').read_bytes()
+
+
+def call(cpu, symbol, *args):
+    cpu.reg_write(UC_RISCV_REG_SP, 0x30000)
+    cpu.reg_write(UC_RISCV_REG_RA, RETURN)
+    for index, value in enumerate(args):
+        cpu.reg_write(UC_RISCV_REG_A0 + index, value)
+    cpu.emu_start(SYMBOLS[symbol], RETURN, timeout=5_000_000)
+    if cpu.reg_read(UC_RISCV_REG_PC) != RETURN or cpu.reg_read(UC_RISCV_REG_SP) != 0x30000:
+        raise AssertionError('writer failed to return within deadline')
+    return cpu.reg_read(UC_RISCV_REG_A0)
+
+
+def configured():
+    cpu = Uc(UC_ARCH_RISCV, UC_MODE_RISCV32)
+    cpu.mem_map(0x10000, 0x20000)
+    cpu.mem_map(SOURCE, 0x10000)
+    cpu.mem_map(DMA, 0x5000)
+    cpu.mem_map(0x50202000, 0x1000)
+    cpu.mem_write(0x10000, IMAGE)
+    call(cpu, 'fixture_init')
+    return cpu
+
+
+def receive():
+    for mode in ('fragmented', 'overflow', 'error', 'wrong-trb', 'residual'):
+        cpu = configured()
+        sizes = {'fragmented': [1, 0, 17, 18], 'overflow': [512] * 4}.get(mode, [36])
+        count = 0
+        for index, length in enumerate(sizes):
+            chunk = bytes((count + pos) % 256 for pos in range(length))
+            count += length
+            cpu.mem_write(DMA + 0x2b00, chunk)
+            pointer = TRANSFERS + 1024 + index * 16 + (16 if mode == 'wrong-trb' else 0)
+            code = 4 if mode == 'error' else 1 if length == 512 else 13
+            residual = 513 if mode == 'residual' else 512 - length
+            cpu.mem_write(EVENTS + index * 16,
+                          pack('<4I', pointer, 0, (code << 24) | residual, (7 << 16) | (32 << 10) | 1))
+            cpu.mem_write(STATUS, pack('<I', 8))
+            call(cpu, 'usb_cdc_poll')
+        if call(cpu, 'usb_cdc_is_configured') != int(mode == 'fragmented'):
+            raise AssertionError('unexpected RX session state')
+        if mode == 'fragmented':
+            if bytes(call(cpu, 'usb_cdc_getc') for _ in range(36)) != bytes(range(36)):
+                raise AssertionError('fragment assembly mismatch')
+        if call(cpu, 'usb_cdc_getc') != 0xffffffff:
+            raise AssertionError('unread bytes left in RX queue')
+        print(f'PASS RX {mode}')
+
+
+def check(length, budget, outcome='ok'):
+    cpu = configured()
+    source = bytes((index * 19 + index // 512) % 256 for index in range(length))
+    cpu.mem_write(SOURCE, source)
+    submitted = bytearray()
+    pending = None
+    polls = 0
+    events = 0
+
+    def door(machine, access, address, size, value, data):
+        nonlocal pending
+        if pending or value != 6:
+            raise AssertionError('overlapping or unexpected transfer')
+        descriptor = TRANSFERS + (events % 63) * 16
+        pointer, high, size_word, flags = unpack('<4I', machine.mem_read(descriptor, 16))
+        count = size_word & 0x3FFFF
+        if high or count != min(512, length - len(submitted)) or not count:
+            raise AssertionError('incorrect transfer length')
+        if pointer != DMA + 0x2D00 or (flags & 1) != (1 ^ ((events // 63) % 2)):
+            raise AssertionError('incorrect DMA pointer or cycle')
+        pending = (pointer, bytes(machine.mem_read(pointer, count)), polls)
+        submitted.extend(pending[1])
+
+    def status(machine, access, address, size, value, data):
+        nonlocal pending, polls, events
+        polls += 1
+        machine.mem_write(STATUS, bytes(4))
+        if not pending:
+            return
+        pointer, chunk, start = pending
+        if machine.mem_read(pointer, len(chunk)) != chunk:
+            raise AssertionError('DMA data changed before completion')
+        if polls - start < 3 or outcome == 'stall':
+            return
+        event_type = 34 if outcome in ('disconnect', 'reset') else 32
+        if outcome == 'reset':
+            machine.mem_write(0x50202430, pack('<I', 1 | (1 << 21)))
+        code = 13 if outcome == 'short' else 4 if outcome == 'error' else 1
+        flags = (6 << 16) | (event_type << 10) | (1 ^ ((events // 32) % 2))
+        residual = int(outcome == 'residual')
+        pointer = TRANSFERS + (events % 63) * 16 + (16 if outcome == 'wrong-trb' else 0)
+        machine.mem_write(EVENTS + (events % 32) * 16,
+                          pack('<4I', pointer, 0, (code << 24) | residual, flags))
+        machine.mem_write(STATUS, pack('<I', 8))
+        events += 1
+        pending = None
+
+    cpu.hook_add(UC_HOOK_MEM_READ, status, begin=STATUS, end=STATUS)
+    cpu.hook_add(UC_HOOK_MEM_WRITE, door, begin=DOOR, end=DOOR)
+    result = call(cpu, 'usb_cdc_write_bounded', SOURCE, length, budget)
+    if polls > budget or submitted != source[:len(submitted)]:
+        raise AssertionError('poll budget or prefix violated')
+    if outcome == 'ok':
+        if result != 1 or pending or submitted != source:
+            raise AssertionError('incomplete successful transfer')
+    else:
+        if result or call(cpu, 'usb_cdc_write_bounded', SOURCE, length, 500):
+            raise AssertionError('failed transfer not latched')
+        if outcome != 'budget' and len(submitted) > 512:
+            raise AssertionError('continued after failure')
+    print(f'PASS {outcome} {length=} {polls=} submitted={len(submitted)}')
+
+
+receive()
+for size in (0, 1, 511, 512, 513, 2048, 5646, 32769):
+    check(size, 300)
+for failure in ('stall', 'disconnect', 'reset', 'short', 'error', 'residual', 'wrong-trb'):
+    check(5646, 60, failure)
+for allowance in (0, 1, 2, 17, 47):
+    check(5646, allowance, 'budget')
+check(5646, 48)

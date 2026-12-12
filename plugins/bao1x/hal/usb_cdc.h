@@ -16,8 +16,8 @@ int usb_cdc_is_configured(void);
 /* Non-blocking pop of 1 byte from CDC RX queue; returns -1 if empty */
 int usb_cdc_getc(void);
 
-/* Queue bytes to CDC TX and flush over EP3 IN */
-void usb_cdc_write(const uint8_t *buf, size_t len);
+int usb_cdc_write_bounded(const uint8_t *buf, size_t len, uint32_t polls);
+int usb_cdc_write(const uint8_t *buf, size_t len);
 void usb_cdc_puts(const char *s);
 
 /* Read Dabao physical confirmation button on PC13 (1 = pressed, 0 = released) */

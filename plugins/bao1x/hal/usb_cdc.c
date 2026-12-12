@@ -127,15 +127,21 @@ static uint8_t g_evt_ccs;
 static uint8_t g_setup_tag;
 static uint8_t g_configured;
 static uint8_t g_cur_iface;
-static volatile uint8_t g_tx_idle;
+static uintptr_t g_tx_pending;
+static uintptr_t g_rx_pending;
+static uint8_t g_tx_failed;
 
-/* Software CDC RX / TX ring buffers in SRAM */
+/* Software CDC RX ring buffer in SRAM */
 #define SW_RING_CAP 2048u
 static uint8_t  g_rx_ring[SW_RING_CAP];
 static uint32_t g_rx_head, g_rx_tail;
 
-static uint8_t  g_tx_ring[SW_RING_CAP];
-static uint32_t g_tx_head, g_tx_tail;
+static void invalidate_session(void) {
+    if (g_configured || g_tx_pending) g_tx_failed = 1u;
+    g_configured = 0u;
+    g_rx_pending = 0u;
+    g_rx_head = g_rx_tail = 0u;
+}
 
 static void spin_approx_ms(uint32_t ms) {
     /* Conservative busy-wait (~200-700 MHz CPU clock -> ~150k loop iters/ms) */
@@ -335,6 +341,8 @@ static void ep_bulk_xfer(uint8_t ep_num, uint8_t dir, void *buf, size_t len) {
     uint32_t pei = pei_of(ep_num, dir);
     ep_ring_t *ep = &g_eps[pei];
     trb_t *trb = ep->enq_pt;
+    if (dir == DIR_SEND) g_tx_pending = (uintptr_t)trb;
+    else g_rx_pending = (uintptr_t)trb;
     trb->dplo = (uint32_t)(uintptr_t)buf;
     trb->dphi = 0u;
     trb->dw2  = ((uint32_t)(len & 0x3FFFFu)) | (1u << 18); /* TD_SIZE = 1 */
@@ -343,25 +351,6 @@ static void ep_bulk_xfer(uint8_t ep_num, uint8_t dir, void *buf, size_t len) {
               | (TRB_XFER_NORMAL << 10);
     ring_advance(ep);
     udc_knock_doorbell(pei);
-}
-
-static void flush_tx_dma(void) {
-    if (!g_configured || !g_tx_idle) {
-        return;
-    }
-    if (g_tx_head == g_tx_tail) {
-        return;
-    }
-    uint8_t *tx_dma = cdc_tx_dma_buf();
-    size_t count = 0u;
-    while (g_tx_tail != g_tx_head && count < CRG_UDC_APP_BUF_LEN) {
-        tx_dma[count++] = g_tx_ring[g_tx_tail];
-        g_tx_tail = (g_tx_tail + 1u) % SW_RING_CAP;
-    }
-    if (count > 0u) {
-        g_tx_idle = 0u;
-        ep_bulk_xfer(3u, DIR_SEND, tx_dma, count);
-    }
 }
 
 /* --- USB Descriptors (1d50:6196 so existing udev uaccess rule matches!) --- */
@@ -492,9 +481,10 @@ static void handle_setup_pkt(const uint8_t setup[8]) {
         }
         case 0x09u: { /* SET_CONFIGURATION */
             if (wValue == 0u) {
-                g_configured = 0u;
+                invalidate_session();
                 ep0_send(NULL, 0u);
             } else if (wValue == 1u) {
+                if (g_configured) invalidate_session();
                 int is_hs = (((UDC_REG(REG_PORTSC) >> 10) & 0xFu) == 3u);
                 uint16_t bulk_mps = is_hs ? 512u : 64u;
                 uint16_t int_mps  = is_hs ? 16u  : 8u;
@@ -505,7 +495,6 @@ static void handle_setup_pkt(const uint8_t setup[8]) {
                 ep_enable(3u, DIR_RECV, bulk_mps, 6u); /* EP3 OUT Bulk */
                 ep_enable(3u, DIR_SEND, bulk_mps, 2u); /* EP3 IN Bulk */
                 g_configured = 1u;
-                g_tx_idle    = 1u;
                 ep_bulk_xfer(3u, DIR_RECV, cdc_rx_dma_buf(), CRG_UDC_APP_BUF_LEN);
                 ep0_send(NULL, 0u);
             } else {
@@ -553,6 +542,14 @@ static void handle_setup_pkt(const uint8_t setup[8]) {
     }
 }
 
+static int reset_ready(void) {
+    for (uint32_t polls = 0; polls < 2000000u; ++polls)
+        if (!(UDC_REG(REG_USBCMD) & (1u << 1))) return 1;
+    g_tx_failed = 1u;
+    dabao_pc13_se0_release_to_button();
+    return 0;
+}
+
 void usb_cdc_init(void) {
     static const struct { uint16_t off; uint32_t val; } k_phy_magic[18] = {
         {0x0fc, 0x00000001u}, {0x084, 0x01401388u}, {0x0f4, 0x0000f023u},
@@ -564,9 +561,8 @@ void usb_cdc_init(void) {
     };
 
     g_configured = 0u;
-    g_tx_idle    = 1u;
+    g_rx_pending = g_tx_pending = g_tx_failed = 0u;
     g_rx_head = g_rx_tail = 0u;
-    g_tx_head = g_tx_tail = 0u;
 
     /* Hold SE0 low so Linux sees clean USB disconnect before re-enumeration */
     dabao_pc13_se0_assert();
@@ -578,7 +574,7 @@ void usb_cdc_init(void) {
 
     UDC_REG(REG_USBCMD) &= ~(1u << 2);
     UDC_REG(REG_USBCMD) |= (1u << 1); /* SOFT_RESET */
-    while ((UDC_REG(REG_USBCMD) & (1u << 1)) != 0u) {}
+    if (!reset_ready()) return;
 
     volatile uint32_t dummy = 0u;
     for (uint32_t i = 0; i < 72u; i++) {
@@ -591,7 +587,7 @@ void usb_cdc_init(void) {
 
     UDC_REG(REG_USBCMD) &= ~((1u << 2) | 1u);
     UDC_REG(REG_USBCMD) |= (1u << 1);
-    while ((UDC_REG(REG_USBCMD) & (1u << 1)) != 0u) {}
+    if (!reset_ready()) return;
 
     UDC_REG(REG_DEVCONFIG) = 0x80u | 3u; /* High-Speed / Full-Speed */
     UDC_REG(REG_EVENTCONFIG) = (1u << 0) | (1u << 1) | (1u << 3)
@@ -650,20 +646,21 @@ void usb_cdc_init(void) {
 }
 
 void usb_cdc_poll(void) {
+    if (g_tx_failed) return;
     uint32_t sts = UDC_REG(REG_USBSTS);
     if (sts & (1u << 2)) { /* SYSTEM_ERR */
+        invalidate_session();
         UDC_REG(REG_USBSTS) = (1u << 2);
     }
     if ((sts & (1u << 3)) == 0u) {
-        flush_tx_dma();
         return;
     }
     UDC_REG(REG_USBSTS) = (1u << 3); /* clear EINT */
     UDC_REG(REG_IMAN)  |= 1u;        /* clear IP */
 
-    int processed = 0;
-    while ((g_evt_dq->dw3 & 1u) == g_evt_ccs) {
-        processed = 1;
+    unsigned processed = 0;
+    while (processed < CRG_EVENT_RING_SIZE && (g_evt_dq->dw3 & 1u) == g_evt_ccs) {
+        ++processed;
         uint32_t dw0 = g_evt_dq->dplo;
         uint32_t dw1 = g_evt_dq->dphi;
         uint32_t dw2 = g_evt_dq->dw2;
@@ -674,6 +671,8 @@ void usb_cdc_poll(void) {
 
         if (trb_type == TRB_EVT_PORT_CHG) {
             uint32_t portsc = UDC_REG(REG_PORTSC);
+            if (!(portsc & 1u) || (portsc & ((1u << 4) | (1u << 17) | (1u << 21))))
+                invalidate_session();
             UDC_REG(REG_PORTSC) = portsc;
             udc_update_speed();
             UDC_REG(REG_EVENTCONFIG) |= (1u << 16); /* SETUP_ENABLE */
@@ -692,22 +691,28 @@ void usb_cdc_poll(void) {
         } else if (trb_type == TRB_EVT_XFER) {
             uint32_t comp_code = (dw2 >> 24) & 0xFFu;
             uint32_t residual  = dw2 & 0x1FFFFu;
-            if (comp_code == 1u || comp_code == 13u) { /* Success or ShortPacket */
-                if (pei == pei_of(3u, DIR_RECV)) {
-                    size_t actual = (residual <= CRG_UDC_APP_BUF_LEN)
-                                  ? (CRG_UDC_APP_BUF_LEN - residual) : 0u;
+            if (pei == pei_of(3u, DIR_SEND)) {
+                if (!g_tx_pending || dw0 != g_tx_pending || dw1 || comp_code != 1u || residual)
+                    g_tx_failed = 1u;
+                g_tx_pending = 0u;
+            } else if (pei == pei_of(3u, DIR_RECV) && g_configured) {
+                if (!g_rx_pending || dw0 != g_rx_pending || dw1 || (comp_code != 1u && comp_code != 13u)
+                    || residual > CRG_UDC_APP_BUF_LEN) {
+                    invalidate_session();
+                } else {
+                    size_t actual = CRG_UDC_APP_BUF_LEN - residual;
                     const uint8_t *rx_dma = cdc_rx_dma_buf();
                     for (size_t i = 0; i < actual; i++) {
                         uint32_t next = (g_rx_head + 1u) % SW_RING_CAP;
-                        if (next != g_rx_tail) {
-                            g_rx_ring[g_rx_head] = rx_dma[i];
-                            g_rx_head = next;
+                        if (next == g_rx_tail) {
+                            invalidate_session();
+                            break;
                         }
+                        g_rx_ring[g_rx_head] = rx_dma[i];
+                        g_rx_head = next;
                     }
                     /* Always re-arm EP3 OUT even on ZLP */
-                    ep_bulk_xfer(3u, DIR_RECV, cdc_rx_dma_buf(), CRG_UDC_APP_BUF_LEN);
-                } else if (pei == pei_of(3u, DIR_SEND)) {
-                    g_tx_idle = 1u;
+                    if (g_configured) ep_bulk_xfer(3u, DIR_RECV, cdc_rx_dma_buf(), CRG_UDC_APP_BUF_LEN);
                 }
             }
         }
@@ -725,11 +730,10 @@ void usb_cdc_poll(void) {
         UDC_REG(REG_ERDPLO) = (((uint32_t)(uintptr_t)g_evt_dq) & 0xFFFFFFF0u) | (1u << 3);
         __asm__ volatile ("fence iorw, iorw" ::: "memory");
     }
-    flush_tx_dma();
 }
 
 int usb_cdc_is_configured(void) {
-    return (int)g_configured;
+    return g_configured && !g_tx_failed;
 }
 
 int usb_cdc_getc(void) {
@@ -741,18 +745,32 @@ int usb_cdc_getc(void) {
     return (int)c;
 }
 
-void usb_cdc_write(const uint8_t *buf, size_t len) {
-    for (size_t i = 0; i < len; i++) {
-        uint32_t next = (g_tx_head + 1u) % SW_RING_CAP;
-        if (next == g_tx_tail) {
+int usb_cdc_write_bounded(const uint8_t *buf, size_t len, uint32_t polls) {
+    if (!g_configured || g_tx_pending || g_tx_failed) return 0;
+    while (len) {
+        if (!polls) goto failed;
+        --polls;
+        usb_cdc_poll();
+        if (!g_configured || g_tx_failed || !polls) goto failed;
+        size_t count = len < CRG_UDC_APP_BUF_LEN ? len : CRG_UDC_APP_BUF_LEN;
+        mem_copy8(cdc_tx_dma_buf(), buf, count);
+        ep_bulk_xfer(3u, DIR_SEND, cdc_tx_dma_buf(), count);
+        while (g_tx_pending && !g_tx_failed && polls) {
+            --polls;
             usb_cdc_poll();
         }
-        if (next != g_tx_tail) {
-            g_tx_ring[g_tx_head] = buf[i];
-            g_tx_head = next;
-        }
+        if (g_tx_pending || g_tx_failed || !g_configured) goto failed;
+        buf += count;
+        len -= count;
     }
-    flush_tx_dma();
+    return 1;
+failed:
+    g_tx_failed = 1u;
+    return 0;
+}
+
+int usb_cdc_write(const uint8_t *buf, size_t len) {
+    return usb_cdc_write_bounded(buf, len, 2000000u);
 }
 
 void usb_cdc_puts(const char *s) {

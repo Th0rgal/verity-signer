@@ -1,5 +1,19 @@
 # DGX checkpoint, 2026-12-12
 
+## Adapter and CDC
+
+`bash plugins/bao1x/offline/device.sh` produced `device-e2e.log`: one exact fixture and eleven
+silent negative cases, then the real CLI through a PTY with simulated peripherals and the
+compiled signer. `usb.sh` produced `usb.log`: 26 compiled RV32 cases with synthetic controller
+events. A 5646-byte reply used 12 transfers and 48 polls in this model. A 47-poll budget
+failed even though all bytes had been submitted. No automatic retry is safe.
+
+`adapter.sh` produced `adapter.log`. These section sizes are for a relocatable object, not
+firmware. No persistent backend is linked. The Xous reference at `19bdc46729c7c8ebe8842d3573f9146632ad0a5a`
+uses 32-byte alignment (`libs/bao1x-hal/src/rram.rs`); this is not evidence that a 32-byte
+write is power-fail atomic. USB port change and descriptor handling were checked against
+`libs/bao1x-hal/src/usb/driver.rs`. No physical board writes or boot tests were performed.
+
 ## Two-slot readback and address refinement
 
 `turbo-lean --max-memory-mb 4096 build --project-dir .` and the audit passed 412 declarations.
