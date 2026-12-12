@@ -52,7 +52,7 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `dc7c771af3588c1b0573fdad72dbe9b9d0c74f93`
+For validation use its proof-only extension `590481589bea60b1d7e8b5424aff761762e5fd1b`
 ([draft PR 231](https://github.com/Th0rgal/lean-native/pull/231)).
 Turbo baseline `c37b8c79c55054006e176c42d434d62c739fd94c`; refresh to
 `5e011cb94f8d051714e749b9a64e27e961015297` changed benchmarks only.
@@ -64,6 +64,7 @@ bash plugins/bao1x/offline/adapter.sh
 python3 scripts/validate_rv32_target.py --mutants
 python3 scripts/test_rv32_target.py
 python3 scripts/validate_rv32_ack.py
+bash scripts/check_upstream.sh --rv32
 ```
 
 `layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
@@ -84,11 +85,22 @@ rebuilding imports and reading symbols from the same byte snapshot.
 15, including the return. `exact_result` covers all five UInt32 arguments,
 even invalid inputs and wraparound. `selected_torn_result` composes selector
 execution with acknowledgement under the stated handoff and recovery conditions.
-The caller supplies readback words: no storage access is proved. All nine
+The caller supplies readback words: no storage access is proved. All ten
 printed roots used only `propext, Quot.sound`. Rejected byte changes at
 offsets 3, 21, 28, 44 and 55 check identity, not semantic inequivalence.
 Separately, replacing OR with AND acknowledges a wrong ticket on both paths
 (`mutant_rejected`). Compiler proof build, lint and Turbo audit-spec passed.
+
+**The helper is not the call site.** LLVM inlined acknowledgement into
+`l_LeanKey_Fast_completeDemo`. The separate `inline_refines` proof uses the
+66 bytes at file offset `0x14026`, PC `[0x600741e6,0x60074228)`. Both paths
+take 18 instructions. At exit a0 is the saved arena address from s0, a1 and
+a2 are unchanged, a3 is the recovered count and a4 the exact acknowledgement.
+The checker rejects mutations at inline offsets 12, 42 and 58. `hybrid_output`
+uses those resulting scalar registers to run **source-level** `finishDemo` and
+derives the upstream disclosure rule for every returned byte. It assumes the
+coherent path, ABI inputs and matching arena contents. It does not cover the
+preceding coherence test, stack restore, tail call or compiled `finishDemo`.
 
 Python and readelf still select the symbol and mapping. The theorem assumes
 the fetched bytes, register ABI and trap-free partial ISA semantics. It does
@@ -97,7 +109,7 @@ The Sail investigation targets `riscv/sail-riscv` at
 `f352d8b70e2ad3d0796c3771c57a42f60138057a` with Sail 0.20.3, not the
 existing RV64 bridge. **Never install this RAM-storage fixture.**
 
-PR 231 head `dc7c771` passed hosted blocking and audit-spec checks (run 49017656909). The local
+PR 231 head `5904815` passed hosted blocking and audit-spec checks. The local
 `lake build LeanNativeProofs` passed, but local Turbo `pr-verify` rejected
 the unchanged negative test `LeanNative.Tests.AxiomConeTests.coneProbeAxiom`.
 No exception was added to the verifier.

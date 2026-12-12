@@ -47,6 +47,11 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   outside a0 through a5. `selected_torn_result` connects the two leaves given
   the caller's register handoff, coherent readback and an intact peer. Neither
   storage nor the intervening caller is modeled by these register transitions.
+* [Inline dispatch](../verification/RV32Dispatch.lean): `completeDemo` does
+  not call the standalone helper. Both paths of its inlined acknowledgement
+  block produce the scalar arguments for `finishDemo`. `hybrid_output` connects
+  this exact block to the upstream result using a Lean continuation, not a
+  machine proof of the caller, stack frame, memory or signing instructions.
 * [Protocol](../Spec/Protocol.lean): the abstract trace model and its
   [review](../receipts/quorum/gate-Q1-protocol.md) do not certify every
   observable behavior of a concrete device.

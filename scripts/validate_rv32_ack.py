@@ -23,10 +23,11 @@ def build(env, folder, module):
         raise SystemExit('unexpected axiom report')
 
 
-def bind(env, pc, code, mutant=False):
+def bind(env, pc, code, inline_pc, inline_code, mutant=False):
     source = f'''import verification.RV32Acknowledge
 open LeanKey.Machine LeanNative.RV32Leaf
 theorem linkedBytes : entry = {pc} ∧ bodyBytes = {list(code)} := by decide +kernel
+theorem linkedInline : inlineEntry = {inline_pc} ∧ inlineBytes = {list(inline_code)} := by decide +kernel
 theorem linkedAck (fetch : Fetch) (regs : Reg → UInt32)
     (loaded : Loaded fetch {pc} {list(code)}) :
     Reaches fetch (steps regs) ⟨{pc}, regs⟩
@@ -54,6 +55,12 @@ def main():
     args = parser.parse_args()
     digest, pc, offset, code = extract(args.elf, 'l_LeanKey_Fast_Journal_acknowledge', 56)
     print(f'ELF SHA256 {digest} PC={pc:#x} file={offset:#x} bytes={code.hex()}')
+    other, base, start, body = extract(args.elf, 'l_LeanKey_Fast_completeDemo', 226)
+    if other != digest:
+        raise SystemExit('ELF changed between symbol extractions')
+    inline_pc = base + 0x8e
+    inline_code = body[0x8e:0xd0]
+    print(f'Inline PC={inline_pc:#x} file={start + 0x8e:#x} bytes={inline_code.hex()}')
     native = ROOT.parent / 'lean-native'
     for repo, module in [(native, 'LeanNative.Semantics.RV32Leaf'), (ROOT, 'Spec.Fast.Journal')]:
         subprocess.run(['lake', 'build', module], cwd=repo, check=True,
@@ -65,12 +72,17 @@ def main():
         env = dict(os.environ, LEAN_PATH=os.pathsep.join(map(str, paths)))
         for module in ['RV32Target', 'AcknowledgeValue', 'RV32Acknowledge']:
             build(env, folder, module)
-        bind(env, pc, code)
+        bind(env, pc, code, inline_pc, inline_code)
         for index, mask in [(3, 0x10), (21, 0x10), (28, 0x40), (44, 0x40), (55, 0x10)]:
             altered = bytearray(code)
             altered[index] ^= mask
-            bind(env, pc, altered, mutant=True)
+            bind(env, pc, altered, inline_pc, inline_code, mutant=True)
             print(f'PASS rejected changed byte at +{index}')
+        for index in [12, 42, 58]:
+            altered = bytearray(inline_code)
+            altered[index] ^= 0x10
+            bind(env, pc, code, inline_pc, altered, mutant=True)
+            print(f'PASS rejected changed inline byte at +{index}')
 
 
 if __name__ == '__main__':

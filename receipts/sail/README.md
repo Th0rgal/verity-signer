@@ -31,7 +31,7 @@ Linux aarch64 archive SHA256 `bdb1d68ca6b3a9eb74c409e42e54f71e77418debe3376dabda
 its `bin` on PATH and `SAIL_DIR` set to its `share/sail`. Put Lean 4.36.0
 binaries directly on PATH, not the generated project's default 4.29.0.
 Requires CMake, `patch`, Python 3 and the Codex `apply_patch` CLI.
-Use sibling lean-native `dc7c771af3588c1b0573fdad72dbe9b9d0c74f93`.
+Use sibling lean-native `590481589bea60b1d7e8b5424aff761762e5fd1b`.
 
 ```bash
 set -euo pipefail
@@ -53,8 +53,9 @@ python3 "$key/scripts/sail_assert_patch.py" | apply_patch
 bash "$key/scripts/check_sail_values.sh" "$PWD"
 ```
 
-The generation run and final check succeeded separately. A fresh replay of
-the whole sequence is still needed. The generated library warns about an
+The full sequence passed from a fresh Sail checkout, including the six file
+hash checks, 84 build jobs and ten proof roots. LeanKey and lean-native
+were existing local checkouts. The generated library warns about an
 ambiguous `PreSail` namespace in `Sail/Sail.lean`.
 
 ## Changes to investigate upstream

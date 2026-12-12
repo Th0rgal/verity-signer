@@ -8,6 +8,14 @@ if [[ $(git -C "$upstream" rev-parse HEAD) != "$pin" || -n $(git -C "$upstream" 
     exit 1
 fi
 export LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-2}
+extra=()
+if [[ ${1:-} == --rv32 ]]; then
+    (cd ../lean-native && lake build LeanNative.Semantics.RV32Leaf)
+    extra=(RV32Target AcknowledgeValue RV32Acknowledge RV32Dispatch)
+elif (( $# )); then
+    echo 'Usage: check_upstream.sh [--rv32]' >&2
+    exit 2
+fi
 lake build Spec.Fast.Sign Spec.Correct.Lists
 (cd "$upstream" && lake build Scheme.Spec)
 deps=$(cd "$upstream" && lake env printenv LEAN_PATH)
@@ -15,8 +23,12 @@ build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 mkdir "$build/verification"
 export LEAN_PATH="$build:$PWD/.lake/build/lib/lean:$deps"
+if (( ${#extra[@]} )); then
+    export LEAN_PATH="$LEAN_PATH:$PWD/../lean-native/.lake/build/lib/lean"
+fi
 for module in Upstream UpstreamShake Oracle ChunkStep Chunks UpstreamWots UpstreamTrees \
-              UpstreamIndex UpstreamSign UpstreamKeygen UpstreamVerify Arena UpstreamDevice UpstreamTrace; do
+              UpstreamIndex UpstreamSign UpstreamKeygen UpstreamVerify Arena UpstreamDevice UpstreamTrace \
+              "${extra[@]}"; do
     source="verification/$module.lean"
     lean -DwarningAsError=true -o "$build/verification/$module.olean" "$source" | tee "$build/report"
     grep -q '^#print axioms ' "$source"
