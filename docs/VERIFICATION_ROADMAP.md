@@ -29,6 +29,11 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   message, length, press, coherent counters, remaining budget and exact updated
   pair. `entire_arena` determines all 65,536 final bytes from the authorized
   result or refusal. Neither intermediate memory nor real DMA is covered.
+* [Trace](../verification/UpstreamTrace.lean): even for malformed inputs,
+  equal authorized disclosure traces imply equal final arena snapshots. Each
+  loaded call must have the provisioned seed and the packet's message. A cut
+  before a call is distinguishable from a completed refusal. The attempt
+  bound separately requires a faithful serialized history without rollback.
 * [Signer](../Spec/Fast/Sign.lean): all initial arenas, local key generation,
   full success bytes or bounded failure. The journal release result concerns
   the fixed demo message after an acknowledged reservation, not arbitrary

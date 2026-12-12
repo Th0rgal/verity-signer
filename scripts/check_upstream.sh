@@ -16,12 +16,13 @@ trap 'rm -rf "$build"' EXIT
 mkdir "$build/verification"
 export LEAN_PATH="$build:$PWD/.lake/build/lib/lean:$deps"
 for module in Upstream UpstreamShake Oracle ChunkStep Chunks UpstreamWots UpstreamTrees \
-              UpstreamIndex UpstreamSign UpstreamKeygen UpstreamVerify Arena UpstreamDevice; do
+              UpstreamIndex UpstreamSign UpstreamKeygen UpstreamVerify Arena UpstreamDevice UpstreamTrace; do
     source="verification/$module.lean"
     lean -DwarningAsError=true -o "$build/verification/$module.olean" "$source" | tee "$build/report"
     grep -q '^#print axioms ' "$source"
     while read -r root; do
         grep -Fxq -e "'$root' depends on axioms: [propext, Quot.sound]" \
+            -e "'$root' depends on axioms: [propext]" \
             -e "'$root' does not depend on any axioms" "$build/report" || exit 1
     done < <(sed -n 's/^#print axioms //p' "$source")
 done

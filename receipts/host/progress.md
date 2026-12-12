@@ -20,6 +20,16 @@ witness shows the forward assumption is inhabited, not that any inverse is
 correct. The results quantify over all other deterministic oracle answers.
 The exhaustion mutant is returning any successful counter with zero tries.
 
+`UpstreamTrace` extends the audit to 42 printed roots. The reference computes
+disclosures from the packet, provisioning, authorization and upstream scheme,
+not from the implementation result. A skipped invocation, a completed refusal
+or failure, and a signature are distinct observations. For any two visit lists
+with the same disclosures, all returned 65,536-byte snapshots agree, even
+when other arena data differ. `cut_then_refusal` checks ordering and
+`residue_mutant` excludes a nonzero seed byte at offset 400. These are final
+Lean values, not physical RAM, bus events, time or transport observations.
+The audit ran with fresh bridge artifacts and no forbidden dependencies.
+
 `keyed_sign_upstream` now connects the fixed-buffer signer to upstream keygen
 and signing, including `none`. `public_key_upstream` covers the 36 public
 bytes. `chunks_eq` covers every positive width, including partial tails;
@@ -87,7 +97,7 @@ The Sail investigation targets `riscv/sail-riscv` at
 `f352d8b70e2ad3d0796c3771c57a42f60138057a` with Sail 0.20.3, not the
 existing RV64 bridge. **Never install this RAM-storage fixture.**
 
-The earlier PR 231 head `70cf6d7` passed hosted blocking and audit-spec checks. The local
+PR 231 head `dc7c771` passed hosted blocking and audit-spec checks (run 49017656909). The local
 `lake build LeanNativeProofs` passed, but local Turbo `pr-verify` rejected
 the unchanged negative test `LeanNative.Tests.AxiomConeTests.coneProbeAxiom`.
 No exception was added to the verifier.
