@@ -458,7 +458,8 @@ a proof of the remaining absorption, non-final blocks or the permutation.
 
 `bash scripts/check_upstream.sh --rv32` passed 285 module roots and seven
 generated roots under the two-axiom allowlist. The validator rejected the
-18 new single-instruction changes at the gate, load and stack restore. All
+18 new single-instruction changes at the gate, load and stack restore and
+all 250 mutations in the complete run. All
 five ELF mapping tests passed. No device operation was attempted.
 
 ### Constructive verifier experiment, not part of acceptance
@@ -475,6 +476,29 @@ the whole verifier simulation and a version of `release_upstream` concluding
 `simulateQ oracle (leanSphincs.Spec.verify keys.1 demoMessage signature) = true`
 within the restricted axiom set. The pinned checkout and the accepted
 `release_upstream` statement are unchanged.
+
+The candidate is `ethereum/lean-sphincs#100`, head
+`fea4f66742b3b7f4a73436d169e38093397ede3f` in `Th0rgal/lean-sphincs`. The
+upstream `lake build` passed 8,203 jobs, including `AxiomsCheck` and
+`StatementsCheck`. The repository consistency check passed with pycryptodome
+3.23.0. Upstream's full security proofs allow `Classical.choice`; the tighter
+check here concerns `Spec.verify` and its downstream use, not all of upstream.
+
+`scripts/check_upstream.sh --constructive-verifier` selects only the exact
+candidate in `../sphincs-constructive` and builds the additional module
+`verification/UpstreamRelease.lean` in a fresh directory. It audits the
+imported verifier itself, its simulation for every key, message and signature,
+and `release_verified` for the fixed demo with the existing release premise.
+Checking this module separately against the original pin fails at the final
+comparison. No variant of that failure is accepted. The default check and
+vendored Python oracle remain on `a6d1db6`.
+
+`bash scripts/check_upstream.sh --constructive-verifier --rv32` passed with
+295 audited roots, including the three extra verifier checks and the seven
+linked fixture roots. `bash scripts/check_upstream.sh` independently passed
+the 42 common mathematical roots on the original pin. PR 100 is open and
+unmerged at this checkpoint. The full scheme build above was local, not a
+claim about hosted CI.
 
 `layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
 `l_LeanKey_Fast_Journal_target` at PC `0x60074090`, file offset `0x13ed0`,

@@ -163,10 +163,11 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
 1. Reconcile upstream's final verifier equality with the restricted axiom
    policy. The upstream verifier itself imports `Classical.choice`; the checked
    release theorem uses upstream signing and the local constructive verifier.
-   A separate candidate changes only the final byte-list comparison in the
+   Upstream PR 100 changes only the final byte-list comparison in the
    scheme and its proof twin to `decide (M = root)`, with a corresponding
    digest lemma. This removed `Classical.choice` from the verifier and allowed
-   the full release comparison in an isolated build. The candidate is not the
+   the [full release comparison](../verification/UpstreamRelease.lean) in an
+   isolated build (`check_upstream.sh --constructive-verifier`). The candidate is not the
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and

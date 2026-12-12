@@ -145,6 +145,13 @@ For the mathematical bridge, put a clean `ethereum/lean-sphincs` checkout at
 `bash scripts/check_upstream.sh` with Lean 4.36.0. This separate check imports
 the actual upstream scheme, not copied definitions. It does not test the board.
 
+For the optional [upstream verifier proof](verification/UpstreamRelease.lean),
+use a second clean checkout of `Th0rgal/lean-sphincs` at `../sphincs-constructive`,
+revision `fea4f66742b3b7f4a73436d169e38093397ede3f` (upstream PR 100). Run
+`bash scripts/check_upstream.sh --constructive-verifier` or append `--rv32`
+for the fixture checks. This candidate replaces the last root comparison with
+decidable equality. It is not the default pin or evidence of hardware execution.
+
 For the [pinned RAM fixture](receipts/host/progress.md), first build the offline
 adapter, then run `bash scripts/check_upstream.sh --rv32`. The check generates
 `linkedDispatch` for bytes extracted from the ELF and audits its dependencies.

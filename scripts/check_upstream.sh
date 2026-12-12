@@ -3,13 +3,21 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 upstream="$PWD/../lean-sphincs/formal"
 pin=$(cat refs/lean-sphincs/PIN)
+candidate=()
+if [[ ${1:-} == --constructive-verifier ]]; then
+    upstream="$PWD/../sphincs-constructive/formal"
+    pin=fea4f66742b3b7f4a73436d169e38093397ede3f
+    candidate=(UpstreamRelease)
+    shift
+fi
 if [[ $(git -C "$upstream" rev-parse HEAD) != "$pin" || -n $(git -C "$upstream" status --porcelain -- .) ]]; then
-    echo "Expected clean sibling lean-sphincs/formal at $pin" >&2
+    echo "Expected clean $upstream at $pin" >&2
     exit 1
 fi
+echo "Checking $upstream at $pin"
 export LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-2}
 extra=()
-if [[ ${1:-} == --rv32 ]]; then
+if [[ $# == 1 && $1 == --rv32 ]]; then
     (cd ../lean-native && lake build LeanNative.Semantics.RV32Memory)
     extra=(RV32Target AcknowledgeValue RV32Preserved RV32Acknowledge RV32Coherent RV32Wipe RV32Dispatch RV32Frame RV32Complete
            RV32FinishFrame RV32Admission RV32CheckedAdmission RV32BoxCall RV32Ticket
@@ -31,7 +39,7 @@ if [[ ${1:-} == --rv32 ]]; then
            RV32FourthGate RV32FifthGate RV32MoreReads RV32FiveBytes RV32InputOffsets
            RV32SixthGate RV32SixthLoad RV32SixthRead)
 elif (( $# )); then
-    echo 'Usage: check_upstream.sh [--rv32]' >&2
+    echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2
 fi
 lake build Spec.Fast.Sign Spec.Correct.Lists
@@ -46,7 +54,7 @@ if (( ${#extra[@]} )); then
 fi
 for module in Upstream UpstreamShake Oracle ChunkStep Chunks UpstreamWots UpstreamTrees \
               UpstreamIndex UpstreamSign UpstreamKeygen UpstreamVerify Arena UpstreamDevice UpstreamTrace \
-              "${extra[@]}"; do
+              "${candidate[@]}" "${extra[@]}"; do
     source="verification/$module.lean"
     lean -DwarningAsError=true -o "$build/verification/$module.olean" "$source" | tee "$build/report"
     grep -q '^#print axioms ' "$source"
