@@ -81,6 +81,10 @@ device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readbac
 - `tree_spec` proves the fast builder packs all reference WOTS leaves and parent
   rows and copies the exact root. `path_spec` reads that packed tree, proving the
   authentication bytes and preservation outside a disjoint, bounded destination.
+- `keygen_spec` proves standard key generation from the 32 seed bytes, including
+  the kept tree, eight surrogates, final root, clear flag and unchanged message.
+  `public_key` relates the two public fields to the reference 36-byte key.
+  `keyed_selection` composes key generation with the randomizer search.
 - `randomizer_spec`: given the stored standard key fields and a clear error flag, the
   fast signer selects the same first acceptable randomizer, leaf and FORS indices as
   `LeanKey.randomizer`, or fails after the same 2^32 attempts. This covers the initial

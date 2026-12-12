@@ -18,7 +18,7 @@ lean_lib «Spec» where
     `Spec.Correct.Merkle, `Spec.Correct.Fors, `Spec.Correct.Layers, `Spec.Correct, `Spec.Wallet, `Spec.Emission, `Spec.Fast.Linear, `Spec.Fast.Loops, `Spec.Fast.Permute, `Spec.Fast.Frame, `Spec.Fast.Blocks, `Spec.Fast.Absorb, `Spec.Fast.Sponge, `Spec.Fast.Chain, `Spec.Fast.Work, `Spec.Fast.Demo,
     `Spec.Fast.Address, `Spec.Fast.Secrets, `Spec.Fast.Index, `Spec.Fast.Inputs,
     `Spec.Fast.Counter, `Spec.Fast.Search, `Spec.Fast.Digits, `Spec.Fast.Wots,
-    `Spec.Fast.Path, `Spec.Fast.Tree, `Spec.Fast.Journal,
+    `Spec.Fast.Path, `Spec.Fast.Tree, `Spec.Fast.Root, `Spec.Fast.Journal,
     `Spec.Fast.Device, `Spec.Fast.Dispatch]
   precompileModules := false
 

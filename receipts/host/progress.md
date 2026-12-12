@@ -1,5 +1,23 @@
 # DGX checkpoint, 2026-12-12
 
+## Standard key generation and first signing step
+
+`Spec.Fast.Root` checks the exact seed expansion, kept tree, eight surrogate
+hashes, key layout, clear flag and preservation of the 36-byte message for
+arbitrary initial arena contents. `public_key` and `keyed_selection` compare
+the public key and subsequent bounded search with the local Lean reference.
+This does not prove upstream equivalence, complete signature assembly or execution
+on the board. The 425-artifact turbo build (`4c47bda35c77..`) passed, as did
+`python3 scripts/axiom_audit.py --check` for 488 declarations with only
+`propext` and `Quot.sound`.
+
+Fetched all three upstream main branches, unchanged from the pins below.
+After exposing `extendRoot`, the short RV32, adapter and public probe scripts
+passed. The signer object, ELF and flat image match the Merkle leaves receipt;
+the RAM fixture ELF matches the linked startup receipt. The probe UF2 still hashes
+to `ccbe97c51e3c3c3098125d14c453a5ebefc5abbc7e7948ebd6073ac7b55f53e1`.
+No device interaction, boot or repeat upload.
+
 ## Linked startup and journal admission
 
 `bash plugins/bao1x/offline/adapter.sh` passed with `adapter.o` SHA256

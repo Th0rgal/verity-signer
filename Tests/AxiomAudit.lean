@@ -50,6 +50,7 @@ import Spec.Fast.Digits
 import Spec.Fast.Wots
 import Spec.Fast.Path
 import Spec.Fast.Tree
+import Spec.Fast.Root
 import Spec.Fast.Inputs
 import Spec.Fast.Journal
 import Spec.Fast.Device
@@ -501,6 +502,15 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.tree_header
 #print axioms Spec.Fast.levels_loop
 #print axioms Spec.Fast.tree_spec
+#print axioms Spec.Fast.root_step
+#print axioms Spec.Fast.extend_root
+#print axioms Spec.Fast.key_prefix
+#print axioms Spec.Fast.expand_key
+#print axioms Spec.Fast.chunk_bytes
+#print axioms Spec.Fast.add_surrogates
+#print axioms Spec.Fast.keygen_spec
+#print axioms Spec.Fast.public_key
+#print axioms Spec.Fast.keyed_selection
 #print axioms Spec.Fast.context_writes
 #print axioms Spec.Fast.Writes.extend
 #print axioms Spec.Fast.randomizer_input

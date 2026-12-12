@@ -37,7 +37,7 @@ def pathF (s : Buf) (base width leaf dst height level : UInt32) : Buf :=
 termination_by height.toNat - level.toNat
 decreasing_by exact put_dec more
 
-private def extendRoot (s : Buf) (index : UInt32) : Buf :=
+def extendRoot (s : Buf) (index : UInt32) : Buf :=
   if more : index < 8 then
     let s := address s 2 0 2 0 (11 + index) 0
     let s := copy (copy s 610 740 18) (3900 + 18 * index) 758 18
