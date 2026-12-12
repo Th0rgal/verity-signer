@@ -43,6 +43,7 @@ import Spec.Fast.Demo
 import Tests.Demo
 import Spec.Fast.Address
 import Spec.Fast.Secrets
+import Spec.Fast.Index
 import Spec.Fast.Journal
 import Spec.Fast.Device
 import Tests.Journal
@@ -448,6 +449,9 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.secret_stream
 #print axioms Spec.Fast.wots_secrets
 #print axioms Spec.Fast.fors_secrets
+#print axioms Spec.Fast.index_bytes
+#print axioms Spec.Fast.index_bound
+#print axioms Spec.Fast.index_digest
 #print axioms Spec.Fast.Journal.standard_limit
 #print axioms Spec.Fast.Journal.recovery
 #print axioms Spec.Fast.Journal.decision
