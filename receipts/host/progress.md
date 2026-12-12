@@ -416,6 +416,33 @@ and the second zero fill. `bash scripts/check_upstream.sh --rv32` passed
 with 257 module roots and seven linked roots using only `propext` and
 `Quot.sound`. All five ELF mapping tests passed. No silicon claim.
 
+### Five keygen input bytes
+
+`FiveBytes.dispatch` specializes to the same `32c56c70` fixture through
+`linkedDispatch`. From `0x60064396`, the accepted run takes 19 modeled
+instructions for the third byte, then 17 and 18 for the next two. At
+`0x600642ba`, `s8`, `s3`, the word at `sp + 12`, `s0` and `s4` hold the
+zero-extended `Fast.inB` values for positions zero through four. The proved
+postcondition includes the represented arena, original state-lane words,
+and exact register and memory transitions. The refusal result is unchanged.
+
+`ThirdRead.refines` checks both entry PCs, including the zero store from
+`x0`. `MoreReads.refines` covers both successive load-or-zero decisions.
+`InputOffsets.fifth_read` recovers the offset words 5, 6, 7 at stack slots
+108, 104, 112 and the region base index and length at 116 and 120 from the
+actual prior stores. These are not new initial memory assumptions. Only the
+first two bytes have a composed arbitrary-lane proof from the index step.
+Positions five through seven, padding, lane XOR and subsequent crypto remain
+open on this machine path.
+
+With Lean 4.36.0, `bash scripts/check_upstream.sh --rv32` rebuilt 278 module
+roots and seven generated roots within `{propext, Quot.sound}`. The final
+run started after the module list was fixed; an earlier run interrupted by
+an edit to the running script was discarded. `python3 scripts/validate_rv32_ack.py`
+rejected all 232 changes, including 20 new mutations to the third, fourth
+and fifth input gates, stores and zero paths. The five mapping tests passed.
+No device operation was attempted.
+
 `layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
 `l_LeanKey_Fast_Journal_target` at PC `0x60074090`, file offset `0x13ed0`,
 `33b5a5008280` (`sltu a0,a1,a0; c.jr ra`). `linkedTarget` and

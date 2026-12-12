@@ -87,14 +87,17 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   for arbitrary represented data. [Dispatcher composition](../verification/RV32LaneDispatch.lean)
   establishes the path to `0x60064212` for the first lane. `StateRead.live`
   identifies the region, final-block flag and byte offsets for the next step.
-* [Input read](../verification/RV32SecondRead.lean): the authorized path
-  reaches `0x60064396` with the first two bytes of the keygen hash input in `s8` and `s3`.
+* [Input read](../verification/RV32FiveBytes.lean): the authorized path
+  reaches `0x600642ba` with five bytes of the keygen hash input in `s8`,
+  `s3`, the word at `sp + 12`, `s0` and `s4`. The [remaining offsets](../verification/RV32InputOffsets.lean)
+  are preserved in stack words, not assumed as preconditions.
   From the lane index step with the sample stack, `linkedInputRead` covers
   every active lane, any represented arena and any final-block region.
-  Both bytes match `Fast.rdz`, including zero at and beyond the region end.
+  Its first two bytes match `Fast.rdz`, including zero at and beyond the region end.
   At offset 72 the SHAKE domain byte is still pending. Five load sites share
-  a [bounds and value proof](../verification/RV32RegionValue.lean), but the
-  continuous execution proof has reached only the first two.
+  a [bounds and value proof](../verification/RV32RegionValue.lean). Separate
+  [third](../verification/RV32ThirdRead.lean) and [fourth and fifth](../verification/RV32MoreReads.lean)
+  proofs also cover zero fill given their entry registers and stack permissions.
   `check_upstream.sh --rv32` specializes the dispatcher to the ELF fetch witness.
   This still trusts extraction, loading and the partial RV32 model.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
@@ -161,8 +164,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    release theorem uses upstream signing and the local constructive verifier.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen from `0x60064396` and the zero-fill
-   alternative at `0x60064252` through the other six input bytes, padding, lane
+   the outer caller ABI. Continue keygen from `0x600642ba` and the zero-fill
+   alternative at `0x600643d8` through the other three input bytes, padding, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`
    to its return. Cover
    verification, internal failures and the remaining runtime.
