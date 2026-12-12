@@ -1,5 +1,9 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Carson-sponge": "verification/RV32SpongeFrame.lean (completed)",
+  "Godel-sponge": "verification/RV32SpongeSetup.lean (completed)",
+  "Curie-clear": "verification/RV32Memset.lean (completed)",
+  "Galileo-clear": "scripts/validate_rv32_ack.py, sponge clear and memset (completed)",
   "Godel-shake": "verification/RV32ShakeEntry.lean (completed)",
   "Curie-domain": "verification/RV32DomainStore.lean and RV32DomainValue.lean (completed)",
   "Galileo-seed": "scripts/validate_rv32_ack.py, keygen through SHAKE entry (completed)",

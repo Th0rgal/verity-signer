@@ -71,6 +71,14 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   the address call, domain initialization and seed copy to the first
   `sponge` entry at `0x60064dd6`. The represented arena and arguments match
   the first hash in `keygenF`. The callee has not yet executed at this PC.
+* [First block](../verification/RV32FirstBlock.lean): `dispatch` starts at
+  `completeDemo` for arbitrary represented arenas and initial counters. It
+  reaches either the exact refusal return or the first `xorLanes` call at
+  `0x600640ee`. The accepted path includes the 80-byte sponge frame, 199
+  runtime calls, the checked `__wrap_memset` loop and the short-input branch.
+  The resulting arena agrees byte for byte with `zeroF` on the prepared input.
+  `check_upstream.sh --rv32` specializes this theorem to the ELF fetch witness.
+  This still trusts extraction, loading and the partial RV32 model.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -133,8 +141,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    release theorem uses upstream signing and the local constructive verifier.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen from `0x60064dd6` through the
-   200-byte lane clear, absorption, permutation, squeeze and tree construction. Connect `signF`
+   the outer caller ABI. Continue keygen from `0x600640ee` through lane
+   absorption, permutation, squeeze and tree construction. Connect `signF`
    to its return. Cover
    verification, internal failures and the remaining runtime.
    Account for stack residues and all loads

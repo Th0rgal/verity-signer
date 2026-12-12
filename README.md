@@ -17,6 +17,7 @@ LeanKey targets the standard profile of ethereum/lean-sphincs on the Baochip-1x 
 | [RV32 dispatch](verification/RV32Dispatch.lean), [Sail checks](receipts/sail/README.md) | Linked journal helpers, counter checks, selected ISA comparisons and remaining assumptions |
 | [Linked decision](verification/RV32Decision.lean) | From `completeDemo` entry to the linked `keygenF` entry or refusal return, for all initial counter pairs |
 | [Keygen prefix](verification/RV32AddressEntry.lean), [address](verification/RV32Address.lean), [sponge entry](verification/RV32KeygenSponge.lean) | Through the first sponge call, including the tree bound, domain bytes, seed copy and packed region arguments. |
+| [First block](verification/RV32FirstBlock.lean), [lane clear](verification/RV32SpongeClear.lean) | From `completeDemo` to the refusal return or the first `xorLanes` entry with the exact arena and padding arguments. |
 | [Crypto returns](verification/RV32CryptoReturn.lean) | Separate return-site proofs for both flag checks, failure cleanup and success transfers. Not full keygen or signing. |
 | [Linked release](verification/RV32Release.lean), [arena scrubber](verification/RV32Seal.lean) | From the signing return site through both cleanup paths and caller return. Assumes the signer's output and live frame, not that signing produced an authorized signature. |
 | [Authorization](verification/RV32Authorized.lean), [refusal](verification/RV32Denied.lean) | Fixed demo only. Denied calls return the cleared arena with one error byte, preserving the caller ABI but leaving stack spills. |
@@ -141,6 +142,12 @@ For the mathematical bridge, put a clean `ethereum/lean-sphincs` checkout at
 `../lean-sphincs` at the revision in `refs/lean-sphincs/PIN`. Run
 `bash scripts/check_upstream.sh` with Lean 4.36.0. This separate check imports
 the actual upstream scheme, not copied definitions. It does not test the board.
+
+For the [pinned RAM fixture](receipts/host/progress.md), first build the offline
+adapter, then run `bash scripts/check_upstream.sh --rv32`. The check generates
+`linkedDispatch` for bytes extracted from the ELF and audits its dependencies.
+Run `python3 scripts/validate_rv32_ack.py` separately for byte mutations.
+Do not install this fixture. It uses simulated storage.
 
 The host client in `scripts/device_sign.py` sends one request with no retry. It checks the
 pinned Python verifier and verifies the entire signature before output. Prefer `--output signature.bin`

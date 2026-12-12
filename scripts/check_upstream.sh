@@ -21,7 +21,9 @@ if [[ ${1:-} == --rv32 ]]; then
            RV32SealSuffix RV32SealBody RV32Seal RV32Release RV32TreeStore RV32TreeDomain
            RV32CopyBlock RV32AddressCopy RV32AddressFrame RV32AddressSetup RV32AddressFields
            RV32PutWord RV32PutDomain RV32AddressTail RV32Address RV32SeedBlock
-           RV32DomainStore RV32DomainValue RV32ShakeEntry RV32KeygenSponge)
+           RV32DomainStore RV32DomainValue RV32ShakeEntry RV32KeygenSponge
+           RV32BoxSeries RV32ZeroLanes RV32SpongeFrame RV32SpongeSetup RV32Memset RV32SpongeClear
+           RV32AbsorbCall RV32ShortAbsorb RV32FirstBlock)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--rv32]' >&2
     exit 2
@@ -48,3 +50,6 @@ for module in Upstream UpstreamShake Oracle ChunkStep Chunks UpstreamWots Upstre
             -e "'$root' does not depend on any axioms" "$build/report" || exit 1
     done < <(sed -n 's/^#print axioms //p' "$source")
 done
+if (( ${#extra[@]} )); then
+    python3 scripts/validate_rv32_ack.py --bridge
+fi

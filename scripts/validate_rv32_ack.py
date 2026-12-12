@@ -10,7 +10,8 @@ from validate_rv32_target import DEFAULT, ROOT, extract
 
 PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32AddressFields', 'RV32PutWord', 'RV32DomainStore',
-                  'RV32SeedBlock', 'RV32ShakeEntry']
+                  'RV32SeedBlock', 'RV32ShakeEntry', 'RV32SpongeFrame', 'RV32SpongeSetup',
+                  'RV32BoxSeries', 'RV32Memset', 'RV32AbsorbCall']
 
 
 def check_axioms(output, roots):
@@ -89,7 +90,8 @@ theorem linkedWipe : entry = {pc} ∧ image = {list(code)} := by decide +kernel
 
 
 def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=False,
-               extended_mutant=None, *, keygen_pc, keygen_code, address_pc, address_code, seal_pc, seal_code, sign_pc):
+               extended_mutant=None, *, keygen_pc, keygen_code, address_pc, address_code, seal_pc,
+               seal_code, sign_pc, sponge_pc, sponge_code, memset_pc, memset_code, bridge=False):
     extended = not mutant or extended_mutant is not None
     imports = ('import verification.RV32KeygenFrame\nimport verification.RV32KeygenInit\n'
                'import verification.RV32CryptoReject\nimport verification.RV32Reject\n'
@@ -102,6 +104,8 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
                if extended else '')
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
+    if bridge:
+        imports += 'import verification.RV32FirstBlock\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -112,6 +116,7 @@ def linkedBody : List UInt8 := {list(body)}
 def linkedFinish : List (List UInt8) := {chunks(finish_code)}
 def linkedAddress : List (List UInt8) := {chunks(address_code)}
 def linkedKeygen : List (List UInt8) := {chunks(keygen_code)}
+def linkedSponge : List (List UInt8) := {chunks(sponge_code)}
 def witness : Fetch := fun addr =>
   if {finish_pc} ≤ addr ∧ addr < {finish_pc + len(finish_code)} then
     let offset := (addr - {finish_pc}).toNat
@@ -124,6 +129,11 @@ def witness : Fetch := fun addr =>
   else if {address_pc} ≤ addr ∧ addr < {address_pc + len(address_code)} then
     let offset := (addr - {address_pc}).toNat
     (linkedAddress[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
+  else if {sponge_pc} ≤ addr ∧ addr < {sponge_pc + len(sponge_code)} then
+    let offset := (addr - {sponge_pc}).toNat
+    (linkedSponge[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
+  else if {memset_pc} ≤ addr ∧ addr < {memset_pc + len(memset_code)} then
+    ({list(memset_code)} : List UInt8)[(addr - {memset_pc}).toNat]?
   else if addr < {base} then ({list(box_code)} : List UInt8)[(addr - {box_pc}).toNat]?
   else linkedBody[(addr - {base}).toNat]?
 theorem linkedFrame : Frame.entry = {base} ∧ Frame.finishPC = {finish_pc} ∧
@@ -177,6 +187,12 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             ('sealFooter', '0x60066078', 'SealFrame.footer'),
             ('domain', 'DomainStore.entry', 'DomainStore.image'),
             ('shake', 'ShakeEntry.entry', 'ShakeEntry.image'),
+            ('spongeFrame', 'SpongeFrame.entry', 'SpongeFrame.header'),
+            ('spongeSetup', 'SpongeSetup.entry', 'SpongeSetup.image'),
+            ('memsetCall', 'BoxSeries.entry', 'BoxSeries.image'),
+            ('memset', 'Memset.entry', 'Memset.image'),
+            ('blockTest', 'AbsorbCall.entry', 'AbsorbCall.test'),
+            ('shortBlock', 'AbsorbCall.short', 'AbsorbCall.image'),
         ]:
             definitions = [image] if pc.startswith('0x') else [pc, image]
             certificates[name] = (
@@ -209,12 +225,30 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             certificates[f'copy{index}'] = (f'CopyBlock.Code witness {index}', 'decide +kernel')
         for index in range(32):
             certificates[f'seed{index}'] = (f'SeedBlock.Code witness {index}', 'decide +kernel')
+        for index in range(199):
+            certificates[f'box{index}'] = (f'BoxSeries.Code witness {index}', 'decide +kernel')
         for name, (claim, proof) in certificates.items():
             if extended_mutant is None or name == extended_mutant:
                 if name == 'domain':
                     source += '\nset_option maxRecDepth 4096 in\nset_option maxHeartbeats 2000000 in\n'
                 source += f'\ntheorem linked_{name} : {claim} := by\n  {proof}\n'
     if not mutant:
+        source += '''
+private theorem extendBoxes {n : Nat}
+    (prior : ∀ i < n, BoxSeries.Code witness i) (current : BoxSeries.Code witness n) :
+    ∀ i < n + 1, BoxSeries.Code witness i := by
+  intro i bound
+  rcases Nat.lt_succ_iff_lt_or_eq.mp bound with lt | rfl
+  · exact prior i lt
+  · exact current
+private theorem boxes0 : ∀ i < 0, BoxSeries.Code witness i := by omega
+'''
+        for start in range(0, 199, 16):
+            stop = min(start + 16, 199)
+            proof = f'boxes{start}'
+            for index in range(start, stop):
+                proof = f'(extendBoxes {proof} linked_box{index})'
+            source += f'private theorem boxes{stop} : ∀ i < {stop}, BoxSeries.Code witness i := {proof}\n'
         for count, namespace, prefix, theorem in [(36, 'Message', 'message', 'linkedMessages'),
                                                    (18, 'CopyBlock', 'copy', 'linkedCopies'),
                                                    (32, 'SeedBlock', 'seed', 'linkedSeeds')]:
@@ -246,6 +280,10 @@ theorem simultaneous : Message.Layout witness ∧ Reject.Layout witness ∧
     Loaded witness TreeStore.entry TreeStore.image ∧
     Loaded witness DomainStore.entry DomainStore.image ∧
     (∀ index : Fin 32, SeedBlock.Code witness index.val) ∧ Loaded witness ShakeEntry.entry ShakeEntry.image ∧
+    Loaded witness SpongeFrame.entry SpongeFrame.header ∧ Loaded witness SpongeSetup.entry SpongeSetup.image ∧
+    (∀ i : Fin 199, BoxSeries.Code witness i.val) ∧ Loaded witness BoxSeries.entry BoxSeries.image ∧
+    Loaded witness Memset.entry Memset.image ∧
+    Loaded witness AbsorbCall.entry AbsorbCall.test ∧ Loaded witness AbsorbCall.short AbsorbCall.image ∧
     ''' + claims + ''' ∧ (∀ index : Fin 18, CopyBlock.Code witness index.val) := by
   refine ⟨⟨⟨?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_,
     linked_header, linkedMessages, linked_ticket⟩,
@@ -253,7 +291,9 @@ theorem simultaneous : Message.Layout witness ∧ Reject.Layout witness ∧
        linked_call60073f76, linked_suffixTail⟩, linked_common, linked_stale, linked_jump, linked_restore⟩,
     linked_keygen.1, linked_frame, linked_init.1, linked_crypto, linked_flag, linked_seal.1, linked_sign.1,
     linked_sealHeader, linked_sealStart, linked_sealPrefix, linked_sealMiddle, linked_sealSuffix,
-    linked_sealFooter, linked_sealTrap, linked_tree, linked_domain, linkedSeeds, linked_shake, linkedAddressLayout⟩
+    linked_sealFooter, linked_sealTrap, linked_tree, linked_domain, linkedSeeds, linked_shake,
+    linked_spongeFrame, linked_spongeSetup, (fun i => boxes199 i.val i.isLt),
+    linked_memsetCall, linked_memset, linked_blockTest, linked_shortBlock, linkedAddressLayout⟩
   all_goals
     simp only [Loaded, Coherent.image, Wipe.image, Wipe.boxBytes, Coherent.entry, Wipe.entry,
       Wipe.boxPC, Frame.entry, Frame.header, Frame.restore, Frame.ret, Frame.tailJump,
@@ -262,14 +302,46 @@ theorem simultaneous : Message.Layout witness ∧ Reject.Layout witness ∧
     repeat' first | apply And.intro | exact True.intro | decide +kernel
 #print axioms simultaneous
 '''
+    if bridge:
+        source += '''
+theorem linkedFirstBlock : FirstBlock.Code witness := by
+  have runtime := simultaneous.1.frame.wipe.runtime
+  refine ⟨simultaneous.1, simultaneous.2.1, linked_keygen.1, linked_frame, linked_init.1,
+    ⟨⟨linked_addressHeader, linked_addressSetup, linkedCopies,
+      ⟨runtime, linked_layer, linked_tree, linked_kind, ?_⟩, linked_addressFooter⟩,
+      linked_domain, linkedSeeds, linked_shake⟩,
+    ⟨linked_spongeFrame, linked_spongeSetup, runtime, fun i => boxes199 i.val i.isLt,
+      linked_memsetCall, linked_memset⟩, linked_blockTest, linked_shortBlock⟩
+  intro block
+  cases block
+  · exact linked_leaf
+  · exact linked_word2
+  · exact linked_word3
+
+open LeanNative LeanKey.Fast LeanKey.Upstream _root_.Spec.Fast in
+theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
+    (regs : Frame.Regs) (stack : FirstBlock.Stack allowed regs) (data : RV32Memory.Bytes)
+    (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
+    ∃ steps final, RV32Memory.run witness allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
+      (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
+        FirstBlock.AtXor regs data input final ∨
+       ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
+        RefusalReturn regs data final) :=
+  FirstBlock.dispatch linkedFirstBlock allowed permits regs stack data input rep ptr
+#print axioms linkedFirstBlock
+#print axioms linkedDispatch
+'''
     output = check_source(env, source, mutant)
     if not mutant:
         check_axioms(output, ['simultaneous'])
+    if bridge:
+        check_axioms(output, ['linkedFirstBlock', 'linkedDispatch'])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('elf', nargs='?', default=DEFAULT, type=Path)
+    parser.add_argument('--bridge', action='store_true', help='use the freshly built upstream bridge in LEAN_PATH')
     args = parser.parse_args()
     digest, pc, offset, code = extract(args.elf, 'l_LeanKey_Fast_Journal_acknowledge', 56)
     print(f'ELF SHA256 {digest} PC={pc:#x} file={offset:#x} bytes={code.hex()}')
@@ -296,9 +368,16 @@ def main():
     keygen_digest, keygen_pc, _, keygen_body = extract(args.elf, 'l_LeanKey_Fast_keygenF', 0x31da)
     if keygen_digest != digest or keygen_pc != 0x60070830:
         raise SystemExit('unexpected keygenF mapping or ELF changed between extractions')
-    sponge_digest, sponge_pc, _, _ = extract(args.elf, 'l_LeanKey_Fast_sponge', 0xba0, binding='LOCAL')
+    sponge_digest, sponge_pc, _, sponge_body = extract(args.elf, 'l_LeanKey_Fast_sponge', 0xba0, binding='LOCAL')
     if sponge_digest != digest or sponge_pc != 0x60064dd6:
         raise SystemExit('unexpected sponge mapping or ELF changed between extractions')
+    sponge_prefix = sponge_body[:0x600657e0 - sponge_pc]
+    xor_digest, xor_pc, _, _ = extract(args.elf, 'l_LeanKey_Fast_xorLanes', 0xce8, binding='LOCAL')
+    if xor_digest != digest or xor_pc != 0x600640ee:
+        raise SystemExit('unexpected xorLanes mapping or ELF changed between extractions')
+    memset_digest, memset_pc, _, memset_code = extract(args.elf, '__wrap_memset', 42)
+    if memset_digest != digest or memset_pc != 0x6007423a:
+        raise SystemExit('unexpected __wrap_memset mapping or ELF changed between extractions')
     if finish_pc != 0x60073a9c:
         raise SystemExit('unexpected finishDemo mapping')
     finish_code = finish_body
@@ -311,11 +390,16 @@ def main():
         raise SystemExit('ELF changed while extracting address or signF')
     keygen_prefix = keygen_body[:0x60070dd8 - keygen_pc]
     keygen = dict(keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,
-                  address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc)
+                  address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc,
+                  sponge_pc=sponge_pc, sponge_code=sponge_prefix, memset_pc=memset_pc, memset_code=memset_code)
     print(f'Finish PC={finish_pc:#x} file={finish_offset:#x} bytes={finish_code.hex()}')
     print(f'Box PC={box_pc:#x} file={box_offset:#x} bytes={box_code.hex()}')
     print(f'Wipe PC={wipe_pc:#x} file={start + wipe_pc - base:#x} bytes={wipe_code.hex()}')
     native = ROOT.parent / 'lean-native'
+    if args.bridge:
+        bind_frame(os.environ.copy(), base, body, box_pc, box_code, finish_pc, finish_code,
+                   bridge=True, **keygen)
+        return
     for repo, module in [(native, 'LeanNative.Semantics.RV32Memory'), (ROOT, 'Spec.Fast.Journal')]:
         subprocess.run(['lake', 'build', module], cwd=repo, check=True,
                        env=dict(os.environ, LEAN_NUM_THREADS='2'))
@@ -336,6 +420,29 @@ def main():
         bind_coherent(env, coherent_pc, coherent_code)
         bind_wipe(env, box_pc, box_code, wipe_pc, wipe_code)
         bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, **keygen)
+        for changed_pc, certificate in [
+            (0x6006577c, 'blockTest'), (0x60065780, 'blockTest'),
+            (0x600657ca, 'shortBlock'), (0x600657d6, 'shortBlock'), (0x600657df, 'shortBlock'),
+            (0x60064dd6, 'spongeFrame'), (0x60064df0, 'spongeFrame'),
+            (0x60064df4, 'spongeSetup'), (0x60064e12, 'spongeSetup'),
+            (0x60064e16, 'box0'), (0x60064e16 + 12 * 99 + 6, 'box99'),
+            (0x60065768, 'box198'), (0x6006576c, 'memsetCall'),
+            (0x6006576e, 'memsetCall'), (0x60065770, 'memsetCall'), (0x60065779, 'memsetCall'),
+            (0x60074248, 'memset'), (0x6007424e, 'memset'), (0x60074254, 'memset'),
+            (0x60074256, 'memset'), (0x6007425c, 'memset'), (0x6007425e, 'memset'),
+            (0x60074260, 'memset'), (0x60074263, 'memset'),
+        ]:
+            if certificate == 'memset':
+                altered = bytearray(memset_code)
+                altered[changed_pc - memset_pc] ^= 0x10
+                mutation = dict(memset_code=altered)
+            else:
+                altered = bytearray(sponge_prefix)
+                altered[changed_pc - sponge_pc] ^= 0x10
+                mutation = dict(sponge_code=altered)
+            bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=True,
+                       extended_mutant=certificate, **(keygen | mutation))
+            print(f'PASS rejected changed {certificate} byte at {changed_pc:#x}')
         for pc_changed, certificate in [
             (0x60065a6c, 'addressHeader'), (0x60065a7e, 'addressHeader'),
             (0x60065a84, 'addressSetup'), (0x60065aa2, 'addressSetup'),
