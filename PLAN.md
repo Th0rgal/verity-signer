@@ -1,6 +1,6 @@
 # LeanKey signer migration
 
-Target Dabao KAX62A with the standard user profile of ethereum/lean-sphincs at `f074aa8c807d3bab6230e79014761469d35a54ca`. The byte-level Lean definitions govern compatibility. The Python oracle lives in `evm/sphincs.py`. [Scheme](refs/lean-sphincs/formal/Scheme/Spec.lean) · [Known answers](refs/lean-sphincs/formal/Tests/Spec.lean)
+Target Dabao KAX62A with the standard user profile of ethereum/lean-sphincs at `a6d1db60a25539857124079b45ddc0c08d9fca65`. The byte-level Lean definitions govern compatibility. The Python oracle lives in `evm/sphincs.py`. [Scheme](refs/lean-sphincs/formal/Scheme/Spec.lean) · [Known answers](refs/lean-sphincs/formal/Tests/Spec.lean)
 
 ## Starting point
 

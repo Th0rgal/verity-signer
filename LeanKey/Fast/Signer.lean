@@ -3,7 +3,7 @@ import LeanKey.Fast.Wots
 
 namespace LeanKey.Fast
 
-private def leavesF (s : Buf) (layer tree base count index : UInt32) : Buf :=
+def leavesF (s : Buf) (layer tree base count index : UInt32) : Buf :=
   if more : index < count then
     let s := wotsPkF s layer tree index (base + 18 * index)
     leavesF s layer tree base count (index + 1)
@@ -11,7 +11,7 @@ private def leavesF (s : Buf) (layer tree base count index : UInt32) : Buf :=
 termination_by count.toNat - index.toNat
 decreasing_by exact put_dec more
 
-private def parentsF (s : Buf) (base width index : UInt32) : Buf :=
+def parentsF (s : Buf) (base width index : UInt32) : Buf :=
   if more : index < width then
     let s := copy (put32 s 736 index) (base + 36 * index) 740 36
     let s := hashAt s 700 76 (base + 36 * width + 18 * index)
@@ -20,7 +20,7 @@ private def parentsF (s : Buf) (base width index : UInt32) : Buf :=
 termination_by width.toNat - index.toNat
 decreasing_by exact put_dec more
 
-private def levelsF (s : Buf) (layer tree base width height level : UInt32) : Buf :=
+def levelsF (s : Buf) (layer tree base width height level : UInt32) : Buf :=
   if more : level < height then
     let s := address s layer tree 2 0 (level + 1) 0
     let s := parentsF s base (width >>> 1) 0
@@ -29,7 +29,7 @@ private def levelsF (s : Buf) (layer tree base width height level : UInt32) : Bu
 termination_by height.toNat - level.toNat
 decreasing_by exact put_dec more
 
-private def pathF (s : Buf) (base width leaf dst height level : UInt32) : Buf :=
+def pathF (s : Buf) (base width leaf dst height level : UInt32) : Buf :=
   if more : level < height then
     let s := copy s (base + 18 * (leaf ^^^ 1)) dst 18
     pathF s (base + 18 * width) (width >>> 1) (leaf >>> 1) (dst + 18) height (level + 1)

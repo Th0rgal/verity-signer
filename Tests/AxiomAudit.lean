@@ -48,6 +48,8 @@ import Spec.Fast.Counter
 import Spec.Fast.Search
 import Spec.Fast.Digits
 import Spec.Fast.Wots
+import Spec.Fast.Path
+import Spec.Fast.Tree
 import Spec.Fast.Inputs
 import Spec.Fast.Journal
 import Spec.Fast.Device
@@ -488,6 +490,12 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.wots_sign_spec
 #print axioms Spec.Fast.wots_pk_spec
 #print axioms Spec.Fast.wots_verified
+#print axioms Spec.Fast.Packed.transfer
+#print axioms Spec.Fast.path_loop
+#print axioms Spec.Fast.path_spec
+#print axioms Spec.Fast.Row.extend
+#print axioms Spec.Fast.leaves_loop
+#print axioms Spec.Fast.leaves_spec
 #print axioms Spec.Fast.context_writes
 #print axioms Spec.Fast.Writes.extend
 #print axioms Spec.Fast.randomizer_input

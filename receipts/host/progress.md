@@ -1,5 +1,27 @@
 # DGX checkpoint, 2026-12-12
 
+## Merkle leaves and authentication paths
+
+Updated lean-sphincs to `a6d1db60a25539857124079b45ddc0c08d9fca65` (CI changes
+only, six pinned file hashes unchanged). Used lean-native
+`b393177b82659de01014e83f2f5b37c35ff841f2` and turbo-lean
+`c37b8c79c55054006e176c42d434d62c739fd94c` (release binary SHA256
+`c1c1eacacd59047fd514fc0a9dc4ab7862ba422fe387308b2d3523194ba5ceb9`).
+Turbo built 419 artifacts (`7a9797d6ba76..`). The audit passed 474 declarations
+within `{propext, Quot.sound}`. `leaves_spec` supplies the bottom row;
+`path_spec` needs all rows already packed. The parent builder connecting these
+theorems is not yet proved. No physical device interaction.
+
+`run.sh` and `adapter.sh` passed the short RV32 checks, including 512 bit flips,
+33 interrupted record writes and the simulated trap wipe. The flat image changed
+after exposing the tree loops. Earlier full signing results do not cover this build.
+
+```text
+8cc9516220d3d4a52ffbc27d1b4fe87b7e72e1b4b99311a536942c823eeed7f3  signer.o
+e1e753a657a49725f9140ab465e261aedcbf436153336f0ba0556aa51f45ced2  chain.bin
+133f18dfc12eac86a8466a5119540326b4a067ab255b0f14d453c31c31437030  chain.elf
+```
+
 ## WOTS+C refinement
 
 `Spec.Fast.Wots` proves the single-slot frame, in-place 36-chain loop, SHAKE starts,
