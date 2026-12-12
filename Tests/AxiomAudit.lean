@@ -178,6 +178,7 @@ import Spec.Fast.Chain
 #print axioms LeanKey.Protocol.life_accounted
 #print axioms LeanKey.Protocol.authorized_only
 #print axioms LeanKey.Protocol.history_step
+#print axioms LeanKey.Protocol.within_limit
 #print axioms LeanKey.Protocol.history_after
 #print axioms LeanKey.Protocol.confirmed_only
 #print axioms LeanKey.Protocol.call_history
@@ -191,6 +192,7 @@ import Spec.Fast.Chain
 #print axioms LeanKey.Protocol.Tests.cancel_blocks_replay
 #print axioms LeanKey.Protocol.Tests.replacement_invalidates
 #print axioms LeanKey.Protocol.Tests.mismatched_display
+#print axioms LeanKey.Protocol.Tests.rejects_extra_ticket
 #print axioms LeanKey.Protocol.Tests.charge_preserved
 #print axioms LeanKey.Protocol.Tests.rejects_rollback
 #print axioms LeanKey.Protocol.Tests.one_use

@@ -29,7 +29,7 @@ host packet -> show bytes -> physical confirmation -> durable charge -> sign onc
 cancel/reset -> clear volatile authorization, retain charge
 ```
 
-**Kernel-checked (368 audited theorems, axioms within `propext` and `Quot.sound`).**
+**Kernel-checked (370 audited theorems, axioms within `propext` and `Quot.sound`).**
 - `verify_sign`: every signature `sign` returns under a `keygen` key verifies under its public key.
 - `confirmed_only`: every call immediately follows receipt and physical confirmation of those
   same bytes. `life_accounted`: tickets strictly increase up to 340,000. Reset cannot refund one.

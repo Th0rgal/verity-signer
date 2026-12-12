@@ -105,6 +105,12 @@ theorem history_step (past : List Event) (state : State) (event : Event)
 
 abbrev Transition := State → Event → State × Option Call
 
+def WithinLimit (step : Transition) : Prop :=
+  ∀ state event, Valid state → (step state event).1.charged ≤ 340000
+
+theorem within_limit : WithinLimit advance :=
+  fun state event valid => (step_accounted state event valid).1.1
+
 def afterEvents (step : Transition) (start : State) (events : List Event) : State :=
   events.foldl (fun state event => (step state event).1) start
 

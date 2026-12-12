@@ -21,6 +21,19 @@ theorem replacement_invalidates : run ⟨0, .idle⟩
 theorem mismatched_display : run ⟨0, .idle⟩
     [.host message, .confirm (List.replicate 36 43), .execute] = (⟨0, .idle⟩, []) := by decide
 
+def offByOne (state : State) (event : Event) : State × Option Call :=
+  match event, state.phase with
+  | .confirm displayed, .shown packet =>
+    if displayed = packet ∧ state.charged ≤ Profile.standard.limit then
+      (⟨state.charged + 1, .reserved packet⟩, none)
+    else (⟨state.charged, .idle⟩, none)
+  | _, _ => advance state event
+
+theorem rejects_extra_ticket : ¬ WithinLimit offByOne := by
+  intro safe
+  have bad := safe ⟨340000, .shown message⟩ (.confirm message) ⟨by decide, by decide⟩
+  exact (by decide : ¬ 340001 ≤ 340000) bad
+
 def MonotoneCharge (step : State → Event → State × Option Call) : Prop :=
   ∀ state event, Valid state → state.charged ≤ (step state event).1.charged
 
