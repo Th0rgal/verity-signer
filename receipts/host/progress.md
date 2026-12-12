@@ -38,20 +38,22 @@ No allowlist change. `release_upstream` instead proves the exact upstream
 signature verifies with `LeanKey.verify`, which uses decidable byte equality.
 No inference to native code execution or physical confirmation is made.
 
-## Linked selector, offline only
+## Linked selector and acknowledgement, offline only
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `70cf6d71826ccc3f85fe8ca9e3c04e22dc23ef9e`
+For validation use its proof-only extension `dc7c771af3588c1b0573fdad72dbe9b9d0c74f93`
 ([draft PR 231](https://github.com/Th0rgal/lean-native/pull/231)).
 Turbo baseline `c37b8c79c55054006e176c42d434d62c739fd94c`; refresh to
 `5e011cb94f8d051714e749b9a64e27e961015297` changed benchmarks only.
+Further refresh `4d75175092df902b35288e98195058c221a2c3a3` changed documentation only.
 Upstream scheme head observed: `a6d1db60a25539857124079b45ddc0c08d9fca65`.
 
 ```sh
 bash plugins/bao1x/offline/adapter.sh
 python3 scripts/validate_rv32_target.py --mutants
 python3 scripts/test_rv32_target.py
+python3 scripts/validate_rv32_ack.py
 ```
 
 `layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
@@ -61,12 +63,22 @@ python3 scripts/test_rv32_target.py
 `LeanKey.Machine.interrupted_selection` passed the same audit. For a valid
 nonexhausted pair, arbitrary damage to the selected slot with its peer intact
 and a coherent readback either leaves both slots unchanged with zero ack or
-advances exactly one with the new count acknowledged. The readback and ack
-use Lean definitions, not independently validated instructions.
+advances exactly one with the new count acknowledged.
 Reversed operands and a link-writing return failed the kernel certificate.
 Five mapping tests rejected writable text, aliasing, duplicate mappings,
 zero-fill and wrapping extents. Goodall's engineering review motivated
 rebuilding imports and reading symbols from the same byte snapshot.
+
+`l_LeanKey_Fast_Journal_acknowledge` at PC `0x60074058`, offset `0x13e98`,
+56 bytes in that ELF. `linkedAck` uses 14 steps for right < left, otherwise
+15, including the return. `exact_result` covers all five UInt32 arguments,
+even invalid inputs and wraparound. `selected_torn_result` composes selector
+execution with acknowledgement under the stated handoff and recovery conditions.
+The caller supplies readback words: no storage access is proved. All nine
+printed roots used only `propext, Quot.sound`. Rejected byte changes at
+offsets 3, 21, 28, 44 and 55 check identity, not semantic inequivalence.
+Separately, replacing OR with AND acknowledges a wrong ticket on both paths
+(`mutant_rejected`). Compiler proof build, lint and Turbo audit-spec passed.
 
 Python and readelf still select the symbol and mapping. The theorem assumes
 the fetched bytes, register ABI and trap-free partial ISA semantics. It does
@@ -75,7 +87,7 @@ The Sail investigation targets `riscv/sail-riscv` at
 `f352d8b70e2ad3d0796c3771c57a42f60138057a` with Sail 0.20.3, not the
 existing RV64 bridge. **Never install this RAM-storage fixture.**
 
-Compiler PR 231 passed the hosted blocking and audit-spec checks. The local
+The earlier PR 231 head `70cf6d7` passed hosted blocking and audit-spec checks. The local
 `lake build LeanNativeProofs` passed, but local Turbo `pr-verify` rejected
 the unchanged negative test `LeanNative.Tests.AxiomConeTests.coneProbeAxiom`.
 No exception was added to the verifier.

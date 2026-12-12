@@ -52,3 +52,5 @@ theorem interrupted_selection (code : Code) (decoded : LeanNative.RV32Leaf.Valid
   exact interrupted standardLimit before after (torn_write start room peer accepted)
 
 end LeanKey.Machine
+
+#print axioms LeanKey.Machine.target_refines

@@ -37,6 +37,11 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   RV32 model, the linked leaf returns the Lean slot choice for every input
   pair. Replacing that slot gives the maximum of the old high water mark and
   the ticket. This is not a storage write or a durability theorem.
+* [Journal acknowledgement](../verification/RV32Acknowledge.lean): all five
+  input words, both paths of the 56 linked bytes, return address and preservation
+  outside a0 through a5. `selected_torn_result` connects the two leaves given
+  the caller's register handoff, coherent readback and an intact peer. Neither
+  storage nor the intervening caller is modeled by these register transitions.
 * [Protocol](../Spec/Protocol.lean): the abstract trace model and its
   [review](../receipts/quorum/gate-Q1-protocol.md) do not certify every
   observable behavior of a concrete device.
@@ -48,7 +53,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    release theorem uses upstream signing and the local constructive verifier.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the caller ABI. Extend validation to branches, loops, stack, data memory,
+   the caller ABI. Extend validation beyond unsigned branches to loops, stack, data memory,
    runtime and calls. Cover the signer and policy, not just a helper.
 3. Compose transport, confirmation, cancellation and output proofs with the
    exact running code. Audit errors, partial transfers and diagnostics. Specify

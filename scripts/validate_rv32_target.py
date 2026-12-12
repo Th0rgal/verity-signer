@@ -13,7 +13,7 @@ SYMBOL = 'l_LeanKey_Fast_Journal_target'
 DEFAULT = ROOT / 'plugins/bao1x/build/adapter/layout.elf'
 
 
-def extract(path):
+def extract(path, symbol=SYMBOL, length=6):
     raw = path.read_bytes()
     if raw[:7] != b'\x7fELF\x01\x01\x01' or struct.unpack_from('<HHI', raw, 16) != (2, 243, 1):
         raise ValueError('expected little-endian ELF32 RISC-V executable')
@@ -22,11 +22,11 @@ def extract(path):
     if stride != 32 or not 0 < count < 65535 or table + count * stride > len(raw):
         raise ValueError('invalid program headers')
     listing = subprocess.check_output(['llvm-readelf-18', '--wide', '--symbols', '-'], input=raw).decode()
-    matches = [line.split() for line in listing.splitlines() if line.split()[-1:] == [SYMBOL]]
-    if len(matches) != 1 or matches[0][2:6] != ['6', 'FUNC', 'GLOBAL', 'DEFAULT'] or not matches[0][6].isdigit():
-        raise ValueError('expected one defined six-byte global selector')
+    matches = [line.split() for line in listing.splitlines() if line.split()[-1:] == [symbol]]
+    if len(matches) != 1 or matches[0][2:6] != [str(length), 'FUNC', 'GLOBAL', 'DEFAULT'] or not matches[0][6].isdigit():
+        raise ValueError(f'expected one defined {length}-byte global {symbol}')
     pc = int(matches[0][1], 16)
-    if pc % 2 or pc + 6 > 2**32:
+    if pc % 2 or length <= 0 or pc + length > 2**32:
         raise ValueError('invalid PC')
     offsets = []
     for index in range(count):
@@ -36,15 +36,15 @@ def extract(path):
             continue
         if size > memory or offset + size > len(raw) or max(virtual, physical) + memory > 2**32:
             raise ValueError('invalid PT_LOAD extent')
-        if not any(base < pc + 6 and pc < base + memory for base in (virtual, physical)):
+        if not any(base < pc + length and pc < base + memory for base in (virtual, physical)):
             continue
-        if flags != 5 or physical != virtual or not virtual <= pc <= virtual + size - 6:
-            raise ValueError('selector must be wholly in identity-mapped RX file bytes')
+        if flags != 5 or physical != virtual or not virtual <= pc <= virtual + size - length:
+            raise ValueError('function must be wholly in identity-mapped RX file bytes')
         offsets.append(offset + pc - virtual)
     if len(offsets) != 1:
         raise ValueError('missing or ambiguous executable mapping')
     start = offsets[0]
-    return hashlib.sha256(raw).hexdigest(), pc, start, raw[start:start + 6]
+    return hashlib.sha256(raw).hexdigest(), pc, start, raw[start:start + length]
 
 
 def prove(pc, code):

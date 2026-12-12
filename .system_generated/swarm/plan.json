@@ -1,5 +1,7 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Hume": "verification/AcknowledgeValue.lean, journal mask arithmetic (completed)",
+  "Leibniz": "isolated /tmp/leankey-sail-gen Lean 4.36 compatibility investigation",
   "Boyle": "WOTS and verifier layers complete; upstream final equality requires choice",
   "Planck": "index and key generation complete; isolated RV32 Sail tuple-register generation experiment",
   "Goodall": "RV32 and upstream inventories, constructive SHAKE bridge (completed)",
