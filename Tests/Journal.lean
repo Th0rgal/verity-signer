@@ -4,6 +4,11 @@ namespace Tests.Journal
 
 open LeanKey.Fast.Journal Spec.Fast.Journal
 
+theorem reject_blank_or_swapped :
+    decodeDemo 0 0 0 0 0 0 0 0 0 = 0xffffffff ∧
+    decodeDemo 1 0x4c4b1a00 340000 0xe32e9144 0xb13743d2 0x724a6a5f 0x0a66a7f5 0 0xffffffff =
+      0xffffffff := by decide
+
 private theorem fixture_byte {size pos : Nat} (data : Nat → UInt8) (inside : pos < size) :
     ((List.range size).map data).toArray.getD pos 0 = data pos := by
   have fits : pos < ((List.range size).map data).toArray.size := by simpa using inside

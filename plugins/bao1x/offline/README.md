@@ -89,7 +89,18 @@ Poll counts are not milliseconds. Real enumeration, button timing, cache coheren
 behavior require silicon tests. This is not a proof of the USB driver.
 
 `adapter.sh` compiles the startup assembly, HAL and Lean signer into a relocatable RV32 object.
-Only linker layout symbols and `journal_read` / `journal_commit` may remain unresolved.
+Only linker layout symbols and `storage_read_block` / `storage_commit_block` may remain
+unresolved. `hal/journal.c` passes eight little-endian words to the Lean codec. The block
+interface must synchronously copy all 32 bytes or report failure. The block target, not
+the C stack buffer, must be 32-byte aligned. Never retain the caller's pointer.
+
+For the public fixture only, the words are `0x4c4b1a00 + slot` (format 1, b=10),
+340000, the first 16 public-key bytes in wire order, ticket, and ticket XOR `0xffffffff`.
+The tag detects mix-ups; it does not authenticate storage or prove unique key binding.
+`demo_roundtrip` and `decode_exact` describe the word codec. The RAM-only `record.py`
+fixture checks its RV32 ABI against the upstream public key, all one-bit corruptions
+of a final pair and each byte-prefix cut of one update. It is not the earlier full
+QEMU signing fixture, which substitutes the journal at the ticket interface.
 It also links the startup object alone at synthetic addresses to exercise `_trap_reset`
 in Unicorn. With an unusable stack pointer, it checks that the 65536-byte arena is wiped
 before the reset register write. This requires writable SRAM and a functioning CPU. No

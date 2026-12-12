@@ -7,6 +7,30 @@ open LeanKey.Fast.Journal
 
 theorem standard_limit : standardLimit.toNat = LeanKey.Profile.standard.limit := by decide
 
+theorem decode_exact (slot header limit key0 key1 key2 key3 ticket check value : UInt32) :
+    (decodeDemo slot header limit key0 key1 key2 key3 ticket check = value ∧ value ≤ 340000) ↔
+    (slot < 2 ∧ value ≤ 340000 ∧ header = 0x4c4b1a00 + slot ∧ limit = 340000 ∧
+      key0 = 0xe32e9144 ∧ key1 = 0xb13743d2 ∧ key2 = 0x724a6a5f ∧ key3 = 0x0a66a7f5 ∧
+      ticket = value ∧ check = value ^^^ 0xffffffff) := by
+  unfold decodeDemo
+  split
+  · rename_i valid
+    constructor
+    · rintro ⟨rfl, _⟩
+      obtain ⟨small, bound, tag, budget, first, second, third, fourth, inverse⟩ := valid
+      exact ⟨small, bound, tag, budget, first, second, third, fourth, rfl, inverse⟩
+    · rintro ⟨_, bound, _, _, _, _, _, _, same, _⟩; exact ⟨same, bound⟩
+  · rename_i invalid
+    constructor
+    · rintro ⟨rfl, bound⟩; contradiction
+    · rintro ⟨small, bound, tag, budget, first, second, third, fourth, rfl, inverse⟩
+      exact False.elim (invalid ⟨small, bound, tag, budget, first, second, third, fourth, inverse⟩)
+
+theorem demo_roundtrip (slot ticket : UInt32) (small : slot < 2) (bound : ticket ≤ standardLimit) :
+    let word := demoWord slot ticket
+    decodeDemo slot (word 0) (word 1) (word 2) (word 3) (word 4) (word 5) (word 6) (word 7) = ticket := by
+  exact ((decode_exact ..).mpr ⟨small, bound, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩).1
+
 abbrev Slots := UInt32 × UInt32
 
 def high (slots : Slots) := max slots.1.toNat slots.2.toNat

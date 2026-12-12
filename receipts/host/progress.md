@@ -1,5 +1,21 @@
 # DGX checkpoint, 2026-12-12
 
+## Public fixture journal blocks
+
+Turbo-lean built 395 artifacts (`25ec3c224bf8..`), 452 declarations passed the audit
+within `{propext, Quot.sound}`. `offline/run.sh` passed with unchanged `signer.o`,
+`chain.bin` and `chain.elf` hashes listed under standard randomizer refinement.
+`offline/adapter.sh` additionally links the Lean codec from `Journal.bc` into the
+relocatable adapter, not the flat signer. See `record-adapter.log` for the object and
+test image hashes. A first version using `~~~` failed the unresolved-symbol gate
+(`lean_native_rt_uint32_complement`); XOR with all ones needs no added runtime.
+
+The simulated block backend never enters the adapter. The reader rejects blank,
+swapped and invalid records. The codec alone cannot detect an old valid pair or
+prevent a smaller valid ticket being written; only the serialized device protocol
+selects the next ticket. Physical slots, provisioning, durable completion, isolation
+and non-rollback are not established. No device I/O was performed.
+
 ## EP0 ownership follow-up
 
 Compared `libs/bao1x-hal/src/usb/driver.rs` at Xous `19bdc46729c7c8ebe8842d3573f9146632ad0a5a`

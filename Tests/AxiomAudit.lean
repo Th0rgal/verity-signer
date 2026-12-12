@@ -474,6 +474,8 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.Writes.extend
 #print axioms Spec.Fast.randomizer_input
 #print axioms Spec.Fast.Journal.standard_limit
+#print axioms Spec.Fast.Journal.decode_exact
+#print axioms Spec.Fast.Journal.demo_roundtrip
 #print axioms Spec.Fast.Journal.recovery
 #print axioms Spec.Fast.Journal.decision
 #print axioms Spec.Fast.Journal.written
@@ -494,6 +496,7 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.Journal.dispatch
 #print axioms Spec.Fast.Journal.missing_ack
 #print axioms Spec.Fast.Journal.execution_bound
+#print axioms Tests.Journal.reject_blank_or_swapped
 #print axioms Tests.Journal.final_attempt
 #print axioms Tests.Journal.torn_examples
 #print axioms Tests.Journal.max_only_accepts_torn
