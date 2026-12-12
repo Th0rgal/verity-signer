@@ -17,6 +17,7 @@ LeanKey targets the standard profile of ethereum/lean-sphincs on the Baochip-1x 
 | [RV32 dispatch](verification/RV32Dispatch.lean), [Sail checks](receipts/sail/README.md) | Linked journal helpers, counter checks, selected ISA comparisons and remaining assumptions |
 | [Linked decision](verification/RV32Decision.lean) | From `completeDemo` entry to the linked `keygenF` entry or refusal return, for all initial counter pairs |
 | [Keygen prefix](verification/RV32AddressEntry.lean), [crypto returns](verification/RV32CryptoReturn.lean) | First address call, then separate return-site proofs for both flag checks, failure cleanup and success transfers. Not the callee bodies. |
+| [Linked release](verification/RV32Release.lean), [arena scrubber](verification/RV32Seal.lean) | From the signing return site through both cleanup paths and caller return. Assumes the signer's output and live frame, not that signing produced an authorized signature. |
 | [Authorization](verification/RV32Authorized.lean), [refusal](verification/RV32Denied.lean) | Fixed demo only. Denied calls return the cleared arena with one error byte, preserving the caller ABI but leaving stack spills. |
 | [Q1 dossier](receipts/quorum/gate-Q1-protocol.md) | Current scope, mutants, limits and review history |
 | [Offline demo](plugins/bao1x/offline/README.md) | CLI, adapter, journal and USB replay without a board |

@@ -62,8 +62,15 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
   exact `refuseDemo` arena. A zero flag transfers to `signF` or, after the
-  stack pop, `sealReply`. These are separate fragments. The callee bodies
-  have not been proved to reach those return states.
+  stack pop, `sealReply`. The keygen and signing bodies have not been
+  proved to reach those return states.
+* [Linked release](../verification/RV32Release.lean): `release` takes the
+  represented `signF` output and live frame at `0x60073fec` to the masked
+  caller return address. On success the [scrubber](../verification/RV32Seal.lean)
+  retains only bytes `[23000,28646)`. Failure returns only the error flag.
+  The result covers all 65,536 arena bytes and caller ABI, not whether
+  those retained bytes are an authorized signature. The saved stack words
+  remain in memory. Step counts distinguish success from failure.
 * [Denied calls](../verification/RV32Denied.lean): `Reject.returned` joins
   invalid counters, scalar failure, message mismatch and bad tickets. The
   final data map includes the actual stack saves. Neither register scrubbing
@@ -114,7 +121,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
    the outer caller ABI. Connect the first `address` call to the keygen
-   return, `signF` to its return, and `sealReply` to the caller. Cover
+   return and `signF` to its return. Cover
    verification, internal failures and the remaining runtime.
    Account for stack residues and all loads
    and stores, including accesses outside the arena.

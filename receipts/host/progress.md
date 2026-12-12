@@ -52,7 +52,7 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `1efd8d1b499a6879f704b82f36417a79880daf33`
+For validation use its proof-only extension `1b092016d28d72c6febe698f3f92ea3cff4bc91b`
 ([draft PR 231](https://github.com/Th0rgal/lean-native/pull/231)).
 Turbo baseline `c37b8c79c55054006e176c42d434d62c739fd94c`; refresh to
 `5e011cb94f8d051714e749b9a64e27e961015297` changed benchmarks only.
@@ -179,6 +179,36 @@ callee returns correctly. A nonzero byte 646 takes 720,932 modeled steps
 to return the refusal arena and restore the caller ABI. Zero takes 17 steps
 to `signF` (`0x6006a83a`) or 22 to `sealReply` (`0x60065fbc`). No cycles,
 hardware execution, stack erasure or full signing refinement are inferred.
+
+### Linked arena release
+
+The model at `1b092016d28d72c6febe698f3f92ea3cff4bc91b` adds RV32I `SRLI`
+with a five-bit shift amount. Arithmetic shift and reserved encodings are
+rejected. `lake build LeanNativeProofs LeanNative.Semantics.RV32Memory`
+passed (479 jobs, 956 pure roots and 16 existing LRAT roots). Lint and
+turbo-lean audit-spec passed (3,416 audited). Both hosted Tier-0 checks
+passed for this exact head in lean-native run `49028258948`.
+
+The same RAM fixture maps `sealReply` to 214 bytes at `0x60065fbc`.
+`Seal.refines` starts with an arbitrary represented buffer and proves
+the exact data map, six stack saves, restored ABI and all final arena bytes
+through the masked return. The prefix clears offsets 0 through 22,999.
+The suffix starts at 28,646 when the original flag was zero and 23,000
+otherwise. The induction proves that the upper-bound failure edge is never
+taken. `boundary_mutant` distinguishes a suffix that starts one byte late.
+
+`Machine.release` starts at the `signF` return PC, not at signer entry.
+With `CryptoReturn.Ready`, a represented buffer, accessible separated frame
+and ordinary permitted arena RAM, success takes 769,519 modeled instructions
+and failure takes 720,932. These counts exclude the signer, interrupt and
+peripheral behavior. The result is a buffer-confinement theorem, not a
+signature-validity or constant-time claim. No new board operations.
+
+`bash scripts/check_upstream.sh --rv32` passed 155 printed roots, all
+within the allowlist. `python3 scripts/validate_rv32_ack.py` checked the
+combined fetch witness and rejected 98 mutations including eight additional
+changes to stack allocation, flag load, prefix loop, flag branch, suffix
+store, logical shift, saved link and trap encoding.
 
 `layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
 `l_LeanKey_Fast_Journal_target` at PC `0x60074090`, file offset `0x13ed0`,

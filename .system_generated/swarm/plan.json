@@ -1,6 +1,9 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
-  "Mendel": "lean-native RV32Leaf SRLI instruction and witnesses",
+  "Mendel": "lean-native RV32Leaf SRLI and verification/RV32SealSuffix.lean (completed)",
+  "Dalton-seal": "verification/RV32SealFrame.lean (completed)",
+  "Socrates-seal": "verification/RV32SealStart.lean (completed)",
+  "Kuhn-seal": "verification/RV32SealMiddle.lean and scripts/validate_rv32_ack.py (completed)",
   "Dalton": "verification/RV32KeygenFrame.lean and RV32SealCall.lean, stack frame and seal tail call (completed)",
   "Socrates-crypto": "verification/RV32CryptoReject.lean and RV32CryptoFlag.lean, crypto return checks and wipes (completed)",
   "Kuhn-binding": "scripts/validate_rv32_ack.py and validate_rv32_target.py, linked call certificates (completed)",

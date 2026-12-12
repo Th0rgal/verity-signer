@@ -85,12 +85,15 @@ theorem linkedWipe : entry = {pc} ∧ image = {list(code)} := by decide +kernel
 
 
 def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=False,
-               extended_mutant=None, *, keygen_pc, keygen_code, address_pc, seal_pc, sign_pc):
+               extended_mutant=None, *, keygen_pc, keygen_code, address_pc, seal_pc, seal_code, sign_pc):
     extended = not mutant or extended_mutant is not None
     imports = ('import verification.RV32KeygenFrame\nimport verification.RV32KeygenInit\n'
                'import verification.RV32CryptoReject\nimport verification.RV32Reject\n'
                'import verification.RV32CryptoFlag\nimport verification.RV32SealCall\n'
                'import verification.RV32SignCall\n'
+               'import verification.RV32SealFrame\nimport verification.RV32SealStart\n'
+               'import verification.RV32SealPrefix\nimport verification.RV32SealMiddle\n'
+               'import verification.RV32SealSuffix\n'
                if extended else '')
     chunks = [list(finish_code[i:i + 32]) for i in range(0, len(finish_code), 32)]
     source = f'''import verification.RV32Frame
@@ -105,6 +108,8 @@ def witness : Fetch := fun addr =>
     (linkedFinish[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
   else if {keygen_pc} ≤ addr ∧ addr < {keygen_pc + len(keygen_code)} then
     ({list(keygen_code)} : List UInt8)[(addr - {keygen_pc}).toNat]?
+  else if {seal_pc} ≤ addr ∧ addr < {seal_pc + len(seal_code)} then
+    ({list(seal_code)} : List UInt8)[(addr - {seal_pc}).toNat]?
   else if addr < {base} then ({list(box_code)} : List UInt8)[(addr - {box_pc}).toNat]?
   else linkedBody[(addr - {base}).toNat]?
 theorem linkedFrame : Frame.entry = {base} ∧ Frame.finishPC = {finish_pc} ∧
@@ -146,6 +151,21 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
                        'simp only [Loaded, Ticket.entry, Ticket.image, UInt32.reduceAdd]\n'
                        '  decide +kernel'),
         }
+        for name, pc, image in [
+            ('sealHeader', 'SealCall.target', 'SealFrame.header'),
+            ('sealStart', 'SealStart.entry', 'SealStart.image'),
+            ('sealPrefix', 'SealPrefix.entry', 'SealPrefix.image'),
+            ('sealMiddle', 'SealMiddle.entry', 'SealMiddle.image'),
+            ('sealSuffix', 'SealSuffix.entry', 'SealSuffix.image'),
+            ('sealFooter', '0x60066078', 'SealFrame.footer'),
+        ]:
+            definitions = [image] if pc.startswith('0x') else [pc, image]
+            certificates[name] = (
+                f'Loaded witness {pc} {image}',
+                f'simp only [Loaded, {", ".join(definitions)}, UInt32.reduceAdd]\n'
+                "  repeat' apply And.intro\n  all_goals decide +kernel")
+        certificates['sealTrap'] = ('Loaded witness 0x60066090 [0, 0]',
+                                    'simp only [Loaded, UInt32.reduceAdd]\n  decide +kernel')
         for pc, lower in [(0x60073f26, 0x51a), (0x60073f40, 0x500),
                           (0x60073fa2, 0x49e), (0x60073f76, 0x4ca)]:
             certificates[f'call{pc:x}'] = (f'BoxCall.Code witness {pc} 0xfffee000 {lower}', 'decide +kernel')
@@ -170,12 +190,17 @@ theorem simultaneous : Message.Layout witness ∧ Reject.Layout witness ∧
     Loaded witness KeygenCall.entry KeygenCall.image ∧ Loaded witness KeygenCall.target KeygenFrame.header ∧
     Loaded witness KeygenInit.entry KeygenInit.image ∧ CryptoReject.Layout witness ∧
     CryptoFlag.Layout witness ∧ Loaded witness SealCall.entry SealCall.image ∧
-    Loaded witness SignCall.entry SignCall.image := by
+    Loaded witness SignCall.entry SignCall.image ∧ Loaded witness SealCall.target SealFrame.header ∧
+    Loaded witness SealStart.entry SealStart.image ∧ Loaded witness SealPrefix.entry SealPrefix.image ∧
+    Loaded witness SealMiddle.entry SealMiddle.image ∧ Loaded witness SealSuffix.entry SealSuffix.image ∧
+    Loaded witness 0x60066078 SealFrame.footer ∧ Loaded witness 0x60066090 [0, 0] := by
   refine ⟨⟨⟨?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_,
     linked_header, linkedMessages, linked_ticket⟩,
     ⟨⟨linked_call60073f26, linked_scalarTail, linked_call60073f40, linked_call60073fa2,
        linked_call60073f76, linked_suffixTail⟩, linked_common, linked_stale, linked_jump, linked_restore⟩,
-    linked_keygen.1, linked_frame, linked_init.1, linked_crypto, linked_flag, linked_seal.1, linked_sign.1⟩
+    linked_keygen.1, linked_frame, linked_init.1, linked_crypto, linked_flag, linked_seal.1, linked_sign.1,
+    linked_sealHeader, linked_sealStart, linked_sealPrefix, linked_sealMiddle, linked_sealSuffix,
+    linked_sealFooter, linked_sealTrap⟩
   all_goals
     simp only [Loaded, Coherent.image, Wipe.image, Wipe.boxBytes, Coherent.entry, Wipe.entry,
       Wipe.boxPC, Frame.entry, Frame.header, Frame.restore, Frame.ret, Frame.tailJump,
@@ -222,14 +247,16 @@ def main():
         raise SystemExit('unexpected finishDemo mapping')
     finish_code = finish_body
     targets = {}
-    for symbol, size, binding in [('address', 1042, 'LOCAL'), ('sealReply', 214, 'GLOBAL'),
-                                  ('signF', 24566, 'GLOBAL')]:
+    seal_digest, seal_pc, _, seal_code = extract(args.elf, 'l_LeanKey_Fast_sealReply', 214)
+    if seal_digest != digest:
+        raise SystemExit('ELF changed while extracting sealReply')
+    for symbol, size, binding in [('address', 1042, 'LOCAL'), ('signF', 24566, 'GLOBAL')]:
         target_digest, target_pc, _, _ = extract(args.elf, 'l_LeanKey_Fast_' + symbol, size, binding=binding)
         if target_digest != digest:
             raise SystemExit(f'ELF changed while extracting {symbol}')
         targets[symbol] = target_pc
     keygen = dict(keygen_pc=keygen_pc, keygen_code=keygen_body[:66], address_pc=targets['address'],
-                  seal_pc=targets['sealReply'], sign_pc=targets['signF'])
+                  seal_pc=seal_pc, seal_code=seal_code, sign_pc=targets['signF'])
     print(f'Finish PC={finish_pc:#x} file={finish_offset:#x} bytes={finish_code.hex()}')
     print(f'Box PC={box_pc:#x} file={box_offset:#x} bytes={box_code.hex()}')
     print(f'Wipe PC={wipe_pc:#x} file={start + wipe_pc - base:#x} bytes={wipe_code.hex()}')
@@ -247,12 +274,28 @@ def main():
                        'RV32Admission', 'RV32BoxCall', 'RV32Ticket', 'RV32MessageBlock',
                        'RV32Clear', 'RV32FinishReturn', 'RV32RejectEdges', 'RV32Reject', 'RV32KeygenCall',
                        'RV32KeygenFrame', 'RV32KeygenInit', 'RV32CryptoReject', 'RV32CryptoFlag',
-                       'RV32SignCall', 'RV32SealCall']:
+                       'RV32SignCall', 'RV32SealCall', 'RV32SealFrame', 'RV32SealRange', 'RV32SealStart',
+                       'RV32SealPrefix', 'RV32SealMiddle', 'RV32SealSuffix']:
             build(env, folder, module)
         bind(env, pc, code, inline_pc, inline_code)
         bind_coherent(env, coherent_pc, coherent_code)
         bind_wipe(env, box_pc, box_code, wipe_pc, wipe_code)
         bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, **keygen)
+        for label, address, certificate in [
+            ('stack allocation', 0x60065fbc, 'sealHeader'),
+            ('flag load', 0x60065fe6, 'sealStart'),
+            ('prefix loop branch', 0x60066016, 'sealPrefix'),
+            ('flag branch', 0x6006601a, 'sealMiddle'),
+            ('first suffix store', 0x60066042, 'sealMiddle'),
+            ('suffix shift', 0x6006605e, 'sealSuffix'),
+            ('saved link restore', 0x60066080, 'sealFooter'),
+            ('trap encoding', 0x60066091, 'sealTrap'),
+        ]:
+            altered = bytearray(seal_code)
+            altered[address - seal_pc] ^= 0x10
+            bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=True,
+                       extended_mutant=certificate, **(keygen | dict(seal_code=altered)))
+            print(f'PASS rejected changed seal {label} byte at {address:#x}')
         for index in [1, 8, 10, 32, 42, 64]:
             altered = bytearray(keygen_body[:66])
             altered[index] ^= 0x10
