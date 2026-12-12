@@ -85,7 +85,8 @@ theorem linkedWipe : entry = {pc} ∧ image = {list(code)} := by decide +kernel
 
 
 def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=False,
-               extended_mutant=None, *, keygen_pc, keygen_code, address_pc, seal_pc, seal_code, sign_pc):
+               extended_mutant=None, *, keygen_pc, keygen_code, address_pc, tree_code, seal_pc, seal_code, sign_pc):
+    tree_pc = address_pc + 0x2ba
     extended = not mutant or extended_mutant is not None
     imports = ('import verification.RV32KeygenFrame\nimport verification.RV32KeygenInit\n'
                'import verification.RV32CryptoReject\nimport verification.RV32Reject\n'
@@ -94,6 +95,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
                'import verification.RV32SealFrame\nimport verification.RV32SealStart\n'
                'import verification.RV32SealPrefix\nimport verification.RV32SealMiddle\n'
                'import verification.RV32SealSuffix\n'
+               'import verification.RV32TreeStore\n'
                if extended else '')
     chunks = [list(finish_code[i:i + 32]) for i in range(0, len(finish_code), 32)]
     source = f'''import verification.RV32Frame
@@ -110,6 +112,8 @@ def witness : Fetch := fun addr =>
     ({list(keygen_code)} : List UInt8)[(addr - {keygen_pc}).toNat]?
   else if {seal_pc} ≤ addr ∧ addr < {seal_pc + len(seal_code)} then
     ({list(seal_code)} : List UInt8)[(addr - {seal_pc}).toNat]?
+  else if {tree_pc} ≤ addr ∧ addr < {tree_pc + len(tree_code)} then
+    ({list(tree_code)} : List UInt8)[(addr - {tree_pc}).toNat]?
   else if addr < {base} then ({list(box_code)} : List UInt8)[(addr - {box_pc}).toNat]?
   else linkedBody[(addr - {base}).toNat]?
 theorem linkedFrame : Frame.entry = {base} ∧ Frame.finishPC = {finish_pc} ∧
@@ -122,6 +126,9 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
 '''
     if extended:
         certificates = {
+            'tree': ('Loaded witness TreeStore.entry TreeStore.image',
+                     'simp only [Loaded, TreeStore.entry, TreeStore.image, UInt32.reduceAdd]\n'
+                     "  repeat' apply And.intro\n  all_goals decide +kernel"),
             'keygen': (f'Loaded witness KeygenCall.entry KeygenCall.image ∧ KeygenCall.target = {keygen_pc}',
                        'simp only [Loaded, KeygenCall.entry, KeygenCall.image, UInt32.reduceAdd]\n  decide +kernel'),
             'frame': ('Loaded witness KeygenCall.target KeygenFrame.header',
@@ -193,14 +200,15 @@ theorem simultaneous : Message.Layout witness ∧ Reject.Layout witness ∧
     Loaded witness SignCall.entry SignCall.image ∧ Loaded witness SealCall.target SealFrame.header ∧
     Loaded witness SealStart.entry SealStart.image ∧ Loaded witness SealPrefix.entry SealPrefix.image ∧
     Loaded witness SealMiddle.entry SealMiddle.image ∧ Loaded witness SealSuffix.entry SealSuffix.image ∧
-    Loaded witness 0x60066078 SealFrame.footer ∧ Loaded witness 0x60066090 [0, 0] := by
+    Loaded witness 0x60066078 SealFrame.footer ∧ Loaded witness 0x60066090 [0, 0] ∧
+    Loaded witness TreeStore.entry TreeStore.image := by
   refine ⟨⟨⟨?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_,
     linked_header, linkedMessages, linked_ticket⟩,
     ⟨⟨linked_call60073f26, linked_scalarTail, linked_call60073f40, linked_call60073fa2,
        linked_call60073f76, linked_suffixTail⟩, linked_common, linked_stale, linked_jump, linked_restore⟩,
     linked_keygen.1, linked_frame, linked_init.1, linked_crypto, linked_flag, linked_seal.1, linked_sign.1,
     linked_sealHeader, linked_sealStart, linked_sealPrefix, linked_sealMiddle, linked_sealSuffix,
-    linked_sealFooter, linked_sealTrap⟩
+    linked_sealFooter, linked_sealTrap, linked_tree⟩
   all_goals
     simp only [Loaded, Coherent.image, Wipe.image, Wipe.boxBytes, Coherent.entry, Wipe.entry,
       Wipe.boxPC, Frame.entry, Frame.header, Frame.restore, Frame.ret, Frame.tailJump,
@@ -246,17 +254,16 @@ def main():
     if finish_pc != 0x60073a9c:
         raise SystemExit('unexpected finishDemo mapping')
     finish_code = finish_body
-    targets = {}
     seal_digest, seal_pc, _, seal_code = extract(args.elf, 'l_LeanKey_Fast_sealReply', 214)
     if seal_digest != digest:
         raise SystemExit('ELF changed while extracting sealReply')
-    for symbol, size, binding in [('address', 1042, 'LOCAL'), ('signF', 24566, 'GLOBAL')]:
-        target_digest, target_pc, _, _ = extract(args.elf, 'l_LeanKey_Fast_' + symbol, size, binding=binding)
-        if target_digest != digest:
-            raise SystemExit(f'ELF changed while extracting {symbol}')
-        targets[symbol] = target_pc
-    keygen = dict(keygen_pc=keygen_pc, keygen_code=keygen_body[:66], address_pc=targets['address'],
-                  seal_pc=seal_pc, seal_code=seal_code, sign_pc=targets['signF'])
+    addr_digest, address_pc, _, address = extract(args.elf, 'l_LeanKey_Fast_address', 1042, binding='LOCAL')
+    sign_digest, sign_pc, _, _ = extract(args.elf, 'l_LeanKey_Fast_signF', 24566)
+    if addr_digest != digest or sign_digest != digest:
+        raise SystemExit('ELF changed while extracting address or signF')
+    tree_code = address[0x2ba:0x306]
+    keygen = dict(keygen_pc=keygen_pc, keygen_code=keygen_body[:66], address_pc=address_pc,
+                  tree_code=tree_code, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc)
     print(f'Finish PC={finish_pc:#x} file={finish_offset:#x} bytes={finish_code.hex()}')
     print(f'Box PC={box_pc:#x} file={box_offset:#x} bytes={box_code.hex()}')
     print(f'Wipe PC={wipe_pc:#x} file={start + wipe_pc - base:#x} bytes={wipe_code.hex()}')
@@ -275,12 +282,18 @@ def main():
                        'RV32Clear', 'RV32FinishReturn', 'RV32RejectEdges', 'RV32Reject', 'RV32KeygenCall',
                        'RV32KeygenFrame', 'RV32KeygenInit', 'RV32CryptoReject', 'RV32CryptoFlag',
                        'RV32SignCall', 'RV32SealCall', 'RV32SealFrame', 'RV32SealRange', 'RV32SealStart',
-                       'RV32SealPrefix', 'RV32SealMiddle', 'RV32SealSuffix']:
+                       'RV32SealPrefix', 'RV32SealMiddle', 'RV32SealSuffix', 'RV32TreeStore']:
             build(env, folder, module)
         bind(env, pc, code, inline_pc, inline_code)
         bind_coherent(env, coherent_pc, coherent_code)
         bind_wipe(env, box_pc, box_code, wipe_pc, wipe_code)
         bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, **keygen)
+        for index in [2, 34, 74]:
+            altered = bytearray(tree_code)
+            altered[index] ^= 0x10
+            bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=True,
+                       extended_mutant='tree', **(keygen | dict(tree_code=altered)))
+            print(f'PASS rejected changed tree field byte at +{index}')
         for label, address, certificate in [
             ('stack allocation', 0x60065fbc, 'sealHeader'),
             ('flag load', 0x60065fe6, 'sealStart'),

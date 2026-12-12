@@ -58,6 +58,11 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   extends the accepted path through the first 66 bytes of `keygenF`. It
   reaches `address` with arguments `(store input 646 0) 0 0 9 0 0 0`,
   accounting for four more saved words and the checked runtime call.
+* [Address tree field](../verification/RV32TreeDomain.lean): the linked
+  stores always zero byte 723. They implement the two Lean `put32` writes
+  for tree indices below `2^24`, not for arbitrary `UInt32`. The source
+  tree expressions meet the bound. Proving that every linked call puts the
+  corresponding value in `s4` remains necessary.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the

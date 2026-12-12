@@ -210,6 +210,24 @@ combined fetch witness and rejected 98 mutations including eight additional
 changes to stack allocation, flag load, prefix loop, flag branch, suffix
 store, logical shift, saved link and trap encoding.
 
+### Address specialization
+
+The 76 bytes at `0x60065d26` in `l_LeanKey_Fast_address` execute 34
+modeled instructions including three runtime calls. The store at
+`0x60065d46` writes `zero` to offset 723, not the top byte of an unrestricted
+32-bit tree. `TreeStore.run` gives the exact stores for all register values
+with the arena base in `s0`. `TreeDomain.refines` connects those stores to
+`put32 (put32 input 719 0) 723 tree` when `s4` holds a tree below `2^24`.
+`source_trees` uses the 28-bit bound on `indexF`, without assuming successful
+search. Zero and both shifted indices fit. `out_of_domain` refutes the
+unrestricted claim at `0x01000000` for every initial memory and arena.
+The call-site register transfers and the rest of `address` remain open.
+`bash scripts/check_upstream.sh --rv32` passed 160 printed roots within the
+allowlist. `python3 scripts/validate_rv32_ack.py` checked the shared fetch
+witness and rejected 101 mutations, including changes to the first shift,
+the high-byte store and the low-byte store. All three upstream main pins
+were unchanged on refresh.
+
 `layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
 `l_LeanKey_Fast_Journal_target` at PC `0x60074090`, file offset `0x13ed0`,
 `33b5a5008280` (`sltu a0,a1,a0; c.jr ra`). `linkedTarget` and
