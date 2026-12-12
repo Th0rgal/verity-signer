@@ -42,6 +42,53 @@ def Atomic (limit : UInt32) (before after : Slots) : Prop :=
 def ack (limit : UInt32) (before after : Slots) :=
   acknowledge limit before.1 before.2 after.1 after.2
 
+def Valid (slots : Slots) : Prop :=
+  high slots ≤ 340000 ∧ ((slots.1.toNat = 0 ∧ slots.2.toNat = 0) ∨
+    slots.1.toNat + 1 = slots.2.toNat ∨ slots.2.toNat + 1 = slots.1.toNat)
+
+theorem coherent_iff (slots : Slots) : coherent slots.1 slots.2 = true ↔ Valid slots := by
+  simp only [coherent, Valid, high, standardLimit, Bool.and_eq_true, Bool.or_eq_true,
+    decide_eq_true_eq, UInt32.le_iff_toNat_le, ← UInt32.toNat_inj,
+    UInt32.toNat_add, UInt32.reduceToNat]
+  constructor
+  · rintro ⟨⟨low, high⟩, cases⟩
+    rw [Nat.mod_eq_of_lt (by omega : slots.1.toNat + 1 < 2 ^ 32),
+      Nat.mod_eq_of_lt (by omega : slots.2.toNat + 1 < 2 ^ 32)] at cases
+    exact ⟨by omega, or_assoc.mp cases⟩
+  · rintro ⟨bound, cases⟩
+    rw [Nat.mod_eq_of_lt (by omega : slots.1.toNat + 1 < 2 ^ 32),
+      Nat.mod_eq_of_lt (by omega : slots.2.toNat + 1 < 2 ^ 32)]
+    exact ⟨by constructor <;> omega, or_assoc.mpr cases⟩
+
+def PeerIntact (before after : Slots) : Prop :=
+  if target before.1 before.2 = 0 then after.2 = before.2 else after.1 = before.1
+
+theorem torn_write {before after : Slots} (start : Valid before) (room : high before < 340000)
+    (peer : PeerIntact before after) (accepted : coherent after.1 after.2 = true) :
+    Atomic standardLimit before after := by
+  have finish := (coherent_iff after).mp accepted
+  have next := decision standardLimit before
+  rw [ite_eq_left (show high before < standardLimit.toNat from room)] at next
+  simp only [Valid, high] at start finish next
+  by_cases order : before.1.toNat ≤ before.2.toNat <;>
+    simp [PeerIntact, Atomic, writeSlot, target, UInt32.le_iff_toNat_le, order,
+      Prod.ext_iff, ← UInt32.toNat_inj] at peer ⊢
+  · by_cases same : after.1.toNat = before.1.toNat
+    · exact .inl ⟨same, peer⟩
+    · exact .inr ⟨by omega, by omega, peer⟩
+  · by_cases same : after.2.toNat = before.2.toNat
+    · exact .inl ⟨peer, same⟩
+    · exact .inr ⟨by omega, peer, by omega⟩
+
+theorem valid_commit {before : Slots} (room : high before < 340000) :
+    Valid (writeSlot before (propose standardLimit before.1 before.2)) := by
+  have next := decision standardLimit before
+  rw [ite_eq_left (show high before < standardLimit.toNat from room)] at next
+  simp only [Valid, writeSlot, target, UInt32.le_iff_toNat_le, high] at room next ⊢
+  split <;> simp <;> refine ⟨by omega, .inr ?_⟩
+  · right; omega
+  · left; omega
+
 theorem exact_readback (limit : UInt32) (before after : Slots) :
     ack limit before after = if after = writeSlot before (propose limit before.1 before.2)
       then propose limit before.1 before.2 else 0 := by

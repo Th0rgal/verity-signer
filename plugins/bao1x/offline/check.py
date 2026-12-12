@@ -161,6 +161,16 @@ def check_journal():
             actual = call(cpu, 'l_LeanKey_Fast_Journal_acknowledge', 340000, left, right, *read)
             if actual != (ticket if read == expected else 0):
                 raise AssertionError('bad journal readback')
+    for left, right in [(1, 1), (0, 42), (42, 0), (0xffffffff, 0), (340000, 340001)]:
+        cpu.mem_write(ARENA + 500, bytes(range(160, 196)))
+        if call(cpu, 'l_LeanKey_Fast_prepareDemo', ARENA, 36, 1, left, right):
+            raise AssertionError('torn journal yielded a ticket')
+        after = [left, right]
+        after[int(left > right)] = (max(after) + 1) & 0xffffffff
+        result = call(cpu, 'l_LeanKey_Fast_completeDemo', ARENA, 36, 1, left, right, *after)
+        if result != ARENA or call(cpu, 'l_LeanKey_Fast_replySize', ARENA) != 0:
+            raise AssertionError('torn journal authorized a reply')
+    print('PASS RV32 torn journal: five invalid pairs refused at preparation and release')
     for read in [(1, 2), (1, 3), (3, 3), (0, 0)]:
         cpu.mem_write(ARENA + 500, bytes(range(160, 196)))
         result = call(cpu, 'l_LeanKey_Fast_completeDemo', ARENA, 36, 1, 1, 2, *read)

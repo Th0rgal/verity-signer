@@ -41,7 +41,7 @@ device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readbac
        +-- verify with pinned evm/sphincs.py before writing stdout
 ```
 
-**Kernel-checked (416 audited declarations, axioms within `propext` and `Quot.sound`).**
+**Kernel-checked (422 audited declarations, axioms within `propext` and `Quot.sound`).**
 - `verify_sign`: every signature `sign` returns under a `keygen` key verifies under its public key.
 - `confirmed_only`: every call immediately follows receipt and physical confirmation of those
   same bytes. `life_accounted`: tickets strictly increase up to 340,000. Reset cannot refund one.
@@ -60,8 +60,9 @@ device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readbac
   contains the fast signer's signature slice. `rejects_stale_reply` rules out forwarding
   the old buffer on a missing commit. Fresh, atomic, non-replayable storage is still assumed.
 - `release_commit` and `releases_strict`: the two-slot demo requires exact readback of both
-  slots, and replies use strictly increasing tickets if the platform serializes calls, writes
-  one slot atomically, and never rolls storage back. No ReRAM driver is certified by this proof.
+  slots, and replies use strictly increasing tickets under serialized, durable, non-rollback
+  commits. `torn_write` proves that if an interrupted write leaves the other slot intact,
+  any accepted pair is the old or intended pair. No ReRAM driver is certified by this proof.
 - `address_spec`: the fixed-buffer hash input starts with the public seed and the reference
   22-byte address. The fast path uses a zero-extended 32-bit tree number.
 - `wots_secrets` and `fors_secrets`: SHAKE expansion in the arena yields the reference

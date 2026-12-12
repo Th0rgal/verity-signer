@@ -9,11 +9,21 @@ open LeanKey.Fast LeanKey.Fast.Journal
 def Released (s : Buf) (length pressed : UInt32) (before after : Slots) : Prop :=
   replySize (completeDemo s length pressed before.1 before.2 after.1 after.2) ≠ 0
 
+theorem release_coherent {s : Buf} {length pressed : UInt32} {before after : Slots}
+    (sent : Released s length pressed before after) : coherent before.1 before.2 = true := by
+  unfold Released completeDemo at sent
+  split at sent
+  · assumption
+  · exact False.elim (sent (refuse_silent s))
+
 theorem release_commit {s : Buf} {length pressed : UInt32} {before after : Slots}
     (sent : Released s length pressed before after) :
     Atomic standardLimit before after ∧ ack standardLimit before after ≠ 0 ∧
     ack standardLimit before after = prepareDemo s length pressed before.1 before.2 ∧
     bytesAt s 500 36 = demoMessage := by
+  have valid := release_coherent sent
+  rw [prepareDemo, ite_eq_left valid]
+  rw [Released, completeDemo, ite_eq_left valid] at sent
   have release := finish_release s length pressed (recover before.1 before.2)
     (ack standardLimit before after) sent
   refine ⟨?_, release.1, release.2.1, release.2.2.1⟩

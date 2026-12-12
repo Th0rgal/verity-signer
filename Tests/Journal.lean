@@ -4,6 +4,16 @@ namespace Tests.Journal
 
 open LeanKey.Fast.Journal Spec.Fast.Journal
 
+theorem torn_examples :
+    coherent 0 0 = true ∧ coherent 339999 340000 = true ∧
+    coherent 1 1 = false ∧ coherent 7 3 = false ∧ coherent 0 4294967295 = false ∧
+    coherent 340001 340000 = false := by decide
+
+theorem max_only_accepts_torn :
+    PeerIntact (41, 42) (0, 42) ∧ propose standardLimit 0 42 = 43 ∧
+    ¬ Atomic standardLimit (41, 42) (0, 42) ∧ coherent 0 42 = false := by
+  simp [PeerIntact, Atomic, writeSlot, target, propose, recover, coherent, standardLimit]
+
 theorem standard_trace :
     ack standardLimit (0, 0) (0, 0) = 0 ∧
     ack standardLimit (0, 0) (1, 0) = 1 ∧

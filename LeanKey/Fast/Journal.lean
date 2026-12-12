@@ -2,6 +2,10 @@ namespace LeanKey.Fast.Journal
 
 def standardLimit : UInt32 := 340000
 
+def coherent (left right : UInt32) : Bool :=
+  left ≤ standardLimit && right ≤ standardLimit &&
+    ((left = 0 && right = 0) || left + 1 = right || right + 1 = left)
+
 def recover (left right : UInt32) : UInt32 :=
   if left < right then right else left
 

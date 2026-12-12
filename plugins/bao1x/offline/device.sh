@@ -30,7 +30,7 @@ import sphincs
 blocks = gen_scheme_kat.collect((root / 'refs/lean-sphincs/formal/Tests/Spec.lean').read_text())
 public, expected = [bytes.fromhex(''.join(blocks[name]['hex'])) for name in ('publicKey', 'signature')]
 message = bytes(range(160, 196))
-for mode in ('ok', 'held', 'cancel', 'short', 'long', 'wrong', 'exhausted', 'read-error',
+for mode in ('ok', 'held', 'cancel', 'short', 'long', 'wrong', 'exhausted', 'torn', 'read-error',
              'before-write', 'after-write', 'reset', 'stale'):
     data = {'short': message[:-1], 'long': message + b'!', 'wrong': bytes(36)}.get(mode, message)
     reply = run(['./device-test', mode], input=data, capture_output=True, timeout=30, check=True).stdout

@@ -49,6 +49,7 @@ int main(int argc, char **argv) {
     if (argc != 2) return 2;
     mode = argv[1];
     if (test("exhausted")) slots[0] = 340000;
+    if (test("torn")) slots[0] = 0;
     length = (unsigned)fread(packet, 1, sizeof packet, stdin);
     leankey_hw_entry();
     for (unsigned index = 0; index < sizeof arena; ++index) if (arena[index]) abort();

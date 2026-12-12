@@ -1,5 +1,15 @@
 # DGX checkpoint, 2026-12-12
 
+## Torn target slot
+
+`torn-rv.log` tests flat `a376b105e7c42ac1775d63729d2022278b5e7ced6b1ebad55ef7a496df1cfa48`.
+`torn-device.log` includes a simulated torn pair at boot. `torn-adapter.log` is relocatable
+only. `torn_write` assumes a valid start, room for a ticket and an unchanged non-target slot.
+If the target is arbitrary after interruption, the device refuses incoherent pairs; otherwise
+the recovered pair refines `Atomic`. This is not a guarantee of peer isolation, faithful
+readback, durability, provisioning or rollback protection. The public fixture is unchanged.
+The build and `scripts/axiom_audit.py --check` passed for 422 declarations.
+
 ## Full RV32 journal fixture
 
 `df9fbc140bd0fe4a982cdd308b08d005f7822c3b`, `bash plugins/bao1x/offline/run.sh` then

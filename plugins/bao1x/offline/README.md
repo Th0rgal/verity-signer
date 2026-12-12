@@ -65,7 +65,11 @@ Only linker layout symbols and `journal_read` / `journal_commit` may remain unre
 The test storage is intentionally excluded. There is no default location for persistent writes.
 The production backend needs two reserved, independently writable, provisioned slots bound to
 this key and profile, uncached durable readback and a verified power-loss contract. Never
-initialize an unreadable journal to zero. No test here writes ReRAM or packages a UF2.
+initialize an unreadable journal to zero. The only coherent pairs are `(0,0)` and consecutive
+counts at most 340000. If only the selected older slot tears, the surviving high count fixes
+both possible valid outcomes: its previous neighbor or the next ticket. Other pairs lock out
+signing. This cannot detect restoring both slots, corruption of the surviving slot, or a
+readback that loses durability later. No test here writes ReRAM or packages a UF2.
 
 ## Assumptions and limits
 
