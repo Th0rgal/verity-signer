@@ -166,6 +166,30 @@ def command_timeouts():
         print(f'PASS command {mode}')
 
 
+def button_release():
+    cpu = configured()
+    base = 0x5012f000
+    output = base + 78 * 4
+    enable = base + 84 * 4
+    pull = base + 90 * 4
+    mask = 1 << 13
+    cpu.mem_map(base, 4096)
+    states = []
+
+    def observe(machine, access, address, size, value, data):
+        if address == output and value & mask:
+            raise AssertionError('driving PC13 high against a possible closed switch')
+        if address == enable:
+            states.append(bool(value & mask))
+
+    cpu.hook_add(UC_HOOK_MEM_WRITE, observe, begin=base, end=base + 4095)
+    call(cpu, 'fixture_release')
+    if states != [True, False] or not unpack('<I', cpu.mem_read(pull, 4))[0] & mask:
+        raise AssertionError('PC13 not released to pulled-up input')
+    print('PASS PC13 release: low drive to pulled-up input, no high drive')
+
+
+button_release()
 command_timeouts()
 receive()
 for size in (0, 1, 511, 512, 513, 2048, 5646, 32769):

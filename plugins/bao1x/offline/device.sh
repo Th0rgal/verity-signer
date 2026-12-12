@@ -31,7 +31,7 @@ blocks = gen_scheme_kat.collect((root / 'refs/lean-sphincs/formal/Tests/Spec.lea
 public, expected = [bytes.fromhex(''.join(blocks[name]['hex'])) for name in ('publicKey', 'signature')]
 message = bytes(range(160, 196))
 for mode in ('ok', 'held', 'cancel', 'short', 'long', 'wrong', 'exhausted', 'torn', 'read-error',
-             'before-write', 'after-write', 'reset', 'stale'):
+             'before-write', 'after-write', 'reset', 'stale', 'button-drop'):
     data = {'short': message[:-1], 'long': message + b'!', 'wrong': bytes(36)}.get(mode, message)
     reply = run(['./device-test', mode], input=data, capture_output=True, timeout=30, check=True).stdout
     if reply != (expected if mode == 'ok' else b'') or (reply and not sphincs.verify(public, message, reply)):

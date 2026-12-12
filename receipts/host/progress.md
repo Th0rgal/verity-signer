@@ -1,5 +1,26 @@
 # DGX checkpoint, 2026-12-12
 
+## Clean replay and updated tooling
+
+Reviewed turbo-lean `559cef17..a12eab728b13933fe64d055145c47074330ed6ba`: retries for
+transient idempotent CAS failures and a regression test, no lowering or kernel change.
+`cargo build --locked --release --offline -j 4` produced `turbo-lean 0.1.0 (a12eab72)`
+SHA-256 `3864578260dcd7bf42d28e3c9451525652881bf4786e4219fd4491b1be75b043`.
+Unchanged upstream: lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`,
+lean-sphincs `f074aa8c807d3bab6230e79014761469d35a54ca`.
+
+New local clone at `234dda7e7887903ca96e4c11f419da000ce4d7c1`, empty `TURBO_LEAN_HOME`,
+Lean 4.36.0, `turbo-lean --max-memory-mb 4096 build --project-dir .`:
+
+```text
+[turbo-lean] BUILT & CACHED leankey (379 artifacts, interface_hash=0c137ab52535.., 22282 ms)
+python3 scripts/axiom_audit.py --check
+axiom audit: 442 declarations, axioms within {Quot.sound, propext}
+```
+
+No public CAS upload. `pc13-{usb,adapter,device}.log` record the follow-up HAL tests.
+See `../dabao-identification.md` for the board design constraint.
+
 ## Composed RV32 fixture and cancellation
 
 `78a03de38f2c4c3aad22331bc7fe20c4d2a1a195`, `adapter-qemu.log`: `adapter_qemu.sh`

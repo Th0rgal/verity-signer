@@ -1,5 +1,10 @@
 #include "../hal/usb_cdc.c"
 
+void fixture_release(void) {
+    dabao_pc13_se0_assert();
+    dabao_pc13_se0_release_to_button();
+}
+
 int fixture_enable(void) {
     return ep_enable(3u, DIR_SEND, 512u, 2u);
 }

@@ -1,0 +1,6 @@
+   text	   data	    bss	    dec	    hex	filename
+  81707	      0	  67743	 149450	  247ca	adapter.o
+PASS RV32 relocatable adapter: only linker layout and storage backend remain unresolved
+8bc1691c86ad1270f42510385baab232c512c2963c266e747c9ac05cc0246cc3  crt0.o
+0e6320ee5fd8d9e3d7a806f3a198dc712c7852b7ddc0cc722af1418ec519ec3c  trap.bin
+PASS simulated RV32 trap: unaligned 65536-byte arena wiped before reset, guards intact, invalid SP

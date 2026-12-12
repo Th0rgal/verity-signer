@@ -20,7 +20,7 @@ void usb_cdc_poll(void) {
     }
 }
 int usb_cdc_is_configured(void) {
-    return polls < 10000 && !(test("reset") && commits);
+    return polls < 10000 && !(test("reset") && commits) && !(test("button-drop") && samples > 1024);
 }
 int usb_cdc_getc(void) { return consumed < length ? packet[consumed++] : -1; }
 int dabao_button_pressed(void) {

@@ -175,11 +175,10 @@ static void dabao_pc13_se0_assert(void) {
 }
 
 static void dabao_pc13_se0_release_to_button(void) {
-    HW_IOX_BASE[IOX_GPIOOUT_PC] |= PC13_BIT;  /* Drive HIGH briefly */
-    spin_approx_ms(5);
     HW_IOX_BASE[IOX_SCHM_PC] |= PC13_BIT;     /* Schmitt trigger enable */
     HW_IOX_BASE[IOX_GPIOPU_PC] |= PC13_BIT;   /* Pull-up enable */
     HW_IOX_BASE[IOX_GPIOOE_PC] &= ~PC13_BIT;  /* Switch to Input for button */
+    spin_approx_ms(5);
 }
 
 int dabao_button_pressed(void) {
