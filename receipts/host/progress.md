@@ -52,7 +52,7 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `e3dc736d1103d6118746ff9d815ac063ca1e137d`
+For validation use its proof-only extension `902ad2da35a6fd49e38d70817937809ac994a96a`
 ([draft PR 231](https://github.com/Th0rgal/lean-native/pull/231)).
 Turbo baseline `c37b8c79c55054006e176c42d434d62c739fd94c`; refresh to
 `5e011cb94f8d051714e749b9a64e27e961015297` changed benchmarks only.
@@ -74,10 +74,26 @@ offset `0x13fa0`). For all pairs of counter words, 4, 5, 7, 9 or 11 steps
 choose the refusal PC `0x60074188` or the acknowledgement PC `0x600741e6`
 according to the source coherence predicate. On acceptance another 18 steps
 reach `0x60074228` with the original buffer pointer and arguments satisfying
-the upstream output rule under a Lean `finishDemo` continuation. Refusal
-stops before the wipe. No memory, prologue or signing instructions are proved
-here. The fresh RV32 bridge audit passed 55 roots with at most `propext` and
-`Quot.sound`. The byte checker rejected changes at gate offsets 0, 20 and 39.
+the upstream output rule under a Lean `finishDemo` continuation.
+
+`checked_refusal` continues the invalid-counter path through the 84 bytes
+at file offset `0x13fc8`, PC `[0x60074188,0x600741dc)`. It executes the
+linked `lean_native_rt_box` at `0x60062444` (file `0x2284`) rather than
+assuming a runtime contract. After the gate, the prefix takes 15 steps, the
+loop takes 65,535 times 11 and the flag write sequence takes 12, for 720,912
+modeled instructions. This is not a cycle count or a silicon measurement.
+Starting with arbitrary data and a0 pointing at `0x61000000` at gate entry,
+the final arena contains one at offset 646 and zero everywhere else. Every
+data byte outside the arena is unchanged. The final a0 points at the arena.
+The model checks stores against a permission map permitting at least that
+arena. It assumes ordinary RAM separate from immutable code. It does not
+model power loss, DMA, interrupt handlers, physical remanence or stack restore.
+
+The fresh RV32 bridge audit passed 60 roots with at most `propext` and
+`Quot.sound`. `simultaneous` constructs one fetch map for the gate, refusal
+and runtime code. The byte checker rejected 14 changes including gate offsets
+0, 20 and 39, refusal offsets 10 and 50 and inversion of the runtime trap
+branch. These are byte identity checks, not proofs about arbitrary mutants.
 
 `layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
 `l_LeanKey_Fast_Journal_target` at PC `0x60074090`, file offset `0x13ed0`,

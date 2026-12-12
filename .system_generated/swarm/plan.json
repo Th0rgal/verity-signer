@@ -1,5 +1,7 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Newton": "lean-native register-only RV32Leaf semantics and proofs for calls and compressed immediates (completed)",
+  "Linnaeus": "scripts/validate_rv32_ack.py, refusal and runtime byte binding (completed)",
   "Hume": "verification/AcknowledgeValue.lean, journal mask arithmetic (completed)",
   "Leibniz": "isolated lean-sail v6 Nat.decLt compatibility fix (completed)",
   "Boyle": "WOTS and verifier layers complete; upstream final equality requires choice",

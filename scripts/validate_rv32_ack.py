@@ -1,4 +1,4 @@
-"""Bind the acknowledgement and coherent snapshots to the linked RAM fixture."""
+"""Bind the acknowledgement, coherent snapshots, and refusal wipe to the linked RAM fixture."""
 
 import argparse
 import os
@@ -7,6 +7,21 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from validate_rv32_target import DEFAULT, ROOT, extract
+
+
+def check_axioms(output, roots):
+    allowed = {'propext', 'Quot.sound'}
+    if not roots:
+        raise SystemExit('missing axiom reports')
+    for name in roots:
+        prefix = f"'{name}' depends on axioms: ["
+        reports = [line for line in output.splitlines() if line.startswith(f"'{name}' ")]
+        if reports == [f"'{name}' does not depend on any axioms"]:
+            continue
+        if len(reports) == 1 and reports[0].startswith(prefix) and reports[0].endswith(']'):
+            if set(reports[0][len(prefix):-1].split(', ')) <= allowed:
+                continue
+        raise SystemExit(f'unexpected axiom report for {name}')
 
 
 def build(env, folder, module):
@@ -18,9 +33,7 @@ def build(env, folder, module):
     report.check_returncode()
     roots = [line.split()[-1] for line in (ROOT / source).read_text().splitlines()
              if line.startswith('#print axioms ')]
-    if not roots or any(f"'{name}' depends on axioms: [propext, Quot.sound]" not in report.stdout.splitlines()
-                        for name in roots):
-        raise SystemExit('unexpected axiom report')
+    check_axioms(report.stdout, roots)
 
 
 def check_source(env, source, mutant):
@@ -50,8 +63,8 @@ theorem linkedAck (fetch : Fetch) (regs : Reg → UInt32)
 #print axioms linkedAck
 '''
     output = check_source(env, source, mutant)
-    if not mutant and "'linkedAck' depends on axioms: [propext, Quot.sound]" not in output.splitlines():
-        raise SystemExit('unexpected linked proof axioms')
+    if not mutant:
+        check_axioms(output, ['linkedAck'])
 
 
 def bind_coherent(env, pc, code, mutant=False):
@@ -60,6 +73,30 @@ open LeanKey.Machine.Coherent
 theorem linkedCoherent : entry = {pc} ∧ image = {list(code)} := by decide +kernel
 '''
     check_source(env, source, mutant)
+
+
+def bind_wipe(env, box_pc, box_code, pc, code, mutant=False):
+    source = f'''import verification.RV32Wipe
+import verification.RV32Coherent
+open LeanKey.Machine.Wipe
+theorem linkedBox : boxPC = {box_pc} ∧ boxBytes = {list(box_code)} := by decide +kernel
+theorem linkedWipe : entry = {pc} ∧ image = {list(code)} := by decide +kernel
+open LeanKey.Machine in
+def witness : LeanNative.RV32Leaf.Fetch := fun addr =>
+  if addr < Coherent.entry then boxBytes[(addr - boxPC).toNat]?
+  else if addr < entry then Coherent.image[(addr - Coherent.entry).toNat]?
+  else image[(addr - entry).toNat]?
+open LeanKey.Machine LeanNative.RV32Leaf in
+theorem simultaneous : Loaded witness Coherent.entry Coherent.image ∧ Wipe.Code witness := by
+  refine ⟨?_, ⟨?_, ?_⟩⟩
+  all_goals
+    simp only [Loaded, Coherent.image, image, boxBytes, Coherent.entry, entry, boxPC, UInt32.reduceAdd]
+    repeat' first | apply And.intro | exact True.intro | decide +kernel
+#print axioms simultaneous
+'''
+    output = check_source(env, source, mutant)
+    if not mutant:
+        check_axioms(output, ['simultaneous'])
 
 
 def main():
@@ -79,8 +116,15 @@ def main():
         raise SystemExit('unexpected completeDemo coherent block address')
     coherent_code = body[8:48]
     print(f'Coherent PC={coherent_pc:#x} file={start + 8:#x} bytes={coherent_code.hex()}')
+    box_digest, box_pc, box_offset, box_code = extract(args.elf, 'lean_native_rt_box', 10)
+    if box_digest != digest:
+        raise SystemExit('ELF changed between symbol extractions')
+    wipe_pc = 0x60074188
+    wipe_code = body[wipe_pc - base:0x600741dc - base]
+    print(f'Box PC={box_pc:#x} file={box_offset:#x} bytes={box_code.hex()}')
+    print(f'Wipe PC={wipe_pc:#x} file={start + wipe_pc - base:#x} bytes={wipe_code.hex()}')
     native = ROOT.parent / 'lean-native'
-    for repo, module in [(native, 'LeanNative.Semantics.RV32Leaf'), (ROOT, 'Spec.Fast.Journal')]:
+    for repo, module in [(native, 'LeanNative.Semantics.RV32Memory'), (ROOT, 'Spec.Fast.Journal')]:
         subprocess.run(['lake', 'build', module], cwd=repo, check=True,
                        env=dict(os.environ, LEAN_NUM_THREADS='2'))
     with TemporaryDirectory() as tmp:
@@ -88,10 +132,20 @@ def main():
         (folder / 'verification').mkdir()
         paths = [folder, ROOT / '.lake/build/lib/lean', native / '.lake/build/lib/lean']
         env = dict(os.environ, LEAN_PATH=os.pathsep.join(map(str, paths)))
-        for module in ['RV32Target', 'AcknowledgeValue', 'RV32Acknowledge', 'RV32Coherent']:
+        for module in ['RV32Target', 'AcknowledgeValue', 'RV32Acknowledge', 'RV32Coherent', 'RV32Wipe']:
             build(env, folder, module)
         bind(env, pc, code, inline_pc, inline_code)
         bind_coherent(env, coherent_pc, coherent_code)
+        bind_wipe(env, box_pc, box_code, wipe_pc, wipe_code)
+        flipped = bytearray(box_code)
+        flipped[3] ^= 0x20
+        bind_wipe(env, box_pc, flipped, wipe_pc, wipe_code, mutant=True)
+        print('PASS rejected inverted runtime trap branch')
+        for label, index in [('call', 0x60074192 - wipe_pc), ('store', 0x600741ba - wipe_pc)]:
+            altered = bytearray(wipe_code)
+            altered[index] ^= 0x10
+            bind_wipe(env, box_pc, box_code, wipe_pc, altered, mutant=True)
+            print(f'PASS rejected changed wipe {label} byte at +{index}')
         for index in [0, 20, 39]:
             altered = bytearray(coherent_code)
             altered[index] ^= 0x10

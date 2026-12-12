@@ -51,8 +51,13 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   starts after the prologue, checks the [coherence gate](../verification/RV32Coherent.lean)
   for every pair of words and reaches the refusal entry or executes the inlined
   acknowledgement. The accepted path preserves the buffer pointer and connects
-  to the upstream result using a Lean `finishDemo` continuation. The refusal
-  wipe, stack frame, memory and signing instructions are not yet covered.
+  to the upstream result using a Lean `finishDemo` continuation.
+* [Refusal path](../verification/RV32Wipe.lean): `checked_refusal` takes
+  invalid journal slots and the correct arena pointer after the prologue.
+  It runs the gate, runtime calls and byte stores up to the epilogue. Every
+  arena byte equals `visibleByte none` and all other data bytes are unchanged.
+  This assumes ordinary writable RAM, immutable separate instruction fetch
+  and uninterrupted execution. It does not cover spills or other refusal paths.
 * [Protocol](../Spec/Protocol.lean): the abstract trace model and its
   [review](../receipts/quorum/gate-Q1-protocol.md) do not certify every
   observable behavior of a concrete device.
@@ -68,8 +73,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    release theorem uses upstream signing and the local constructive verifier.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the caller ABI. Extend validation beyond register branches to loops, stack, data memory,
-   runtime and calls. Cover the signer and policy, not just a helper.
+   the caller ABI. Extend the byte-store model to stack frames, loads, wider
+   stores and the remaining runtime. Cover the signer and policy, not just a helper.
 3. Compose transport, confirmation, cancellation and output proofs with the
    exact running code. Audit errors, partial transfers and diagnostics. Specify
    which trace observations are declassified, including failure signals.

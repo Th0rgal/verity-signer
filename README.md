@@ -15,6 +15,7 @@ LeanKey targets the standard profile of ethereum/lean-sphincs on the Baochip-1x 
 | [Upstream bridge](verification/UpstreamDevice.lean), [arena policy](verification/Arena.lean) | Exact upstream keygen and signing result, authorization and every final arena byte |
 | [Trace](verification/UpstreamTrace.lean) | Final arena snapshots across visits, including skipped calls and malformed requests |
 | [RV32 dispatch](verification/RV32Dispatch.lean), [Sail checks](receipts/sail/README.md) | Linked journal helpers, counter checks, selected ISA comparisons and remaining assumptions |
+| [Refusal path](verification/RV32Wipe.lean) | Incoherent counters: exact arena writes and unchanged surrounding data in the partial RV32 model |
 | [Q1 dossier](receipts/quorum/gate-Q1-protocol.md) | Current scope, mutants, limits and review history |
 | [Offline demo](plugins/bao1x/offline/README.md) | CLI, adapter, journal and USB replay without a board |
 

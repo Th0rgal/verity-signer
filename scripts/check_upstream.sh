@@ -10,8 +10,8 @@ fi
 export LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-2}
 extra=()
 if [[ ${1:-} == --rv32 ]]; then
-    (cd ../lean-native && lake build LeanNative.Semantics.RV32Leaf)
-    extra=(RV32Target AcknowledgeValue RV32Acknowledge RV32Coherent RV32Dispatch)
+    (cd ../lean-native && lake build LeanNative.Semantics.RV32Memory)
+    extra=(RV32Target AcknowledgeValue RV32Acknowledge RV32Coherent RV32Wipe RV32Dispatch)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--rv32]' >&2
     exit 2
