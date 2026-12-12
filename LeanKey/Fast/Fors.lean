@@ -2,7 +2,7 @@ import LeanKey.Fast.Work
 
 namespace LeanKey.Fast
 
-private def forsIndex (s : Buf) (column : UInt32) : UInt32 :=
+def forsIndex (s : Buf) (column : UInt32) : UInt32 :=
   let bit := 10 * column
   let off := (bit >>> 3) + 578
   let window := (load s off).toUInt32 <<< 8 ||| (load s (off + 1)).toUInt32

@@ -1,5 +1,16 @@
 # DGX checkpoint, 2026-12-12
 
+## Digest refinement
+
+`digest_spec`, `layer_positions` and `standard_cutoff` cover the fast digest and standard
+profile admission decision. Build and audit passed for 432 declarations. Making `forsIndex`
+visible for the proof preserved the exact compiled `signer.o` SHA-256
+`a42e09f61f29f38b5d50790c25fb7a5ebb63a6452f6ad912e6501c6ef1d4ef66` and signer flat
+`a376b105e7c42ac1775d63729d2022278b5e7ced6b1ebad55ef7a496df1cfa48`. The separate
+`bash plugins/bao1x/offline/digest.sh` image in `digest-rv.log` exposes the intermediate
+operations for direct comparison, not for deployment. Input framing and first-match
+search remain separate proof obligations.
+
 ## Coherent journal QEMU and lifetime proof
 
 `6ed2a9028e6abc6967cc95cab5a502be35ab8a7d` passed the same complete RV32 fixture

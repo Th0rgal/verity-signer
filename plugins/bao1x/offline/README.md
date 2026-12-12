@@ -18,6 +18,7 @@ export UV_CACHE_DIR="$PWD/build/cache"
 uv venv --no-python-downloads build/venv
 uv pip install --python build/venv/bin/python unicorn==2.1.4
 bash offline/run.sh
+bash offline/digest.sh
 bash offline/host.sh
 bash offline/usb.sh
 bash offline/adapter.sh
@@ -27,10 +28,14 @@ bash offline/adapter_qemu.sh
 bash offline/run.sh --signer
 ```
 
-Only setup needs a wheel download on a cold cache. Repeat just the last
-command with the same PATH. Outputs in `build/chain/` include host `.ll`,
+Only setup needs a wheel download on a cold cache. The last command is optional and
+slow; prefer QEMU for full signatures. Outputs in `build/chain/` include host `.ll`,
 RV32 `signer.o`, stack `signer.su`, `chain.map`, `chain.dis`, `chain.elf`, `chain.nm`
 and the flat `chain.bin` loaded at `0x10000`. No firmware packaging or device I/O.
+
+`digest.sh` relinks the same bitcode with only digest and index entry points for direct
+RV32 testing. It compares all 17 indices, digest and untouched arena bytes against Python
+for 66 inputs, then routes each of 256 isolated bits including all masked positions.
 
 `host.sh` consumes the `.ll` emitted by `run.sh`. It uses the test-only `host.c` entry
 point, which accepts seeds from stdin. Its default mode bypasses authorization and its

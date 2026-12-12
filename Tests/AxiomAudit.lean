@@ -452,6 +452,10 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.index_bytes
 #print axioms Spec.Fast.index_bound
 #print axioms Spec.Fast.index_digest
+#print axioms Spec.Fast.fors_index
+#print axioms Spec.Fast.digest_spec
+#print axioms Spec.Fast.layer_positions
+#print axioms Spec.Fast.standard_cutoff
 #print axioms Spec.Fast.Journal.standard_limit
 #print axioms Spec.Fast.Journal.recovery
 #print axioms Spec.Fast.Journal.decision
