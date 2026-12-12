@@ -52,7 +52,7 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `77a43760f0f4350c113491b6c509d64df19daabf`
+For validation use its proof-only extension `fe19333b73646fd0efba9e91362581ab81be5111`
 ([draft PR 231](https://github.com/Th0rgal/lean-native/pull/231)).
 Turbo baseline `c37b8c79c55054006e176c42d434d62c739fd94c`; refresh to
 `5e011cb94f8d051714e749b9a64e27e961015297` changed benchmarks only.
@@ -107,9 +107,21 @@ The model checks stores against a permission map permitting at least that
 arena. It assumes ordinary RAM separate from immutable code. It does not
 model power loss, DMA, interrupt handlers, physical remanence or stack restore.
 
-The fresh RV32 bridge audit passed 73 roots with at most `propext` and
+`Admission.checked` starts at the same `completeDemo` entry on coherent slots.
+The next 38 bytes at `0x60073a9c` save five words in a 32-byte frame and
+test length, button and recovered count. The model reaches `0x60073ac2` only
+for length 36, button 1 and count below 340000, otherwise `0x60073f26`.
+The latter implies source refusal, not yet execution of the second wipe.
+The gate preserves the arena, high counter and acknowledgement. Incoming sp
+minus 20 through sp minus 1 must be accessible and above the arena. The
+compiler proof extension now supports permission-checked LBU, not yet a proof
+of this function's message loads. Compiler checks: 479 build jobs, 946 pure
+roots and 16 LRAT roots, lint clean, turbo-lean audit-spec passed.
+
+The fresh RV32 bridge audit passed 81 roots with at most `propext` and
 `Quot.sound`. `simultaneous` constructs one fetch map from the linked function
-and runtime bytes and proves `Frame.Layout`. The checker rejected 18 changes
+and runtime bytes and proves `Frame.Layout` plus the two new loaded regions.
+The checker rejected 56 changes, one at each of the 38 new positions plus 18
 including frame offsets 3, 132, 212 and 222, gate offsets 0, 20 and 39,
 refusal offsets 10 and 50 and inversion of the runtime trap branch. These
 are byte identity checks, not proofs about arbitrary mutants.

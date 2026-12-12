@@ -55,6 +55,11 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   and the source arguments, including a possibly zero ticket. The remainder
   still uses a Lean continuation. The stack must be accessible and separated
   from the arena. The three saved words remain in memory after return.
+* [Scalar admission](../verification/RV32CheckedAdmission.lean): `checked`
+  continues from `completeDemo` through the five saves in `finishDemo` and
+  all three scalar tests. Only length 36, button word 1 and a recovered count
+  below 340000 reach the message-check path. This proves neither the origin
+  of the button word nor durable charging. The arena remains intact.
 * [Inline dispatch](../verification/RV32Dispatch.lean): `checked_dispatch`
   starts after the prologue, checks the [coherence gate](../verification/RV32Coherent.lean)
   for every pair of words and reaches the refusal entry or executes the inlined
@@ -81,8 +86,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    release theorem uses upstream signing and the local constructive verifier.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Extend coverage from `finishDemo` entry through its
-   body, signer, runtime and return. Account for stack residues and all loads
+   the outer caller ABI. Extend coverage beyond scalar admission through the
+   message and ticket checks, refusal, signer, runtime and return. Account for stack residues and all loads
    and stores, including accesses outside the arena.
 3. Compose transport, confirmation, cancellation and output proofs with the
    exact running code. Audit errors, partial transfers and diagnostics. Specify

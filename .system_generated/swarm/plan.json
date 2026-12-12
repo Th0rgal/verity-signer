@@ -1,5 +1,8 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Pasteur": "lean-native RV32Memory LBU semantics and witnesses (completed)",
+  "Kierkegaard": "verification/RV32FinishFrame.lean, finishDemo prologue (completed)",
+  "Confucius-admission": "scripts/validate_rv32_ack.py, finishDemo prologue and admission binding (completed)",
   "Nash": "verification/RV32{Preserved,Wipe,Coherent,Dispatch,Acknowledge}.lean, ABI preservation (completed)",
   "Socrates": "lean-native/LeanNative/Semantics/RV32Word.lean, byte-accurate word operations (completed)",
   "Newton": "lean-native register-only RV32Leaf semantics and proofs for calls and compressed immediates (completed)",

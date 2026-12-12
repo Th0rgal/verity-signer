@@ -1,4 +1,4 @@
-"""Bind the acknowledgement, coherent snapshots, and refusal wipe to the linked RAM fixture."""
+"""Bind acknowledgement, snapshots, refusal wipe, and finish admission to the linked RAM fixture."""
 
 import argparse
 import os
@@ -84,24 +84,36 @@ theorem linkedWipe : entry = {pc} ∧ image = {list(code)} := by decide +kernel
     check_source(env, source, mutant)
 
 
-def bind_frame(env, base, body, box_pc, box_code, finish_pc, mutant=False):
+def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=False):
     source = f'''import verification.RV32Frame
+import verification.RV32FinishFrame
+import verification.RV32Admission
 open LeanKey.Machine LeanNative.RV32Leaf
 def linkedBody : List UInt8 := {list(body)}
+def linkedFinish : List UInt8 := {list(finish_code)}
 def witness : Fetch := fun addr =>
-  if addr < {base} then ({list(box_code)} : List UInt8)[(addr - {box_pc}).toNat]?
+  if {finish_pc} ≤ addr ∧ addr < {finish_pc + len(finish_code)} then
+    linkedFinish[(addr - {finish_pc}).toNat]?
+  else if addr < {base} then ({list(box_code)} : List UInt8)[(addr - {box_pc}).toNat]?
   else linkedBody[(addr - {base}).toNat]?
 theorem linkedFrame : Frame.entry = {base} ∧ Frame.finishPC = {finish_pc} ∧
     Frame.header ++ Coherent.image ++ Wipe.image ++ Frame.restore ++ Frame.ret ++
       inlineBytes ++ Frame.restore ++ Frame.tailJump ++ [0, 0] = linkedBody := by decide +kernel
+theorem linkedFinishFrame : Frame.finishPC = {finish_pc} ∧
+    FinishFrame.header = {list(finish_code[:12])} := by decide +kernel
+theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
+    Admission.image = {list(finish_code[12:])} := by decide +kernel
 '''
     if not mutant:
         source += '''
-theorem simultaneous : Frame.Layout witness := by
-  refine ⟨?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩
+theorem simultaneous : Frame.Layout witness ∧
+    Loaded witness Frame.finishPC FinishFrame.header ∧
+    Loaded witness Admission.entry Admission.image := by
+  refine ⟨⟨?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩
   all_goals
     simp only [Loaded, Coherent.image, Wipe.image, Wipe.boxBytes, Coherent.entry, Wipe.entry,
       Wipe.boxPC, Frame.entry, Frame.header, Frame.restore, Frame.ret, Frame.tailJump,
+      Frame.finishPC, FinishFrame.header, Admission.entry, Admission.image,
       inlineEntry, inlineBytes, UInt32.reduceAdd]
     repeat' first | apply And.intro | exact True.intro | decide +kernel
 #print axioms simultaneous
@@ -133,9 +145,12 @@ def main():
         raise SystemExit('ELF changed between symbol extractions')
     wipe_pc = 0x60074188
     wipe_code = body[wipe_pc - base:0x600741dc - base]
-    finish_digest, finish_pc, _, _ = extract(args.elf, 'l_LeanKey_Fast_finishDemo', 1468)
+    finish_digest, finish_pc, finish_offset, finish_body = extract(
+        args.elf, 'l_LeanKey_Fast_finishDemo', 1468)
     if finish_digest != digest:
         raise SystemExit('ELF changed between symbol extractions')
+    finish_code = finish_body[:38]
+    print(f'Finish PC={finish_pc:#x} file={finish_offset:#x} bytes={finish_code.hex()}')
     print(f'Box PC={box_pc:#x} file={box_offset:#x} bytes={box_code.hex()}')
     print(f'Wipe PC={wipe_pc:#x} file={start + wipe_pc - base:#x} bytes={wipe_code.hex()}')
     native = ROOT.parent / 'lean-native'
@@ -148,17 +163,24 @@ def main():
         paths = [folder, ROOT / '.lake/build/lib/lean', native / '.lake/build/lib/lean']
         env = dict(os.environ, LEAN_PATH=os.pathsep.join(map(str, paths)))
         for module in ['RV32Target', 'AcknowledgeValue', 'RV32Preserved', 'RV32Acknowledge',
-                       'RV32Coherent', 'RV32Wipe', 'RV32Frame']:
+                       'RV32Coherent', 'RV32Wipe', 'RV32Frame', 'RV32FinishFrame',
+                       'RV32Admission']:
             build(env, folder, module)
         bind(env, pc, code, inline_pc, inline_code)
         bind_coherent(env, coherent_pc, coherent_code)
         bind_wipe(env, box_pc, box_code, wipe_pc, wipe_code)
-        bind_frame(env, base, body, box_pc, box_code, finish_pc)
+        bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code)
         for index in [3, 0x84, 0xd4, 0xde]:
             altered = bytearray(body)
             altered[index] ^= 0x10
-            bind_frame(env, base, altered, box_pc, box_code, finish_pc, mutant=True)
+            bind_frame(env, base, altered, box_pc, box_code, finish_pc, finish_code, mutant=True)
             print(f'PASS rejected changed frame byte at +{index}')
+        for index in range(len(finish_code)):
+            altered = bytearray(finish_code)
+            altered[index] ^= 0x10
+            bind_frame(env, base, body, box_pc, box_code, finish_pc, altered, mutant=True)
+            block = 'prologue' if index < 12 else 'scalar gate'
+            print(f'PASS rejected changed finish {block} byte at +{index}')
         flipped = bytearray(box_code)
         flipped[3] ^= 0x20
         bind_wipe(env, box_pc, flipped, wipe_pc, wipe_code, mutant=True)
