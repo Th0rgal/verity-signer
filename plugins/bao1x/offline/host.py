@@ -16,6 +16,12 @@ import sphincs
 blocks = gen_scheme_kat.collect((root / 'refs/lean-sphincs/formal/Tests/Spec.lean').read_text())
 fixture = {name: bytes.fromhex(''.join(blocks[name]['hex'])) for name in ('publicKey', 'signature')}
 rng = Random(20261212)
+for message in (bytes(range(160, 196)), bytes(36)):
+    raw = run(['./host', '--demo'], input=bytes(range(128, 160)) + message,
+              capture_output=True, check=True).stdout
+    if raw != (fixture['signature'] if message[0] == 160 else b''):
+        raise AssertionError('wrong last-ticket demo response')
+print('PASS demo: simulated final ticket, exact signature, wrong-message silence, arena cleanup')
 for index, seed in enumerate([bytes(range(0x80, 0xa0)), rng.randbytes(32)]):
     messages = [bytes(range(0xa0, 0xc4)), bytes(36), bytes([255]) * 36, rng.randbytes(36)]
     messages.append(messages[0])

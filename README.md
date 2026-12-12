@@ -29,7 +29,7 @@ host packet -> show bytes -> physical confirmation -> durable charge -> sign onc
 cancel/reset -> clear volatile authorization, retain charge
 ```
 
-**Kernel-checked (388 audited declarations, axioms within `propext` and `Quot.sound`).**
+**Kernel-checked (393 audited declarations, axioms within `propext` and `Quot.sound`).**
 - `verify_sign`: every signature `sign` returns under a `keygen` key verifies under its public key.
 - `confirmed_only`: every call immediately follows receipt and physical confirmation of those
   same bytes. `life_accounted`: tickets strictly increase up to 340,000. Reset cannot refund one.
@@ -44,6 +44,9 @@ cancel/reset -> clear volatile authorization, retain charge
 - `demo_call`: a nonzero proposed ticket for the fixed demo requires the 36 bytes `a0` through
   `c3`, a confirmation input of one and available budget. It corresponds to the abstract
   receive, confirm, execute trace. This does not prove a button was pressed or a ticket persisted.
+- `finish_release`: a nonempty demo reply requires matching nonzero storage readback and
+  contains the fast signer's signature slice. `rejects_stale_reply` rules out forwarding
+  the old buffer on a missing commit. Fresh, atomic, non-replayable storage is still assumed.
 
 **Host-checked.** [31 native checks and 16 cross-checks](receipts/host/kat.log) passed.
 The [fixed-buffer signer](LeanKey/Fast/Signer.lean) also passed ten independent signature

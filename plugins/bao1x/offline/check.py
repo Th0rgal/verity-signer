@@ -101,6 +101,18 @@ def check_demo():
                     raise AssertionError(f'accepted substitution: {index=} {value=}')
         cpu.mem_write(ARENA + 500 + index, bytes([original]))
     print('PASS RV32 demo: 75 input combinations and 9180 single-byte substitutions')
+    rejected = bytearray(SIZE)
+    rejected[646] = 1
+    for length, pressed, charged, persisted in [(36, 1, 0, 0), (36, 1, 10, 10), (36, 1, 10, 12),
+                                                (36, 1, 340000, 340001), (36, 0, 0, 1), (35, 1, 0, 1)]:
+        cpu.mem_write(ARENA, b'\x5a' * SIZE)
+        cpu.mem_write(ARENA + 500, message)
+        result = call(cpu, 'l_LeanKey_Fast_finishDemo', ARENA, length, pressed, charged, persisted)
+        if result != ARENA or cpu.mem_read(ARENA, SIZE) != rejected:
+            raise AssertionError('refused request left data')
+        if call(cpu, 'l_LeanKey_Fast_replySize', ARENA):
+            raise AssertionError('refused request released data')
+    print('PASS RV32 refusal: missing, stale or incorrect commit, exhausted, unconfirmed, short')
 
 
 def check_seal():

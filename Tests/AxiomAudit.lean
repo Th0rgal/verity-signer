@@ -40,6 +40,7 @@ import LeanKey.Fast.Chain
 import Spec.Fast.Chain
 import Spec.Fast.Work
 import Spec.Fast.Demo
+import Tests.Demo
 import LeanKey.Fast.Signer
 
 #print axioms LeanKey.Spec.uniform_map_on
@@ -427,6 +428,11 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.demo_exact
 #print axioms Spec.Fast.demo_ticket
 #print axioms Spec.Fast.demo_call
+#print axioms Spec.Fast.refuse_at
+#print axioms Spec.Fast.refuse_silent
+#print axioms Spec.Fast.finish_release
+#print axioms Spec.Fast.commit_required
+#print axioms Spec.Fast.Tests.rejects_stale_reply
 #print axioms LeanKey.Fast.keygenF
 #print axioms LeanKey.Fast.signF
 #print axioms LeanKey.Fast.sealReply

@@ -1,5 +1,16 @@
 # DGX checkpoint, 2026-12-12
 
+## One-shot signer boundary
+
+`finish-host.log` and `finish-rv32.log` record `bash plugins/bao1x/offline/run.sh` followed
+by `bash plugins/bao1x/offline/host.sh`. RV32 flat image SHA-256:
+`dc71266a99b8ce438f4e1115bcfda9c285aef25e8e91c48c8c7f04279d643ef8`.
+The host simulated ticket 340000, got the exact fixture and rejected an alternate message.
+RV32 rejected six uncommitted or invalid requests with silence and no stale arena data.
+The project build and 393-declaration audit passed. `finish_release` connects output to
+`signF (keygenF s)`, not yet to `Protocol.answer`. Matching readback is not a storage
+implementation: reusing the same inputs can repeat the call. The platform must prevent this.
+
 ## Fixed-message admission and serial client
 
 `demo-rv32.log`: building with `LeanKey/Fast/Demo.lean` increased the offline ELF to

@@ -28,7 +28,8 @@ RV32 `signer.o`, stack `signer.su`, `chain.map`, `chain.dis`, `chain.elf`, `chai
 and the flat `chain.bin` loaded at `0x10000`. No firmware packaging or device I/O.
 
 `host.sh` consumes the `.ll` emitted by `run.sh`. It uses the test-only `host.c` entry
-point, which accepts seeds from stdin and has no authorization or counter. Do not deploy it.
+point, which accepts seeds from stdin. Its default mode bypasses authorization and its
+`--demo` mode simulates a button and last-ticket readback, not durable storage. Do not deploy it.
 Two public seeds exercise repeated, all-zero, all-one and pseudorandom messages. The first
 public key and signature must equal the upstream fixture. Python verifies every signature
 and rejects its one-bit mutation. `--signer` runs the full fixture on emulated RV32.
@@ -56,7 +57,10 @@ and rejects its one-bit mutation. `--signer` runs the full fixture on emulated R
   per full keygen or sign). A touched-byte watermark can underestimate stack use.
   These checks do not prove a global stack bound, compiler correctness,
   full signature compatibility or silicon behavior.
-- `replySize` must be sampled before `sealReply`. The latter destroys the flag, seed,
+- For a raw `signF`, `replySize` must be sampled before `sealReply`. The latter destroys the flag, seed,
   cache and scratch. It leaves only bytes `[23000,28646)` when the original flag was zero,
   and zeros everything on failure. This does not establish that the call was authorized or
   that fresh signature bytes were produced. Never use a cleared flag as proof of success.
+  The one-shot `finishDemo` handles this internally and preserves a failure marker on
+  refusal. Read `replySize` on its result. Only the platform can ensure a fresh commit,
+  stable message, one invocation per ticket and physical confirmation.

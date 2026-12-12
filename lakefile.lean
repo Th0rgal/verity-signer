@@ -20,7 +20,7 @@ lean_lib «Spec» where
 
 @[default_target]
 lean_lib «Tests» where
-  roots := #[`Tests.Keccak, `Tests.Framing, `Tests.Protocol, `Tests.SchemeVectors, `Tests.Scheme, `Tests.Mutants,
+  roots := #[`Tests.Keccak, `Tests.Framing, `Tests.Protocol, `Tests.Demo, `Tests.SchemeVectors, `Tests.Scheme, `Tests.Mutants,
     `Tests.MutantsWallet, `Tests.MutantsEmission, `Tests.SelfTest, `Tests.AxiomAudit]
   precompileModules := false
 
