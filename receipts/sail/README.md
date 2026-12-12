@@ -7,14 +7,20 @@ zero-extended result for every operand. `sltu_effect` rewrites the generated
 RTYPE action for arbitrary register indices, preserving the order of the two
 Sail reads and the destination write. `jr_expansion` checks C.JR expands to
 JALR with zero immediate and x0 destination. Reversed operands differ at 4,7.
-All eight printed roots used at most `propext, Quot.sound` on Lean 4.36.0.
+`return_target` checks bit-zero clearing. `return_effect` proves the mask
+rewrite for any jump and ELP hooks, retaining failure propagation. All ten
+printed roots used at most `propext, Quot.sound` on Lean 4.36.0.
 
 **Not checked:** equivalence of the entire Sail model, instruction dispatcher,
 trap handling, effects interpreter, fetch, link address, ELP or device. The
 branch comparison does not certify the Sail displacement decoder. `sltu_effect`
 is an equality of Sail actions, not a proof about a concrete register file.
 The generated `InstsEnd.lean` is about 48 MB. `sail_fragment.py` checks its
-hash and extracts selected complete definitions under a smaller import set.
+hash and extracts selected definitions under a smaller import set. For JALR
+only, it changes the name and abstracts `jump_to` and `update_elp_state` as
+parameters. The unparameterized experiment depended on `Classical.choice`
+and `sys_enable_experimental_extensions` and was rejected. This does not
+prove either hook succeeds, preserves registers, or implements the ISA.
 Extraction, name resolution, generation and compatibility edits are trusted.
 The full file has not been built. Do not treat this as upstream certification.
 

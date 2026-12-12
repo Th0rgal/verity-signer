@@ -1,4 +1,4 @@
-"""Print complete selected definitions from the pinned generated instruction file."""
+"""Extract Sail clauses, parameterizing JALR's platform hooks explicitly."""
 
 import hashlib
 from pathlib import Path
@@ -18,10 +18,16 @@ namespace Functions
 open ExecutionResult instruction rop iop regidx
 ''')
 source = raw.decode()
-for name in ['RTYPE', 'C_JR', 'C_MV', 'C_AND', 'C_OR', 'C_XOR', 'C_ADDI']:
+for name in ['RTYPE', 'JALR', 'C_JR', 'C_MV', 'C_AND', 'C_OR', 'C_XOR', 'C_ADDI']:
     marker = f'\ndef execute_{name} '
     if source.count(marker) != 1:
         raise SystemExit('expected one ' + marker)
     start = source.index(marker)
-    print(source[start:source.index('\n\n', start)])
+    clause = source[start:source.index('\n\n', start)]
+    if name == 'JALR':
+        clause = clause.replace('def execute_JALR ', '''def jalrWithHooks
+    (jump_to : BitVec 32 → SailM ExecutionResult)
+    (update_elp_state : regidx → SailM Unit)
+    ''', 1)
+    print(clause)
 print('end Functions\nend LeanRV32D')
