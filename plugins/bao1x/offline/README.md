@@ -23,6 +23,7 @@ bash offline/usb.sh
 bash offline/adapter.sh
 bash offline/device.sh
 bash offline/qemu.sh
+bash offline/adapter_qemu.sh
 bash offline/run.sh --signer
 ```
 
@@ -43,6 +44,13 @@ and rejects its one-bit mutation. `--signer` runs the full fixture on emulated R
 Only the fixture wrapper uses syscalls. It invokes `completeDemo` with simulated slot values
 `(339998,339999)` and `(340000,339999)`, then compares the result to the upstream vector
 and verifies it independently. This is not a storage, USB, reset or board test.
+
+`adapter_qemu.sh` uses the objects from `run.sh` and `adapter.sh` in a separate RV32
+Linux test ELF. It runs `leankey_hw_entry` with simulated input, button, journal and
+output. Only the test wrapper captures the reply and reports a four-byte watermark on
+stderr. It fills a 4096-byte stack with `a5`, checks the restored stack pointer and
+reports the depth of the lowest changed byte. This may underestimate actual usage and
+does not check the real USB call stack. Neither fixture should be packaged for a board.
 
 ## Hardware adapter without a board
 
