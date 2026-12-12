@@ -24,7 +24,8 @@ Boot1 anti-rollback OK
 The chip stepping is not a PCB revision. The application is developer-signed, but its identity
 and restorability are unknown. The device was not booted, reset, flashed or reconfigured.
 Temporary CDC access was removed. The stock update disk is not an application backup.
-Replacing the installed stage at `0x60060000` needs explicit approval. Preserve boot0, boot1,
+The operator subsequently approved replacing the installed developer application only.
+Preserve boot0, boot1,
 recovery settings and every unrelated storage region. This is not a signing receipt.
 
 ## Board design check, not physical identification
@@ -47,3 +48,33 @@ SHA-256 `9d73fb2bc0ead12dc946e1967a790824bdb3df54f31f0784fa58a2cb45a0bef9`:
 `pc13-usb.log` exercises transition from driving low to a pulled-up input, without
 actively driving against a closed switch. `pc13-device.log` includes a simulated drop
 on the first press sample: zero commits, zero reply bytes. These are not electrical tests.
+
+## Developer boot side effects
+
+The exact boot1 source revision is Xous `5397e1b488c081566cef2c0e597e05426f67c1c3`.
+`bao1x-boot/boot1/src/secboot.rs` invokes the developer erase policy. In
+`libs/bao1x-hal/src/sigcheck.rs`, `erase_secrets` revisits key slots and ACLs,
+then increments the one-way `DEVELOPER_MODE` counter if below 15 (lines 470-472).
+`bao1x-boot/boot1/src/audit.rs:235` shows only nonzero status, not saturation.
+Early boot can also advance `EARLY_BOOT_COUNT` up to its automatic audit limit.
+Developer status alone therefore cannot establish a reversible boot. Require
+fresh erase-proof, recovery and identity checks, and explicit consent for any
+unavoidable irreversible counter advances before boot. No lockdown, bootwait
+change, key provisioning or unrelated data erasure is authorized.
+
+## Public-only bring-up image, offline
+
+After `bash plugins/bao1x/offline/run.sh`, run `bash plugins/bao1x/offline/probe.sh`.
+The image has no signer, journal or test seed. One `0x4b` request runs 15 compiled
+Lean WOTS chain steps on zero public inputs, returning 18 bytes before reset.
+Unicorn with intercepted USB matched Python `23c5dbf731799cea624fc0a476f6d38bb1d3`;
+`0x4a` gave no response. The ELF reports 11964 text, 0 data, 67752 BSS.
+Independent libsodium Ed25519ph verification passed. Checked all 50 UF2 records,
+their exact sequence, family, padding and payload, range `[0x60060000,0x60063200)`.
+No device execution or deployment is claimed.
+
+```text
+1dea40617cc18fb89e8efbd42a2400f786dcb9a4da9df400f709feec158bf69e  probe.elf
+cb9ffdb6034be23d40aa515a181b867c1412d05e25a80418aaea2b0a769075fd  probe.bin
+ccbe97c51e3c3c3098125d14c453a5ebefc5abbc7e7948ebd6073ac7b55f53e1  probe.uf2
+```
