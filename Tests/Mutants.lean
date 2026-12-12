@@ -8,6 +8,7 @@
 -/
 
 import Spec.Wallet
+import Spec.Fast.Opening
 
 namespace LeanKey.Tests.Mutants
 
@@ -314,6 +315,14 @@ theorem refute_lost_carry : ¬ ∀ value : Nat,
     be 17 (value / 256) ++ [(value + 1).toUInt8] = be N ((value + 1) % 2 ^ (8 * N)) := by
   intro same
   have wrong := same 255
+  revert wrong
+  decide +kernel
+
+theorem refute_byte_aligned_fors : ¬ ∀ digest : Bytes, digest.length = 20 →
+    ∀ column : Nat, column < 16 →
+      toNat digest / 2 ^ (160 - 8 * column - 10) % 1024 = _root_.Spec.Fast.selection digest column := by
+  intro same
+  have wrong := same (List.replicate 19 0 ++ [1]) (by decide) 15 (by decide)
   revert wrong
   decide +kernel
 

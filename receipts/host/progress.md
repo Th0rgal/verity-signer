@@ -1,5 +1,19 @@
 # DGX checkpoint, 2026-12-12
 
+## Standard FORS composition
+
+`Spec.Fast.Opening.fors_sign_spec` proves that for any input arena, tree and
+leaf, the 18-byte compressed root and 3,168 opening bytes of `forsSignF` equal
+local `LeanKey.forsSign` for the 16 ten-bit selections from bytes `[578,598)`.
+It also bounds the modified regions, preserving the key, digest, randomizer
+output and retained top tree. This does not prove that the caller supplied the
+right digest or that the whole signer refines upstream. The kernel rejects an
+eight-bit selection stride on a digest ending in `01`.
+
+`turbo-lean --max-memory-mb 4096 build --project-dir .` built 437 artifacts
+(`8a30a8b550fc..`). `python3 scripts/axiom_audit.py --check` passed 502
+declarations within `{propext, Quot.sound}`. No firmware changes or device I/O.
+
 ## In-place FORS rows and authentication path
 
 `Spec.Fast.Fors` checks the 18-byte leaf and 36-byte parent input strides,

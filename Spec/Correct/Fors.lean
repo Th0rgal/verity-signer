@@ -28,7 +28,7 @@ def forsOpening (sc : Nat × Nat) : Bytes :=
 def forsStep' (acc : Bytes × Bytes) (sc : Nat × Nat) : Bytes × Bytes :=
   (acc.1 ++ forsRoot P S tree leaf sc, acc.2 ++ forsOpening P S tree leaf sc)
 
-private theorem forsSign_eq' (indices : List Nat) :
+theorem forsSign_eq' (indices : List Nat) :
     forsSign P S tree leaf indices =
       (th P (adrs 0 tree FORS_ROOTS leaf) (indices.zipIdx.foldl (forsStep' P S tree leaf) ([], [])).1,
         (indices.zipIdx.foldl (forsStep' P S tree leaf) ([], [])).2) := by

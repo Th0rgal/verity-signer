@@ -52,6 +52,7 @@ import Spec.Fast.Path
 import Spec.Fast.Tree
 import Spec.Fast.Root
 import Spec.Fast.Fors
+import Spec.Fast.Opening
 import Spec.Fast.Inputs
 import Spec.Fast.Journal
 import Spec.Fast.Device
@@ -128,6 +129,7 @@ import LeanKey.Fast.Signer
 #print axioms LeanKey.Spec.Correct.climb_prefix
 #print axioms LeanKey.Spec.Correct.climb_root
 #print axioms LeanKey.Spec.Correct.path_uniform
+#print axioms LeanKey.Spec.Correct.forsSign_eq'
 #print axioms LeanKey.Spec.Correct.forsStep_foldl
 #print axioms LeanKey.Spec.Correct.forsLeaves_uniform
 #print axioms LeanKey.Spec.Correct.forsLeaves_length
@@ -254,6 +256,7 @@ import LeanKey.Fast.Signer
 #print axioms LeanKey.Tests.Mutants.refute_M10_displayDropsData
 #print axioms LeanKey.Tests.Mutants.refute_M15_comboHashSymmetricLE
 #print axioms LeanKey.Tests.Mutants.refute_lost_carry
+#print axioms LeanKey.Tests.Mutants.refute_byte_aligned_fors
 #print axioms LeanKey.Tests.MutantsWallet.okWitness_shownBytes_nonAmbiguous
 #print axioms LeanKey.Tests.MutantsWallet.refute_M21_displayBytesOnly
 #print axioms LeanKey.Tests.MutantsWallet.okWitness_intent_refusesWrap
@@ -518,6 +521,12 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.fors_parents
 #print axioms Spec.Fast.fors_header
 #print axioms Spec.Fast.fors_path
+#print axioms Spec.Fast.chunk_row
+#print axioms Spec.Fast.column_keys
+#print axioms Spec.Fast.open_column
+#print axioms Spec.Fast.fors_columns
+#print axioms Spec.Fast.compress_roots
+#print axioms Spec.Fast.fors_sign_spec
 #print axioms Spec.Fast.context_writes
 #print axioms Spec.Fast.Writes.extend
 #print axioms Spec.Fast.randomizer_input
