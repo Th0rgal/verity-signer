@@ -1,6 +1,6 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
-  "Goodall": "RV32 and upstream inventories complete; verification/UpstreamShake.lean",
+  "Goodall": "RV32 and upstream inventories, constructive SHAKE bridge (completed)",
   "Carver": "public RV32 Sail research and isolated generation feasibility in /tmp/leankey-sail-gen",
   "Q2-Codex": "read-only offline preflight at 4f75f63 (completed, Q2 BLOCK)",
   "Q2-Opus": "read-only offline preflight at 4f75f63 (completed, Q2 BLOCK)",

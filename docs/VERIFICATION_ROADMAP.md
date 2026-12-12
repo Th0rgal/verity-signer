@@ -20,6 +20,12 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
 
 ## Checked connections
 
+* [Upstream](../verification/Oracle.lean): with upstream `Scheme.Spec` imported,
+  the fixed-buffer address writer, Keccak permutation, Keccak-256 and SHAKE256
+  match upstream. For any deterministic oracle answering forward queries with
+  Keccak-f, the optimized WOTS chain matches the upstream computation and the
+  local counter search matches upstream for any attempt bound, including zero.
+  This is functional agreement, not the random-permutation security theorem.
 * [Signer](../Spec/Fast/Sign.lean): all initial arenas, local key generation,
   full success bytes or bounded failure. The journal release result concerns
   the fixed demo message after an acknowledged reservation, not arbitrary
@@ -34,8 +40,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
 
 ## Trust still to eliminate
 
-1. Connect the local scheme to the pinned upstream definitions with the same
-   hash instantiation, domains, serialization and bounded failure semantics.
+1. Extend the oracle bridge through chunking, secret expansion, complete WOTS,
+   FORS, key generation, signing and verification, including all failure paths.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
    the caller ABI. Extend validation to branches, loops, stack, data memory,

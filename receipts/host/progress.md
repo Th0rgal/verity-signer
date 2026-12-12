@@ -1,5 +1,26 @@
 # DGX checkpoint, 2026-12-12
 
+## Direct upstream Lean imports
+
+Use the full `ethereum/lean-sphincs` checkout as sibling `../lean-sphincs`
+at `a6d1db60a25539857124079b45ddc0c08d9fca65`, not the source snapshot.
+Lean 4.36.0, upstream manifest VCVio `f1e63c780de398fb62206dd5890f27e1ad64e0e6`,
+Mathlib `fc4f59e577feb1a4956671bc04ac18aaaf8cd842`.
+
+```sh
+(cd ../lean-sphincs/formal && lake exe cache get)
+bash scripts/check_upstream.sh
+```
+
+The upstream `Scheme.Spec` build completed. The separate bridge builds into
+a fresh directory, without adding Mathlib to firmware. All ten printed roots
+reported only `propext, Quot.sound`. The SHAKE proof uses a constructive
+indexed vector lemma to avoid a `Classical.choice` dependency. The oracle
+witness shows the forward assumption is inhabited, not that any inverse is
+correct. The results quantify over all other deterministic oracle answers.
+The exhaustion mutant is returning any successful counter with zero tries.
+No complete upstream signing or executable refinement follows yet.
+
 ## Linked selector, offline only
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
@@ -36,6 +57,11 @@ not establish the caller, subsequent fetch, load process or Sail equivalence.
 The Sail investigation targets `riscv/sail-riscv` at
 `f352d8b70e2ad3d0796c3771c57a42f60138057a` with Sail 0.20.3, not the
 existing RV64 bridge. **Never install this RAM-storage fixture.**
+
+Compiler PR 231 passed the hosted blocking and audit-spec checks. The local
+`lake build LeanNativeProofs` passed, but local Turbo `pr-verify` rejected
+the unchanged negative test `LeanNative.Tests.AxiomConeTests.coneProbeAxiom`.
+No exception was added to the verifier.
 
 ## Full fixed-buffer signing against the local Lean scheme
 
