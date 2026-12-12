@@ -18,7 +18,9 @@ if [[ ${1:-} == --rv32 ]]; then
            RV32KeygenFrame RV32KeygenInit RV32AddressEntry RV32CryptoReject
            RV32CryptoFlag RV32SignCall RV32SealCall RV32CryptoReturn
            RV32SealFrame RV32SealRange RV32SealStart RV32SealPrefix RV32SealMiddle
-           RV32SealSuffix RV32SealBody RV32Seal RV32Release RV32TreeStore RV32TreeDomain)
+           RV32SealSuffix RV32SealBody RV32Seal RV32Release RV32TreeStore RV32TreeDomain
+           RV32CopyBlock RV32AddressCopy RV32AddressFrame RV32AddressSetup RV32AddressFields
+           RV32PutWord RV32PutDomain RV32AddressTail RV32Address)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--rv32]' >&2
     exit 2

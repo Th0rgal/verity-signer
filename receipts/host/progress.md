@@ -221,12 +221,31 @@ with the arena base in `s0`. `TreeDomain.refines` connects those stores to
 `source_trees` uses the 28-bit bound on `indexF`, without assuming successful
 search. Zero and both shifted indices fit. `out_of_domain` refutes the
 unrestricted claim at `0x01000000` for every initial memory and arena.
-The call-site register transfers and the rest of `address` remain open.
+At this checkpoint the call-site register transfers and the rest of `address` were open.
 `bash scripts/check_upstream.sh --rv32` passed 160 printed roots within the
 allowlist. `python3 scripts/validate_rv32_ack.py` checked the shared fetch
 witness and rejected 101 mutations, including changes to the first shift,
 the high-byte store and the low-byte store. All three upstream main pins
 were unchanged on refresh.
+
+### First linked address return
+
+`Address.refines` covers the 1,042-byte local function at `0x60065a6c`
+under its pointer, tree, permission and stack hypotheses. The normal path
+executes 564 modeled instructions: 10 for entry, 18 for setup, 324 for
+the 18 public-seed byte copies, 201 for the fields and 11 for return.
+`Address.first_call` extends any dispatcher run ending in `AddressEntry`.
+The actual zero tree argument satisfies the specialization. The return PC
+is `0x60070872`, with `s0` and `s1` pointing to the arena representing
+`address (store input 646 0) 0 0 9 0 0 0`. Above the arena the memory equals
+the frame save, not a wipe. No return pointer in `a0` is assumed or proved.
+`Address.stack_witness` checks the additional frame at the sample stack top.
+This is the RAM layout fixture, not a booted image or a timing measurement.
+
+`bash scripts/check_upstream.sh --rv32` passed 178 printed roots with only
+`propext` and `Quot.sound` allowed. `python3 scripts/validate_rv32_ack.py`
+checked the simultaneous fetch witness and rejected 117 mutations, 19 in
+`address`. `python3 scripts/test_rv32_target.py` passed five mapping tests.
 
 `layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
 `l_LeanKey_Fast_Journal_target` at PC `0x60074090`, file offset `0x13ed0`,

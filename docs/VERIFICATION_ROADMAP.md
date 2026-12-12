@@ -61,8 +61,12 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
 * [Address tree field](../verification/RV32TreeDomain.lean): the linked
   stores always zero byte 723. They implement the two Lean `put32` writes
   for tree indices below `2^24`, not for arbitrary `UInt32`. The source
-  tree expressions meet the bound. Proving that every linked call puts the
-  corresponding value in `s4` remains necessary.
+  tree expressions meet the bound.
+* [Address return](../verification/RV32Address.lean): `refines` covers the
+  complete function for bounded trees. `first_call` uses `address_entry`'s
+  successful state to discharge the bound, returning at `0x60070872` with
+  the exact source arena and caller ABI. The nine spilled words remain in
+  memory. Other call sites still need their own argument proofs.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -125,8 +129,9 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    release theorem uses upstream signing and the local constructive verifier.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Connect the first `address` call to the keygen
-   return and `signF` to its return. Cover
+   the outer caller ABI. Continue keygen from `0x60070872` through domain
+   serialization, seed copying, SHAKE and tree construction. Connect `signF`
+   to its return. Cover
    verification, internal failures and the remaining runtime.
    Account for stack residues and all loads
    and stores, including accesses outside the arena.

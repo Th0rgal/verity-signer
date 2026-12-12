@@ -1,5 +1,9 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Carson": "verification/RV32AddressFrame.lean (completed)",
+  "Godel": "verification/RV32AddressSetup.lean and RV32AddressFields.lean (completed)",
+  "Curie": "verification/RV32PutWord.lean, RV32PutDomain.lean and RV32AddressTail.lean (completed)",
+  "Galileo": "scripts/validate_rv32_ack.py, address binding (completed)",
   "Mendel-tree": "verification/RV32TreeStore.lean, linked address tree field (completed)",
   "Mendel": "lean-native RV32Leaf SRLI and verification/RV32SealSuffix.lean (completed)",
   "Dalton-seal": "verification/RV32SealFrame.lean (completed)",

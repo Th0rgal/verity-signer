@@ -8,6 +8,9 @@ from tempfile import TemporaryDirectory
 
 from validate_rv32_target import DEFAULT, ROOT, extract
 
+ADDRESS_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
+                   'RV32AddressFields', 'RV32PutWord']
+
 
 def check_axioms(output, roots):
     allowed = {'propext', 'Quot.sound'}
@@ -85,8 +88,7 @@ theorem linkedWipe : entry = {pc} ∧ image = {list(code)} := by decide +kernel
 
 
 def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=False,
-               extended_mutant=None, *, keygen_pc, keygen_code, address_pc, tree_code, seal_pc, seal_code, sign_pc):
-    tree_pc = address_pc + 0x2ba
+               extended_mutant=None, *, keygen_pc, keygen_code, address_pc, address_code, seal_pc, seal_code, sign_pc):
     extended = not mutant or extended_mutant is not None
     imports = ('import verification.RV32KeygenFrame\nimport verification.RV32KeygenInit\n'
                'import verification.RV32CryptoReject\nimport verification.RV32Reject\n'
@@ -97,13 +99,17 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
                'import verification.RV32SealSuffix\n'
                'import verification.RV32TreeStore\n'
                if extended else '')
-    chunks = [list(finish_code[i:i + 32]) for i in range(0, len(finish_code), 32)]
+    if extended:
+        imports += ''.join(f'import verification.{module}\n' for module in ADDRESS_MODULES)
+    def chunks(code):
+        return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
 import verification.RV32FinishFrame
 import verification.RV32Admission
 {imports}open LeanKey.Machine LeanNative.RV32Leaf
 def linkedBody : List UInt8 := {list(body)}
-def linkedFinish : List (List UInt8) := {chunks}
+def linkedFinish : List (List UInt8) := {chunks(finish_code)}
+def linkedAddress : List (List UInt8) := {chunks(address_code)}
 def witness : Fetch := fun addr =>
   if {finish_pc} ≤ addr ∧ addr < {finish_pc + len(finish_code)} then
     let offset := (addr - {finish_pc}).toNat
@@ -112,8 +118,9 @@ def witness : Fetch := fun addr =>
     ({list(keygen_code)} : List UInt8)[(addr - {keygen_pc}).toNat]?
   else if {seal_pc} ≤ addr ∧ addr < {seal_pc + len(seal_code)} then
     ({list(seal_code)} : List UInt8)[(addr - {seal_pc}).toNat]?
-  else if {tree_pc} ≤ addr ∧ addr < {tree_pc + len(tree_code)} then
-    ({list(tree_code)} : List UInt8)[(addr - {tree_pc}).toNat]?
+  else if {address_pc} ≤ addr ∧ addr < {address_pc + len(address_code)} then
+    let offset := (addr - {address_pc}).toNat
+    (linkedAddress[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
   else if addr < {base} then ({list(box_code)} : List UInt8)[(addr - {box_pc}).toNat]?
   else linkedBody[(addr - {base}).toNat]?
 theorem linkedFrame : Frame.entry = {base} ∧ Frame.finishPC = {finish_pc} ∧
@@ -178,20 +185,45 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             certificates[f'call{pc:x}'] = (f'BoxCall.Code witness {pc} 0xfffee000 {lower}', 'decide +kernel')
         for index in range(36):
             certificates[f'message{index}'] = (f'Message.Code witness {index}', 'decide +kernel')
+        address_parts = {
+            'addressHeader': ('KeygenInit.target', 'AddressFrame.header'),
+            'addressSetup': ('AddressSetup.entry', 'AddressSetup.image'),
+            'layer': ('AddressFields.Layer.entry', 'AddressFields.Layer.image'),
+            'kind': ('AddressFields.Kind.entry', 'AddressFields.Kind.image'),
+            'addressFooter': ('0x60065e66', 'AddressFrame.footer'),
+            'addressTrap': ('0x60065e7c', '[0, 0]'),
+        }
+        for block in ['leaf', 'word2', 'word3']:
+            address_parts[block] = (f'(PutWord.entry .{block})', f'(PutWord.image .{block})')
+        for name, (pc, image) in address_parts.items():
+            unfolds = [term.split()[0].strip('(') for term in (pc, image) if '.' in term]
+            proof = 'simp only [' + ', '.join(['Loaded', *unfolds, 'UInt32.reduceAdd']) + ']'
+            certificates[name] = (f'Loaded witness {pc} {image}',
+                                  proof + "\n  repeat' apply And.intro\n  all_goals decide +kernel")
+        for index in range(18):
+            certificates[f'copy{index}'] = (f'CopyBlock.Code witness {index}', 'decide +kernel')
         for name, (claim, proof) in certificates.items():
             if extended_mutant is None or name == extended_mutant:
                 source += f'\ntheorem linked_{name} : {claim} := by\n  {proof}\n'
     if not mutant:
-        alternatives = ' ∨ '.join(f'index.val = {i}' for i in range(36))
-        source += f'''
-theorem linkedMessages : ∀ index : Fin 36, Message.Code witness index.val := by
+        for count, namespace, prefix, theorem in [(36, 'Message', 'message', 'linkedMessages'),
+                                                   (18, 'CopyBlock', 'copy', 'linkedCopies')]:
+            alternatives = ' ∨ '.join(f'index.val = {i}' for i in range(count))
+            source += f'''
+theorem {theorem} : ∀ index : Fin {count}, {namespace}.Code witness index.val := by
   intro index
   have bound := index.isLt
   have cases : {alternatives} := by omega
-  rcases cases with {' | '.join('h' for _ in range(36))}
+  rcases cases with {' | '.join('h' for _ in range(count))}
 '''
-        for index in range(36):
-            source += f'  · simpa only [h] using linked_message{index}\n'
+            for index in range(count):
+                source += f'  · simpa only [h] using linked_{prefix}{index}\n'
+        claims = ' ∧ '.join(certificates[name][0] for name in address_parts)
+        proofs = ', '.join(f'linked_{name}' for name in address_parts)
+        source += f'''
+theorem linkedAddressLayout : {claims} ∧ (∀ index : Fin 18, CopyBlock.Code witness index.val) :=
+  ⟨{proofs}, linkedCopies⟩
+'''
         source += '''
 theorem simultaneous : Message.Layout witness ∧ Reject.Layout witness ∧
     Loaded witness KeygenCall.entry KeygenCall.image ∧ Loaded witness KeygenCall.target KeygenFrame.header ∧
@@ -201,14 +233,15 @@ theorem simultaneous : Message.Layout witness ∧ Reject.Layout witness ∧
     Loaded witness SealStart.entry SealStart.image ∧ Loaded witness SealPrefix.entry SealPrefix.image ∧
     Loaded witness SealMiddle.entry SealMiddle.image ∧ Loaded witness SealSuffix.entry SealSuffix.image ∧
     Loaded witness 0x60066078 SealFrame.footer ∧ Loaded witness 0x60066090 [0, 0] ∧
-    Loaded witness TreeStore.entry TreeStore.image := by
+    Loaded witness TreeStore.entry TreeStore.image ∧
+    ''' + claims + ''' ∧ (∀ index : Fin 18, CopyBlock.Code witness index.val) := by
   refine ⟨⟨⟨?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_,
     linked_header, linkedMessages, linked_ticket⟩,
     ⟨⟨linked_call60073f26, linked_scalarTail, linked_call60073f40, linked_call60073fa2,
        linked_call60073f76, linked_suffixTail⟩, linked_common, linked_stale, linked_jump, linked_restore⟩,
     linked_keygen.1, linked_frame, linked_init.1, linked_crypto, linked_flag, linked_seal.1, linked_sign.1,
     linked_sealHeader, linked_sealStart, linked_sealPrefix, linked_sealMiddle, linked_sealSuffix,
-    linked_sealFooter, linked_sealTrap, linked_tree⟩
+    linked_sealFooter, linked_sealTrap, linked_tree, linkedAddressLayout⟩
   all_goals
     simp only [Loaded, Coherent.image, Wipe.image, Wipe.boxBytes, Coherent.entry, Wipe.entry,
       Wipe.boxPC, Frame.entry, Frame.header, Frame.restore, Frame.ret, Frame.tailJump,
@@ -261,9 +294,8 @@ def main():
     sign_digest, sign_pc, _, _ = extract(args.elf, 'l_LeanKey_Fast_signF', 24566)
     if addr_digest != digest or sign_digest != digest:
         raise SystemExit('ELF changed while extracting address or signF')
-    tree_code = address[0x2ba:0x306]
     keygen = dict(keygen_pc=keygen_pc, keygen_code=keygen_body[:66], address_pc=address_pc,
-                  tree_code=tree_code, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc)
+                  address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc)
     print(f'Finish PC={finish_pc:#x} file={finish_offset:#x} bytes={finish_code.hex()}')
     print(f'Box PC={box_pc:#x} file={box_offset:#x} bytes={box_code.hex()}')
     print(f'Wipe PC={wipe_pc:#x} file={start + wipe_pc - base:#x} bytes={wipe_code.hex()}')
@@ -282,17 +314,32 @@ def main():
                        'RV32Clear', 'RV32FinishReturn', 'RV32RejectEdges', 'RV32Reject', 'RV32KeygenCall',
                        'RV32KeygenFrame', 'RV32KeygenInit', 'RV32CryptoReject', 'RV32CryptoFlag',
                        'RV32SignCall', 'RV32SealCall', 'RV32SealFrame', 'RV32SealRange', 'RV32SealStart',
-                       'RV32SealPrefix', 'RV32SealMiddle', 'RV32SealSuffix', 'RV32TreeStore']:
+                       'RV32SealPrefix', 'RV32SealMiddle', 'RV32SealSuffix', 'RV32TreeStore', *ADDRESS_MODULES]:
             build(env, folder, module)
         bind(env, pc, code, inline_pc, inline_code)
         bind_coherent(env, coherent_pc, coherent_code)
         bind_wipe(env, box_pc, box_code, wipe_pc, wipe_code)
         bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, **keygen)
-        for index in [2, 34, 74]:
-            altered = bytearray(tree_code)
-            altered[index] ^= 0x10
+        for pc_changed, certificate in [
+            (0x60065a6c, 'addressHeader'), (0x60065a7e, 'addressHeader'),
+            (0x60065a84, 'addressSetup'), (0x60065aa2, 'addressSetup'),
+            (0x60065aa8, 'copy0'), (0x60065ab8, 'copy0'),
+            (0x60065bc2, 'copy8'), (0x60065cd8, 'copy17'),
+            (0x60065cf8, 'layer'), (0x60065d80, 'kind'),
+            (0x60065d85, 'leaf'), (0x60065df4, 'word2'), (0x60065e64, 'word3'),
+            (0x60065e66, 'addressFooter'), (0x60065e7a, 'addressFooter'),
+            (0x60065e7d, 'addressTrap'),
+        ]:
+            altered = bytearray(address)
+            altered[pc_changed - address_pc] ^= 0x10
             bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=True,
-                       extended_mutant='tree', **(keygen | dict(tree_code=altered)))
+                       extended_mutant=certificate, **(keygen | dict(address_code=altered)))
+            print(f'PASS rejected changed {certificate} byte at {pc_changed:#x}')
+        for index in [2, 34, 74]:
+            altered = bytearray(address)
+            altered[0x2ba + index] ^= 0x10
+            bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=True,
+                       extended_mutant='tree', **(keygen | dict(address_code=altered)))
             print(f'PASS rejected changed tree field byte at +{index}')
         for label, address, certificate in [
             ('stack allocation', 0x60065fbc, 'sealHeader'),
