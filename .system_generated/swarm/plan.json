@@ -1,5 +1,10 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Boyle-region": "verification/RV32RegionRead.lean",
+  "Gibbs-second": "verification/RV32SecondGate.lean",
+  "Boyle-input": "verification/RV32InputLoad.lean (completed)",
+  "Gibbs-input": "verification/RV32InputSlots.lean (completed)",
+  "Hooke-input": "scripts/validate_rv32_ack.py, input gate and load (completed)",
   "Boyle-lane": "verification/RV32LaneAdvance.lean (completed)",
   "Gibbs-lane": "verification/RV32LanePack.lean, RV32LaneSlots.lean, XorFrame.load_other visibility (completed)",
   "Hooke-lane": "scripts/validate_rv32_ack.py, eight-byte lane load (completed)",

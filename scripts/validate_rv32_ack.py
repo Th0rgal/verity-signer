@@ -13,7 +13,7 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32SeedBlock', 'RV32ShakeEntry', 'RV32SpongeFrame', 'RV32SpongeSetup',
                   'RV32BoxSeries', 'RV32Memset', 'RV32AbsorbCall',
                   'RV32XorFrame', 'RV32XorSetup', 'RV32XorIndex', 'RV32LaneLoad',
-                  'RV32LaneAdvance', 'RV32LaneSweep']
+                  'RV32LaneAdvance', 'RV32LaneSweep', 'RV32InputGate', 'RV32InputLoad']
 
 
 def check_axioms(output, roots):
@@ -108,7 +108,8 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32StateRead\n'
+        imports += ('import verification.RV32StateRead\nimport verification.RV32InputSlots\n'
+                    'import verification.RV32InputDispatch\n')
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -215,6 +216,12 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
     LaneSweep.Part.addPC, Option.isSome, Bool.false_eq_true, ↓reduceIte, UInt32.reduceAdd,
     Bool.and_eq_true, decide_eq_true_eq, List.isEmpty, and_true]
   decide +kernel''')
+        certificates['inputGate'] = (
+            'InputGate.Code witness',
+            'simp only [InputGate.Code, Loaded, InputGate.entry, InputGate.image, UInt32.reduceAdd]\n'
+            "  repeat' apply And.intro\n  all_goals decide +kernel")
+        certificates['inputLoad'] = ('InputLoad.Code witness', 'decide +kernel')
+        certificates['inputZero'] = ('fetchInst witness 0x60064368 = some (.li 24 0)', 'decide +kernel')
         certificates['sealTrap'] = ('Loaded witness 0x60066090 [0, 0]',
                                     'simp only [Loaded, UInt32.reduceAdd]\n  decide +kernel')
         for pc, lower in [(0x60073f26, 0x51a), (0x60073f40, 0x500),
@@ -245,7 +252,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             certificates[f'box{index}'] = (f'BoxSeries.Code witness {index}', 'decide +kernel')
         for name, (claim, proof) in certificates.items():
             if extended_mutant is None or name == extended_mutant:
-                if name in ('domain', 'laneSweep'):
+                if name in ('domain', 'laneSweep', 'inputGate', 'inputLoad'):
                     source += '\nset_option maxRecDepth 4096 in\nset_option maxHeartbeats 2000000 in\n'
                 source += f'\ntheorem linked_{name} : {claim} := by\n  {proof}\n'
     if not mutant:
@@ -345,33 +352,50 @@ theorem linkedStateRead (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : B
     ∃ final, RV32Memory.run witness Frame.sampleRam 100 ⟨⟨XorIndex.entry, regs⟩, data⟩ = some final ∧
       final.cpu.pc = 0x60064212 ∧ Frame.Represents final.data input ∧
       LanePack.Values final.data 1629486784 input lane ∧
-      LaneDispatch.packed final.data 1629486784 = ld input lane (UInt32.lt_trans active (by decide)) := by
+      LaneDispatch.packed final.data 1629486784 = ld input lane (UInt32.lt_trans active (by decide)) ∧
+      StateRead.Flow regs final.cpu.regs lane := by
   have stack := LaneDispatch.stack_witness (Frame.sampleRegs 0x611ffff0) rfl
   obtain ⟨_, _, _, addr, byteSlot, apart⟩ := stack.first.inner
   exact StateRead.refines linked_xorIndex linked_xorLoads.1 linked_laneSweep
     linkedFirstBlock.clear.runtime Frame.stack_witness.2.2.1 apart
     ⟨addr, byteSlot, stack.safe⟩ input rep lane active ready
 
+open LeanNative LeanKey.Fast LaneDispatch in
+theorem linkedInputRead (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf)
+    (rep : Frame.Represents data input) (index : UInt32) (active : index < 17)
+    (ready : LaneSweep.Ready regs 1629486784 index) (region : Region)
+    (off : regs 21 = region.off) (len : regs 22 = region.len) (fin : regs 18 = 1) :
+    let route := InputDispatch.path (regs 25 + offset index) region.len
+    ∃ final, RV32Memory.run witness Frame.sampleRam route.1 ⟨⟨XorIndex.entry, regs⟩, data⟩ = some final ∧
+      final.cpu.pc = route.2 ∧ Frame.Represents final.data input ∧
+      packed final.data 1629486784 = ld input index (UInt32.lt_trans active (by decide)) ∧
+      final.cpu.regs 24 = (rdz input region (regs 25 + offset index)).toUInt32 :=
+  InputDispatch.lane linkedFirstLane linked_laneSweep linked_inputGate linked_inputLoad linked_inputZero
+    regs data input rep index active ready region off len fin
+
 open LeanNative LeanKey.Fast LeanKey.Upstream _root_.Spec.Fast in
 theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
-    (regs : Frame.Regs) (stack : LaneDispatch.Stack allowed regs) (data : RV32Memory.Bytes)
+    (regs : Frame.Regs) (stack : InputDispatch.Stack allowed regs) (data : RV32Memory.Bytes)
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.run witness allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        LaneDispatch.LoadedLane regs data input final ∨
+        InputDispatch.Loaded regs data input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) :=
-  LaneDispatch.dispatch linkedFirstLane linked_laneSweep allowed permits regs stack data input rep ptr
+  InputDispatch.dispatch linkedFirstLane linked_laneSweep allowed permits regs stack data input rep ptr
+    linked_inputGate linked_inputLoad
 #print axioms linkedFirstBlock
 #print axioms linkedFirstLane
 #print axioms linkedStateRead
+#print axioms linkedInputRead
 #print axioms linkedDispatch
 '''
     output = check_source(env, source, mutant)
     if not mutant:
         check_axioms(output, ['simultaneous', 'linked_laneSweep'])
     if bridge:
-        check_axioms(output, ['linkedFirstBlock', 'linkedFirstLane', 'linkedStateRead', 'linkedDispatch'])
+        check_axioms(output, ['linkedFirstBlock', 'linkedFirstLane', 'linkedStateRead',
+                              'linkedInputRead', 'linkedDispatch'])
 
 
 def main():
@@ -425,7 +449,7 @@ def main():
     if addr_digest != digest or sign_digest != digest:
         raise SystemExit('ELF changed while extracting address or signF')
     keygen_prefix = keygen_body[:0x60070dd8 - keygen_pc]
-    xor_prefix = xor_body[:0x60064212 - xor_pc]
+    xor_prefix = xor_body[:0x6006436a - xor_pc]
     keygen = dict(xor_pc=xor_pc, xor_code=xor_prefix,
                   keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,
                   address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc,
@@ -458,6 +482,15 @@ def main():
         bind_coherent(env, coherent_pc, coherent_code)
         bind_wipe(env, box_pc, box_code, wipe_pc, wipe_code)
         bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, **keygen)
+        input_mutants = []
+        for start, end, certificate in [(0x60064212, 0x60064224, 'inputGate'),
+                                        (0x60064224, 0x6006424a, 'inputLoad'),
+                                        (0x60064368, 0x6006436a, 'inputZero')]:
+            instruction_pc = start
+            while instruction_pc < end:
+                input_mutants.append((instruction_pc, certificate))
+                opcode = xor_prefix[instruction_pc - xor_pc]
+                instruction_pc += 4 if opcode & 3 == 3 else 2
         for changed_pc, certificate in [
             (0x600640ee, 'xorFrame'), (0x60064108, 'xorFrame'),
             (0x60064110, 'xorSetup'), (0x60064126, 'xorSetup'),
@@ -473,6 +506,7 @@ def main():
             (0x60064166, 'laneSweep'), (0x60064178, 'laneSweep'),
             (0x600641ce, 'laneSweep'), (0x600641ec, 'laneSweep'),
             (0x600641f6, 'laneSweep'), (0x60064208, 'laneSweep'),
+            *input_mutants,
             (0x6006577c, 'blockTest'), (0x60065780, 'blockTest'),
             (0x600657ca, 'shortBlock'), (0x600657d6, 'shortBlock'), (0x600657df, 'shortBlock'),
             (0x60064dd6, 'spongeFrame'), (0x60064df0, 'spongeFrame'),
@@ -484,9 +518,9 @@ def main():
             (0x60074256, 'memset'), (0x6007425c, 'memset'), (0x6007425e, 'memset'),
             (0x60074260, 'memset'), (0x60074263, 'memset'),
         ]:
-            if certificate.startswith('xor') or certificate == 'laneSweep':
+            if certificate.startswith(('xor', 'input')) or certificate == 'laneSweep':
                 altered = bytearray(xor_prefix)
-                altered[changed_pc - xor_pc] ^= 0x10
+                altered[changed_pc - xor_pc] ^= 1 if certificate.startswith('input') else 0x10
                 mutation = dict(xor_code=altered)
             elif certificate == 'memset':
                 altered = bytearray(memset_code)

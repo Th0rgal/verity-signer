@@ -11,6 +11,10 @@ def Slots (allowed : RV32Memory.Writable) (top : UInt32) : Prop :=
   RV32Memory.wordAllowed allowed (top + 60) = true ∧
   ∀ part ∈ parts, Safe allowed top part
 
+def Flow (regs last : Frame.Regs) (lane : UInt32) : Prop :=
+  last 2 = regs 2 ∧ last 21 = regs 21 ∧ last 22 = regs 22 ∧ last 25 = regs 25 ∧
+  last 19 = (regs 18 &&& 255) ∧ last 27 = offset lane ∧ last 18 = offset lane + 1
+
 theorem refines {fetch : Fetch} (index : Loaded fetch XorIndex.entry XorIndex.image)
     (first : LaneLoad.Code fetch 0x6006413e 10 96 60) (layout : LaneSweep.Layout fetch)
     (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {allowed : RV32Memory.Writable}
@@ -20,7 +24,8 @@ theorem refines {fetch : Fetch} (index : Loaded fetch XorIndex.entry XorIndex.im
     ∃ final, RV32Memory.run fetch allowed 100 ⟨⟨XorIndex.entry, regs⟩, data⟩ = some final ∧
       final.cpu.pc = 0x60064212 ∧ Frame.Represents final.data input ∧
       LanePack.Values final.data top input lane ∧
-      packed final.data top = ld input lane (UInt32.lt_trans active (by decide)) := by
+      packed final.data top = ld input lane (UInt32.lt_trans active (by decide)) ∧
+      Flow regs final.cpu.regs lane := by
   obtain ⟨stack, base, number⟩ := ready
   have size : 8 * lane.toNat < Fast.arena := by
     change lane.toNat < 17 at active
@@ -62,7 +67,8 @@ theorem refines {fetch : Fetch} (index : Loaded fetch XorIndex.entry XorIndex.im
   have prepared : Ready next top (offset lane) := ⟨stack, base, shift⟩
   obtain ⟨loaded, arena, values, same⟩ := LaneDispatch.refines layout runtime permits apart
     slots.2.2 input represented lane active prepared stored
-  exact ⟨_, (RV32Memory.run_append ran 95).trans loaded, rfl, arena, values, same⟩
+  exact ⟨_, (RV32Memory.run_append ran 95).trans loaded, rfl, arena, values, same,
+    rfl, rfl, rfl, rfl, rfl, shift, congrArg (· + 1) shift⟩
 
 def Live (regs : Frame.Regs) (top : UInt32) : Prop :=
   regs 2 = top ∧ regs 21 = 700 ∧ regs 22 = 72 ∧ regs 25 = 0 ∧ regs 19 = 1 ∧

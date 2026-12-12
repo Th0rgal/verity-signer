@@ -364,6 +364,33 @@ rejected 184 mutations, including 12 new changes to the mask, offset, call,
 spill and address instructions. `python3 scripts/test_rv32_target.py` passed
 all five mapping tests. No board operation or storage write was attempted.
 
+### First input byte, including zero fill
+
+On the same `32c56c70` fixture, `linkedDispatch` now continues the authorized
+path for 22 more instructions, to `0x6006424a`. Register `s8` holds exactly
+`Fast.inB` for the first byte of the keygen hash region, not the first byte
+of a user message. The four stack stores preserve the state words and the
+represented arena. Rejection still returns the exact refusal arena.
+
+`linkedInputRead` starts at `0x60064138` with the sample permissions and
+stack, any represented input and any active lane. Given the final-block
+flag and region fields, it recovers `Fast.ld` and the lane's first raw
+`Fast.rdz` byte. The in-range path takes 122 modeled instructions. The
+other path takes 108 and ends at `0x6006436a` with zero, without reading
+outside the region. The index sum uses `UInt32` as in `rdz`. These are
+not silicon timings. `domain_boundary` refutes treating raw zero as the
+final domain byte at offset 72 for every input. Neither padding nor the
+remaining seven input bytes are proved here.
+
+`bash scripts/check_upstream.sh --rv32` passed with 250 module and seven
+generated roots within `{propext, Quot.sound}`. The ELF validator rejected
+all 19 new opcode mutations, including the zero-fill instruction. The five
+mapping tests passed. No hardware access. Upstream heads were unchanged:
+`a6d1db60a25539857124079b45ddc0c08d9fca65` (scheme),
+`b393177b82659de01014e83f2f5b37c35ff841f2` (compiler main),
+`c1fe38dc82383c644da1af001b3819d4921bf844` (turbo-lean main). The proof
+uses the compiler branch at `8a91b5d081855254412d16153e0941545827ce8c`.
+
 `layout.elf` SHA256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`,
 `l_LeanKey_Fast_Journal_target` at PC `0x60074090`, file offset `0x13ed0`,
 `33b5a5008280` (`sltu a0,a1,a0; c.jr ra`). `linkedTarget` and
