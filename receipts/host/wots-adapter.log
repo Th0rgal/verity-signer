@@ -1,0 +1,9 @@
+   text	   data	    bss	    dec	    hex	filename
+  82103	      0	  67751	 149854	  2495e	adapter.o
+PASS RV32 relocatable adapter: only linker layout and storage backend remain unresolved
+4562842e82541b1e7ed4da94bec6284939217aa076a942b7af7d9bdab167055d  adapter.o
+671bb73fd5b192ae1041b249b40844c71fc1b1395c0655114ca22314a071f082  record.bin
+PASS RV32 demo records: pinned key tag, 512 bit flips, 33 prefix cuts, bounds and peer preservation
+8bc1691c86ad1270f42510385baab232c512c2963c266e747c9ac05cc0246cc3  crt0.o
+0e6320ee5fd8d9e3d7a806f3a198dc712c7852b7ddc0cc722af1418ec519ec3c  trap.bin
+PASS simulated RV32 trap: unaligned 65536-byte arena wiped before reset, guards intact, invalid SP

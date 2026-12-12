@@ -74,7 +74,10 @@ device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readbac
 - `wots_counter_spec`: the WOTS signing entry point reaches the chain computation with
   the first reference counter and its 36 digits, or sets the failure flag on exhaustion.
   `chain_digit` relates the high/low nibble selection to each reference chain length.
-  The proof does not yet compose all 36 chain results into a WOTS signature.
+- `wots_sign_spec` and `wots_pk_spec` compose all 36 chains, including seed expansion,
+  slot updates, serialization and public-key compression. `wots_verified` proves that
+  the reference verifier recovers the fast public key from a successful 652-byte result.
+  These are Lean source proofs, not yet a proof of the complete hypertree or binary.
 - `randomizer_spec`: given the stored standard key fields and a clear error flag, the
   fast signer selects the same first acceptable randomizer, leaf and FORS indices as
   `LeanKey.randomizer`, or fails after the same 2^32 attempts. This covers the initial

@@ -2,7 +2,7 @@ import LeanKey.Fast.Work
 
 namespace LeanKey.Fast
 
-private def wotsRegion : Region := Region.mk' 700 58 (by decide) (by decide)
+def wotsRegion : Region := Region.mk' 700 58 (by decide) (by decide)
 
 def digitSum (s : Buf) (pos total : UInt32) : UInt32 :=
   if h : pos < 18 then
@@ -12,7 +12,7 @@ def digitSum (s : Buf) (pos total : UInt32) : UInt32 :=
 termination_by (18 : UInt32).toNat - pos.toNat
 decreasing_by exact put_dec h
 
-private def wotsChains (s : Buf) (signing : Bool) (index : UInt32) : Buf :=
+def wotsChains (s : Buf) (signing : Bool) (index : UInt32) : Buf :=
   if h : index < 36 then
     let stop := if signing then
         let byte := (load s (3100 + index / 2)).toUInt32

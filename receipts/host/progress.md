@@ -1,5 +1,27 @@
 # DGX checkpoint, 2026-12-12
 
+## WOTS+C refinement
+
+`Spec.Fast.Wots` proves the single-slot frame, in-place 36-chain loop, SHAKE starts,
+counter prefix, signature copy, compression and reference verification. The signer
+theorem requires a clear error flag and a destination at or above 4096 with room for
+652 bytes. Failure is observed as `none`, not a statement that old bytes are absent.
+The public-key theorem also frames unrelated bytes above sponge scratch. The proofs
+are about the Lean source, not a proof of firmware execution or upstream equivalence.
+
+Turbo-lean built 407 artifacts (`c3ee3d4b1c42..`). `python3 scripts/axiom_audit.py --check`
+passed 468 declarations within `{propext, Quot.sound}`. After exposing the region and
+chain loop to proofs, `run.sh` passed the short checks; the flat binary still matches
+the earlier signing experiment. Do not equate the new object and ELF with the old ones.
+`digest.sh` matched `digits-digest.log` byte for byte. `wots-adapter.log` records the
+relinked adapter, block and trap tests. No new long run or board interaction.
+
+```text
+edf6174edaa549b529d6f196cf2b798fbb8c93e0a6103c6a7c46bb575160ef8e  signer.o
+a376b105e7c42ac1775d63729d2022278b5e7ced6b1ebad55ef7a496df1cfa48  chain.bin
+f008a9f018b86ed23267e2b7cac9acb5af698d8222ce7788619ca06ef23d22a3  chain.elf
+```
+
 ## WOTS counter and search boundary checks
 
 `Spec.Fast.Digits` proves the 62-byte WOTS+C preimage, 36 nibble weights, bounded
