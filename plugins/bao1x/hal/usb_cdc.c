@@ -199,15 +199,20 @@ void dabao_reboot_to_boot1(void) {
 }
 
 /* --- Corigine command & TRB ring helpers --- */
-static void udc_issue_cmd(uint32_t cmd, uint32_t p0, uint32_t p1) {
-    uint32_t guard = 2000000u;
-    while ((UDC_REG(REG_CMDCTRL) & 1u) != 0u && --guard) {}
+static int command_ready(void) {
+    for (uint32_t polls = 0; polls < 2000000u; ++polls)
+        if (!(UDC_REG(REG_CMDCTRL) & 1u)) return 1;
+    g_tx_failed = 1u;
+    return 0;
+}
+
+static int udc_issue_cmd(uint32_t cmd, uint32_t p0, uint32_t p1) {
+    if (g_tx_failed || !command_ready()) return 0;
     UDC_REG(REG_CMDPARA0) = p0;
     UDC_REG(REG_CMDPARA1) = p1;
     UDC_REG(REG_CMDCTRL)  = 1u | ((cmd & 0xFu) << 4);
     __asm__ volatile ("fence iorw, iorw" ::: "memory");
-    guard = 2000000u;
-    while ((UDC_REG(REG_CMDCTRL) & 1u) != 0u && --guard) {}
+    return command_ready();
 }
 
 static void udc_knock_doorbell(uint32_t pei) {
@@ -309,7 +314,7 @@ static uint8_t *cdc_tx_dma_buf(void) {
     return (uint8_t *)(uintptr_t)(CRG_UDC_MEMBASE + OFF_APP_BUF + CRG_UDC_APP_BUF_LEN * 3u);
 }
 
-static void ep_enable(uint8_t ep_num, uint8_t dir, uint16_t mps, uint8_t hw_ep_type) {
+static int ep_enable(uint8_t ep_num, uint8_t dir, uint16_t mps, uint8_t hw_ep_type) {
     uint32_t pei = pei_of(ep_num, dir);
     ep_ring_t *ep = &g_eps[pei];
     uintptr_t ring_addr = CRG_UDC_MEMBASE + OFF_EP_TR + (pei - 2u) * CRG_TD_RING_SIZE * sizeof(trb_t);
@@ -332,9 +337,11 @@ static void ep_enable(uint8_t ep_num, uint8_t dir, uint16_t mps, uint8_t hw_ep_t
     epcx->dw3 = 0u;
     __asm__ volatile ("fence iorw, iorw" ::: "memory");
 
-    udc_issue_cmd(CMD_CONFIG_EP, 1u << pei, 0u);
-    uint32_t guard = 2000000u;
-    while (((UDC_REG(REG_EPENABLE) & (1u << pei)) == 0u) && --guard) {}
+    if (!udc_issue_cmd(CMD_CONFIG_EP, 1u << pei, 0u)) return 0;
+    for (uint32_t polls = 0; polls < 2000000u; ++polls)
+        if (UDC_REG(REG_EPENABLE) & (1u << pei)) return 1;
+    g_tx_failed = 1u;
+    return 0;
 }
 
 static void ep_bulk_xfer(uint8_t ep_num, uint8_t dir, void *buf, size_t len) {
@@ -437,7 +444,7 @@ static void handle_setup_pkt(const uint8_t setup[8]) {
             break;
         }
         case 0x05u: { /* SET_ADDRESS */
-            udc_issue_cmd(CMD_SET_ADDR, (uint32_t)(wValue & 0xFFu), 0u);
+            if (!udc_issue_cmd(CMD_SET_ADDR, (uint32_t)(wValue & 0xFFu), 0u)) return;
             ep0_queue_status(1u, 0u, DIR_SEND);
             break;
         }
@@ -491,9 +498,9 @@ static void handle_setup_pkt(const uint8_t setup[8]) {
                 /* Note Corigine HW ep_type reversal:
                    Outbound (device->host IN): Bulk=2, Intr=3
                    Inbound  (host->device OUT): Bulk=6 (2+4) */
-                ep_enable(2u, DIR_SEND, int_mps,  3u); /* EP2 IN Intr */
-                ep_enable(3u, DIR_RECV, bulk_mps, 6u); /* EP3 OUT Bulk */
-                ep_enable(3u, DIR_SEND, bulk_mps, 2u); /* EP3 IN Bulk */
+                if (!ep_enable(2u, DIR_SEND, int_mps, 3u) ||
+                    !ep_enable(3u, DIR_RECV, bulk_mps, 6u) ||
+                    !ep_enable(3u, DIR_SEND, bulk_mps, 2u)) return;
                 g_configured = 1u;
                 ep_bulk_xfer(3u, DIR_RECV, cdc_rx_dma_buf(), CRG_UDC_APP_BUF_LEN);
                 ep0_send(NULL, 0u);
@@ -625,7 +632,10 @@ void usb_cdc_init(void) {
     ep0->pcs       = 1u;
     ep0->running   = 1u;
     ring_setup_link(ep0->last_trb, ep0->first_trb);
-    udc_issue_cmd(CMD_INIT_EP0, (((uint32_t)(uintptr_t)ep0->first_trb) & 0xFFFFFFF0u) | 1u, 0u);
+    if (!udc_issue_cmd(CMD_INIT_EP0, (((uint32_t)(uintptr_t)ep0->first_trb) & 0xFFFFFFF0u) | 1u, 0u)) {
+        dabao_pc13_se0_release_to_button();
+        return;
+    }
 
     UDC_REG(REG_U3PORTPMSC) = 0u;
     UDC_REG(REG_U2PORTPMSC) = 0u;
@@ -636,7 +646,10 @@ void usb_cdc_init(void) {
                              | (1u << 12) | (1u << 13) | (1u << 14);
     UDC_REG(REG_USBCMD) |= (1u << 3) | (1u << 2) | 1u; /* SYS_ERR | INT_EN | RUN_STOP */
     UDC_REG(REG_IMAN) |= 2u;
-    udc_issue_cmd(CMD_SET_ADDR, 0u, 0u);
+    if (!udc_issue_cmd(CMD_SET_ADDR, 0u, 0u)) {
+        dabao_pc13_se0_release_to_button();
+        return;
+    }
     ep0_queue_status(1u, 0u, DIR_SEND);
     udc_update_speed();
 
@@ -659,7 +672,7 @@ void usb_cdc_poll(void) {
     UDC_REG(REG_IMAN)  |= 1u;        /* clear IP */
 
     unsigned processed = 0;
-    while (processed < CRG_EVENT_RING_SIZE && (g_evt_dq->dw3 & 1u) == g_evt_ccs) {
+    while (!g_tx_failed && processed < CRG_EVENT_RING_SIZE && (g_evt_dq->dw3 & 1u) == g_evt_ccs) {
         ++processed;
         uint32_t dw0 = g_evt_dq->dplo;
         uint32_t dw1 = g_evt_dq->dphi;

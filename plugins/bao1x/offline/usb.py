@@ -129,6 +129,30 @@ def check(length, budget, outcome='ok'):
     print(f'PASS {outcome} {length=} {polls=} submitted={len(submitted)}')
 
 
+def command_timeouts():
+    control = 0x50202478
+    enable = 0x50202460
+    for mode in ('busy', 'timeout', 'disabled', 'enabled'):
+        cpu = configured()
+        if mode == 'busy':
+            cpu.mem_write(control, pack('<I', 0xABCD0001))
+        if mode in ('disabled', 'enabled'):
+            def ready(machine, access, address, size, value, data):
+                machine.mem_write(control, bytes(4))
+            cpu.hook_add(UC_HOOK_MEM_READ, ready, begin=control, end=control)
+        if mode == 'enabled':
+            cpu.mem_write(enable, pack('<I', 1 << 6))
+        expected = int(mode == 'enabled')
+        if call(cpu, 'fixture_enable') != expected or call(cpu, 'usb_cdc_is_configured') != expected:
+            raise AssertionError(f'wrong command status: {mode}')
+        if mode == 'busy' and cpu.mem_read(control, 4) != pack('<I', 0xABCD0001):
+            raise AssertionError('busy command overwritten')
+        if not expected and call(cpu, 'usb_cdc_write_bounded', SOURCE, 0, 5):
+            raise AssertionError('controller failure did not latch')
+        print(f'PASS command {mode}')
+
+
+command_timeouts()
 receive()
 for size in (0, 1, 511, 512, 513, 2048, 5646, 32769):
     check(size, 300)

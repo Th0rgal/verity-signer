@@ -1,5 +1,9 @@
 #include "../hal/usb_cdc.c"
 
+int fixture_enable(void) {
+    return ep_enable(3u, DIR_SEND, 512u, 2u);
+}
+
 void fixture_init(void) {
     g_configured = 1u;
     g_evt_ccs = 1u;

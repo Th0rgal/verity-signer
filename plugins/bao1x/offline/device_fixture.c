@@ -5,14 +5,20 @@
 #include <string.h>
 
 static uint32_t slots[2] = {339998, 339999};
-static unsigned reads, commits, writes, polls, samples, consumed, length;
+static unsigned reads, commits, writes, polls, samples, consumed, length, drained;
 static uint8_t packet[37];
 static const char *mode;
 
 static int test(const char *name) { return !strcmp(mode, name); }
 
 void usb_cdc_init(void) {}
-void usb_cdc_poll(void) { ++polls; }
+void usb_cdc_poll(void) {
+    ++polls;
+    if (writes && !drained++) {
+        for (unsigned index = 0; index < sizeof arena; ++index) if (arena[index]) abort();
+        consumed = 0;
+    }
+}
 int usb_cdc_is_configured(void) {
     return polls < 10000 && !(test("reset") && commits);
 }
@@ -54,6 +60,7 @@ int main(int argc, char **argv) {
     leankey_hw_entry();
     for (unsigned index = 0; index < sizeof arena; ++index) if (arena[index]) abort();
     if (writes != (unsigned)test("ok")) abort();
+    if (writes && (!drained || consumed || polls != 10000)) abort();
     if (commits != (unsigned)(test("ok") || test("reset") || test("stale") ||
         test("before-write") || test("after-write"))) abort();
     return 0;

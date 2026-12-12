@@ -51,13 +51,16 @@ and test-only I/O in `device_fixture.c`. The CLI sends the fixture over a pseudo
 The harness simulates reading both slots, observing a button release and press, committing the
 last ticket and reading it back. The real client verifies the reply before emitting it.
 Failure tests include stale reads, a held button and interruptions on both sides of the write.
+The one-shot adapter wipes its arena and services control events without reading another
+request before returning to the reset handler. The bounded wait is not a calibrated delay.
 This process does not load `usb_cdc.c` or access any physical serial port.
 
 `usb.sh` instead runs RV32 `hal/usb_cdc.c` with a synthetic event ring, endpoint state and
 MMIO in Unicorn. The TX path holds one DMA buffer until its matching successful completion.
 All chunks share a polling budget. An interruption may deliver a prefix, even the entire
 signature before the final acknowledgement. Errors latch until initialization, never resend.
-Poll counts are not milliseconds. Real enumeration, button timing, cache coherency and reset
+Busy commands, commands that do not complete and endpoints that never enable now latch
+failure. Poll counts are not milliseconds. Real enumeration, button timing, cache coherency and reset
 behavior require silicon tests. This is not a proof of the USB driver.
 
 `adapter.sh` compiles the startup assembly, HAL and Lean signer into a relocatable RV32 object.

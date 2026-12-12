@@ -61,4 +61,6 @@ void leankey_hw_entry(void) {
     }
     volatile uint8_t *wipe = arena;
     for (uint32_t index = 0; index < sizeof arena; ++index) wipe[index] = 0;
+    for (uint32_t polls = 0; polls < 100000000u && usb_cdc_is_configured(); ++polls)
+        usb_cdc_poll();
 }

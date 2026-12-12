@@ -1,0 +1,32 @@
+4a6d3dd03c08dc5cb6e2354a910e9ac90b013585df94a2e8a179f83e088c3e15  usb.o
+aa86f65fe6bb8ebf179161bca58c405abde9c595406a9352fb528e3a76bc3eba  fixture.bin
+PASS command busy
+PASS command timeout
+PASS command disabled
+PASS command enabled
+PASS RX fragmented
+PASS RX overflow
+PASS RX error
+PASS RX wrong-trb
+PASS RX residual
+PASS ok length=0 polls=0 submitted=0
+PASS ok length=1 polls=4 submitted=1
+PASS ok length=511 polls=4 submitted=511
+PASS ok length=512 polls=4 submitted=512
+PASS ok length=513 polls=8 submitted=513
+PASS ok length=2048 polls=16 submitted=2048
+PASS ok length=5646 polls=48 submitted=5646
+PASS ok length=32769 polls=260 submitted=32769
+PASS stall length=5646 polls=60 submitted=512
+PASS disconnect length=5646 polls=4 submitted=512
+PASS reset length=5646 polls=4 submitted=512
+PASS short length=5646 polls=4 submitted=512
+PASS error length=5646 polls=4 submitted=512
+PASS residual length=5646 polls=4 submitted=512
+PASS wrong-trb length=5646 polls=4 submitted=512
+PASS budget length=5646 polls=0 submitted=0
+PASS budget length=5646 polls=1 submitted=0
+PASS budget length=5646 polls=2 submitted=512
+PASS budget length=5646 polls=17 submitted=2048
+PASS budget length=5646 polls=47 submitted=5646
+PASS ok length=5646 polls=48 submitted=5646

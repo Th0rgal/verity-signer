@@ -1,5 +1,22 @@
 # DGX checkpoint, 2026-12-12
 
+## Controller timeouts and post-reply handling
+
+`cmd-usb.log`: 30 synthetic RV32 checks, including a busy command register, a command that
+never completes, a disabled endpoint and a successful enable. `cmd-device.log`: the host
+fixture checks that the first post-reply poll sees a wiped arena, then offers a second
+request and checks that no byte is consumed. `cmd-adapter.log` is relocatable only. The
+post-reply wait gives the host time to drain the signature before startup resets the board;
+its duration and the CLI quiet interval are not validated on silicon.
+
+## Earlier Unicorn timeout
+
+`c2c88603e61ef4a39c666b568d2021d9a2d8a2fe`, flat SHA-256
+`dc71266a99b8ce438f4e1115bcfda9c285aef25e8e91c48c8c7f04279d643ef8`, session 11886:
+the last heartbeat was `l_LeanKey_Fast_keygenF: 1800.0s pc=0x10052`. The harness exited 1
+with `timeout or invalid return`. No signature or stack watermark. The source excerpts in
+the traceback came from a later version of `check.py` on disk, not a journal assertion.
+
 ## Torn target slot
 
 `torn-rv.log` tests flat `a376b105e7c42ac1775d63729d2022278b5e7ced6b1ebad55ef7a496df1cfa48`.
