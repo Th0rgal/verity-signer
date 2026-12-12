@@ -16,7 +16,7 @@ lean_lib «LeanKey» where
 lean_lib «Spec» where
   roots := #[`Spec, `Spec.Bytes, `Spec.Framing, `Spec.Protocol, `Spec.Signer, `Spec.Lifecycle, `Spec.Correct.Lists, `Spec.Correct.Wots,
     `Spec.Correct.Merkle, `Spec.Correct.Fors, `Spec.Correct.Layers, `Spec.Correct, `Spec.Wallet, `Spec.Emission, `Spec.Fast.Linear, `Spec.Fast.Loops, `Spec.Fast.Permute, `Spec.Fast.Frame, `Spec.Fast.Blocks, `Spec.Fast.Absorb, `Spec.Fast.Sponge, `Spec.Fast.Chain, `Spec.Fast.Work, `Spec.Fast.Demo,
-    `Spec.Fast.Address, `Spec.Fast.Journal, `Spec.Fast.Device]
+    `Spec.Fast.Address, `Spec.Fast.Secrets, `Spec.Fast.Journal, `Spec.Fast.Device]
   precompileModules := false
 
 @[default_target]

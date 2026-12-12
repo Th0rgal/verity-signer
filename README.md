@@ -41,7 +41,7 @@ device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readbac
        +-- verify with pinned evm/sphincs.py before writing stdout
 ```
 
-**Kernel-checked (412 audited declarations, axioms within `propext` and `Quot.sound`).**
+**Kernel-checked (416 audited declarations, axioms within `propext` and `Quot.sound`).**
 - `verify_sign`: every signature `sign` returns under a `keygen` key verifies under its public key.
 - `confirmed_only`: every call immediately follows receipt and physical confirmation of those
   same bytes. `life_accounted`: tickets strictly increase up to 340,000. Reset cannot refund one.
@@ -64,6 +64,8 @@ device_sign.py -> CDC -> device.c -> Lean prepareDemo -> two-slot commit/readbac
   one slot atomically, and never rolls storage back. No ReRAM driver is certified by this proof.
 - `address_spec`: the fixed-buffer hash input starts with the public seed and the reference
   22-byte address. The fast path uses a zero-extended 32-bit tree number.
+- `wots_secrets` and `fors_secrets`: SHAKE expansion in the arena yields the reference
+  secret blocks for each WOTS key and all 16 FORS columns, before chain or tree processing.
 
 **Host-checked.** [31 native checks and 16 cross-checks](receipts/host/kat.log) passed.
 The [fixed-buffer signer](LeanKey/Fast/Signer.lean) also passed ten independent signature
