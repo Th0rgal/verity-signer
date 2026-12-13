@@ -23,7 +23,7 @@ supported feature must need no new handwritten machine-execution proof.
 
 - **Sources:** ethereum/lean-sphincs `a6d1db60a25539857124079b45ddc0c08d9fca65`,
   LeanKey `9a79bae4d39b8462c16683da9de406e50d9e88b4`, lean-native
-  `4b5090fdfbbf888c32a06f3da55fad5805e083f5` (PR #258, not assumed merged).
+  `aef36c5482010638a4fc56f3020230a6d6f7ab6e` (PR #258, not assumed merged).
   Reconcile dirty files, active missions, PR heads and checkouts before editing.
   The reviewed verity-signer snapshot `6dea82f` shares selected files, not a
   demonstrated identical repository history. Do not fork the implementation.
@@ -259,7 +259,23 @@ fixes. Its remaining `partial_xor` choice dependency was removed; registered
 dynamic write roots now enforce the two-axiom and executable dependency checks.
 Carbon closed the fold findings at `f688674`. Pi returned no models;
 Antigravity Carbon is a substitute, not final quorum. Open: exact-head review,
-single-arena views, runtime bounds and device ABI correspondence.
+inlined runtime and device ABI correspondence.
+
+`75619d3` proves whole-array updates for the interior-pointer loops on two
+disjoint views of a single allocation. `aef36c5` separately validates the
+standalone checked `uget` and `uset` helpers from `plugins/bao1x/offline/arena.c`
+(SHA-256 `c151571fc1154270d3e4adf8258621b5648eaeb094dcd29407d21f32831eef12`).
+Run `python3 -B scripts/check_arena_runtime.py` from this checkout with
+`lean-native` as a sibling. Clang/LLD 18 links a test image with code at
+`0x20000` and an absolute arena symbol at `0x61000000`, SHA-256
+`875ecf03d7b416f9691d0694e46219876aa427c09d2bb036f9d2e8a6b3734e9c`.
+This is not a bootable image, a physical address attestation or the live ELF.
+Both helpers refine Lean byte-array access given the stated register encoding,
+allocation and access permissions. Rejection reaches the final instruction
+without changing memory, not a proof of exception handling. The replay rejects
+24 instruction mutations and refutes a high-word omission at the public
+contract. The caller, inlining, code loading and platform still need proofs.
+Carbon closed the direct and nested call findings at `9bbe025`, not this gate.
 
 From the sibling `lean-native` checkout with pinned Lean and LLVM 18, the
 following are offline baseline checks, not a complete firmware proof:

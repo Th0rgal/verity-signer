@@ -9,9 +9,12 @@ the result to the original unsliced Lean call. The six linked entries
 include two source operand orders, not two observed machine XOR orders.
 `write_failure`
 characterizes denied permissions and `partial_run` gives the memory after each
-permitted iteration. This is not transactional rollback. The next obligation
-is extending beyond the test adapter to the signer ABI, not another
-signer-specific instruction traversal. The independent
+permitted iteration. This is not transactional rollback. At `75619d3`,
+`Placed.arena_execution` proves a whole-array update for interior pointers.
+At `aef36c5`, `RV32ArenaGuard.Placed.uget` and `.uset` cover the standalone
+checked helper schedules replayed by `python3 -B scripts/check_arena_runtime.py`.
+Neither proof substitutes for validating the actual inlined caller with
+one base and two offsets. That is the next compiler obligation. The independent
 [host cost replay](../receipts/host/signature-cost.md) checks the public capture,
 not the authorization path or silicon clocks.
 

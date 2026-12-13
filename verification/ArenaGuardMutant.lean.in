@@ -1,0 +1,19 @@
+open LeanNative.RV32Leaf (Reg)
+open LeanNative.RV32Scalar (image)
+
+private def highIndex (reg : Reg) : UInt32 :=
+  if reg = 10 then 0x61000000 else if reg = 12 then 1 else 0
+
+theorem high_word_required : ¬ Placed lean_native_rt_byte_array_usetPC
+    (lean_native_rt_byte_array_usetBytes.set 18 0xa0) 0x61000000 16 true := by
+  intro claimed
+  have ran := claimed.rejected claimed.witness highIndex (fun _ => 0) (fun _ => true) (fun _ => true)
+    (by unfold Valid index64; decide +kernel)
+  have actual : (LeanNative.RV32Permissions.run
+      (image lean_native_rt_byte_array_usetPC (lean_native_rt_byte_array_usetBytes.set 18 0xa0))
+      (fun _ => true) (fun _ => true) (fuel highIndex 0x61000000)
+      ⟨⟨lean_native_rt_byte_array_usetPC, highIndex⟩, fun _ => 0⟩).map
+      (fun state => state.cpu.pc) = some (lean_native_rt_byte_array_usetPC + 24) := by decide +kernel
+  rw [ran, Option.map_some] at actual
+  exact (by decide : lean_native_rt_byte_array_usetPC + 44 ≠ lean_native_rt_byte_array_usetPC + 24)
+    (Option.some.inj actual)
