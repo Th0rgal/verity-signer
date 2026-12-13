@@ -17,15 +17,16 @@ theorem access {allowed : RV32Memory.Writable} {regs : Frame.Regs}
 def Returned (regs : Frame.Regs) (outputRegion : Region) (input : Buf) (final : RV32Memory.Machine) :=
   final.cpu.pc = 0x600657e0 ∧ final.cpu.regs 1 = 0x600657e0 ∧
     final.cpu.regs 2 = sp regs + 176 ∧ final.cpu.regs 10 = Wipe.base ∧
-    Frame.Represents final.data (xorLanes KeygenSponge.src 31 true 0 (state input) 0) ∧
+    Frame.Represents final.data input ∧
     final.cpu.regs 18 = outputRegion.off ∧ final.cpu.regs 24 = outputRegion.len
 
-theorem advance {fetch : Fetch} (gate : LoopGate.Code fetch) (setup : LoopSetup.Code fetch)
+theorem advance {profile : ShortAbsorb.Profile} {fetch : Fetch} (gate : LoopGate.Code fetch) (setup : LoopSetup.Code fetch)
     (code : Loop.Code fetch) (ret : LoopReturn.Code fetch) {allowed : RV32Memory.Writable}
     (permits : Wipe.Permits allowed) {regs : Frame.Regs} (stack : EightBytes.Stack allowed regs)
     {outputRegion : Region} {input : Buf} {written : RV32Memory.Machine}
-    (stored : WriteLane.Stored regs outputRegion input written) :
-    ∃ final, RV32Memory.run fetch allowed 5847 written = some final ∧ Returned regs outputRegion input final := by
+    (stored : WriteLane.Stored profile regs outputRegion input written) :
+    ∃ final, RV32Memory.run fetch allowed (14 + Loop.cost profile 1 + 17) written = some final ∧
+      Returned regs outputRegion (xorLanes profile.src profile.tag true 0 (state input) 0) final := by
   obtain ⟨mid, enter, ready, memory, _⟩ := LoopEntry.advance gate setup stack stored
   have apart : LaneSweep.Apart (sp regs) := stack.prior.prior.prior.prior.prior.first.inner.2.2.2.2.2
   obtain ⟨exit, loopRun, ⟨pc, rep, top, base⟩, kept⟩ := Loop.refines code permits stack ready (by decide)
@@ -38,7 +39,7 @@ theorem advance {fetch : Fetch} (gate : LoopGate.Code fetch) (setup : LoopSetup.
   have saved : RV32Word.load exit.data (sp regs + 172) = 0x600657e0 := preserved .link
   have epilogue := LoopReturn.run ret allowed exit.cpu.regs exit.data (by rw [top]; exact access stack)
   rw [← pc, top, saved] at epilogue
-  have through := (RV32Memory.run_append enter (Loop.cost 1)).trans loopRun
+  have through := (RV32Memory.run_append enter (Loop.cost profile 1)).trans loopRun
   refine ⟨_, (RV32Memory.run_append through 17).trans epilogue, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · change RV32Word.load exit.data (exit.cpu.regs 2 + 172) = _; rw [top, saved]
   · exact congrArg (· + 176) top
@@ -50,7 +51,7 @@ theorem advance {fetch : Fetch} (gate : LoopGate.Code fetch) (setup : LoopSetup.
 def AtRounds (regs : Frame.Regs) (outputRegion : Region) (input : Buf) (final : RV32Memory.Machine) :=
   final.cpu.pc = RoundsCall.target ∧ final.cpu.regs 1 = 0x600657ea ∧
     final.cpu.regs 2 = sp regs + 176 ∧ final.cpu.regs 10 = Wipe.base ∧ final.cpu.regs 11 = 0 ∧
-    Frame.Represents final.data (xorLanes KeygenSponge.src 31 true 0 (state input) 0) ∧
+    Frame.Represents final.data input ∧
     final.cpu.regs 18 = outputRegion.off ∧ final.cpu.regs 24 = outputRegion.len
 
 theorem call {fetch : Fetch} (loaded : Loaded fetch RoundsCall.entry RoundsCall.image)

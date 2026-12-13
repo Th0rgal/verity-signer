@@ -11,9 +11,9 @@ theorem restored (regs : Frame.Regs) (data : RV32Memory.Bytes) :
     packed 25 = RV32Word.load data (regs 2 + 116) ∧ packed 21 = RV32Word.load data (regs 2 + 20) := by
   simp [PackBlock.result, PackBlock.block, PackBlock.lower, PackBlock.upper, PackBlock.last, update, value]
 
-theorem live {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
-    {final : RV32Memory.Machine} (stored : WriteLane.Stored regs outputRegion input final) :
-    final.cpu.regs 2 = sp regs ∧ final.cpu.regs 25 = 0 ∧ final.cpu.regs 21 = 700 := by
+theorem live {profile : ShortAbsorb.Profile} {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {final : RV32Memory.Machine} (stored : WriteLane.Stored profile regs outputRegion input final) :
+    final.cpu.regs 2 = sp regs ∧ final.cpu.regs 25 = 0 ∧ final.cpu.regs 21 = profile.src.off := by
   obtain ⟨_, _, mid, computed, writes, _⟩ := stored
   have top := (LanePointers.live computed).1
   obtain ⟨_, _, _, packed, pack, _, xorRegs⟩ := computed
@@ -23,9 +23,9 @@ theorem live {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : B
   obtain ⟨_, _, _, _, _, _, _, _, _, sp6, _, src, saved, _⟩ := sixth
   rw [writes]
   refine ⟨top, ?_⟩
-  change mid.cpu.regs 25 = 0 ∧ mid.cpu.regs 21 = 700
+  change mid.cpu.regs 25 = 0 ∧ mid.cpu.regs 21 = profile.src.off
   rw [xorRegs]
-  change packed.cpu.regs 25 = 0 ∧ packed.cpu.regs 21 = 700
+  change packed.cpu.regs 25 = 0 ∧ packed.cpu.regs 21 = profile.src.off
   have initial : prepared.cpu.regs 2 = sp regs := by rw [head]; exact sp8
   have loaded := restored prepared.cpu.regs prepared.data
   rw [packRegs, loaded.1, loaded.2, initial, mem, mem8]

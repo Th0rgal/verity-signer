@@ -96,8 +96,7 @@ theorem call {fetch rom : Fetch} (setup : RoundsSetup.Code fetch) (code : Code f
 def Linked (regs : Frame.Regs) (outputRegion : Region) (input : Buf) (final : Machine) :=
   final.cpu.pc = 0x600657ea ∧ final.cpu.regs 2 = LaneDispatch.sp regs + 176 ∧
   final.cpu.regs 10 = Wipe.base ∧
-  ∃ caller, Absorbed.AtRounds regs outputRegion input caller ∧ Returned caller.cpu.regs
-    (xorLanes KeygenSponge.src 31 true 0 (LaneDispatch.state input) 0) final
+  ∃ caller, Absorbed.AtRounds regs outputRegion input caller ∧ Returned caller.cpu.regs input final
 
 theorem advance {fetch rom : Fetch} (setup : RoundsSetup.Code fetch) (code : Code fetch rom)
     (pop : RoundsReturn.Code fetch) {allowed : Writable} (safe : RhoTable.Protected allowed)

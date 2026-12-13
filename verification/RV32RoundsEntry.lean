@@ -11,7 +11,7 @@ def Ready (regs : Frame.Regs) (outputRegion : Region) (input : Buf) (final : RV3
   final.cpu.pc = 0x6006248e ∧ final.cpu.regs 1 = 0x600657ea ∧
     final.cpu.regs 2 = sp regs + 176 - 432 ∧ final.cpu.regs 10 = Wipe.base ∧
     final.cpu.regs 11 = 0 ∧ final.cpu.regs 12 = 23 ∧
-    Frame.Represents final.data (xorLanes KeygenSponge.src 31 true 0 (state input) 0) ∧
+    Frame.Represents final.data input ∧
     ∃ prior, Absorbed.AtRounds regs outputRegion input prior ∧ final.data = XorFrame.saved prior.cpu.regs prior.data ∧
       XorFrame.Intact prior.cpu.regs final.data
 
@@ -30,8 +30,7 @@ theorem advance {fetch : Fetch} (code : RoundsFrame.Code fetch) {allowed : RV32M
     intro offset _ small; rw [same]; exact frame.2.2.2.2.2 offset small
   have ran := RoundsFrame.run code mid.cpu.regs mid.data access zero
   rw [← pc] at ran
-  have intact : Frame.Represents (XorFrame.saved mid.cpu.regs mid.data)
-      (xorLanes KeygenSponge.src 31 true 0 (state input) 0) := by
+  have intact : Frame.Represents (XorFrame.saved mid.cpu.regs mid.data) input := by
     intro pos fits
     rw [XorFrame.saved_below _ _ apart _ (Frame.arena_bound pos fits), rep pos fits]
   refine ⟨_, ran, rfl, link, ?_, base, zero, rfl, intact, mid, witness, rfl, XorFrame.saved_intact ..⟩

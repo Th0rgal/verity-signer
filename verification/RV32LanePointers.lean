@@ -16,8 +16,8 @@ def Saved (data : RV32Memory.Bytes) (sp : UInt32) : Prop :=
   RV32Word.load data (sp + 68) = Wipe.base + 6 ∧
   RV32Word.load data (sp + 64) = Wipe.base + 7
 
-private theorem swept {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
-    {mid : RV32Memory.Machine} (lane : LoadedLane regs outputRegion input mid) : Saved mid.data (sp regs) := by
+private theorem swept {profile : ShortAbsorb.Profile} {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {mid : RV32Memory.Machine} (lane : LoadedLane profile regs outputRegion input mid) : Saved mid.data (sp regs) := by
   obtain ⟨_, _, _, _, initial, first, _, memory⟩ := lane
   obtain ⟨_, _, _, prior, indexed, _, firstMem⟩ := first
   have top : prior.cpu.regs 2 = sp regs := indexed.2.2.2.2.1
@@ -28,8 +28,8 @@ private theorem swept {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {
     simp (disch := decide +kernel) only [firstMem, LaneLoad.saved, top, XorFrame.load_other,
       RV32Word.load_store, UInt32.zero_add, UInt32.add_zero]
 
-theorem live {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
-    {final : RV32Memory.Machine} (computed : XorValue.Computed regs outputRegion input final) :
+theorem live {profile : ShortAbsorb.Profile} {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {final : RV32Memory.Machine} (computed : XorValue.Computed profile regs outputRegion input final) :
     final.cpu.regs 2 = LaneDispatch.sp regs ∧ Saved final.data (LaneDispatch.sp regs) := by
   obtain ⟨_, _, _, packed, pack, mx, rx⟩ := computed
   constructor

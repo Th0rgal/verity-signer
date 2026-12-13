@@ -48,7 +48,7 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32LoopReadGate RV32LoopWindow RV32LoopSweep RV32LoopReadRegs RV32LoopReadSlots RV32LoopRead
            RV32LoopRegion RV32LoopZero RV32LoopOutside RV32LoopXor RV32LoopXorValue RV32LoopBounds
            RV32LoopInFirst RV32LoopInMiddle RV32LoopInLast RV32LoopInside RV32LoopLive
-           RV32LoopPack RV32LoopPackValue RV32LoopFrame RV32LoopCombined RV32LoopBack
+           RV32LoopPack RV32LoopPackValue RV32LoopFrame RV32LoopPartial RV32ChainBoundary RV32LoopCombined RV32LoopBack
            RV32LoopNext RV32LoopStores RV32LoopStoreValue RV32LoopWrite RV32Loop
            RV32LoopReturn RV32LaneLink RV32RoundsCall RV32Absorbed RV32RoundsFrame RV32RoundsEntry
            RV32RoundsStack RV32RoundsSetup RV32RoundsGate RV32RoundKeep RV32RoundsSaves RV32RoundState
@@ -79,7 +79,8 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32LeafPublicCopyCode RV32LeafPublicCopy RV32LeafHashCall RV32LeafChains
            RV32WotsFrame RV32WotsMode RV32WotsEntry RV32WotsIndex RV32WotsHead
            RV32WotsLoad RV32WotsPointers RV32WotsInvoke RV32WotsSpills RV32WotsWindow
-           RV32ChainFrame RV32ChainSetup RV32ChainEntry RV32ChainCall RV32ChainWord RV32ChainHash)
+           RV32ChainFrame RV32ChainSetup RV32ChainEntry RV32ChainCall RV32ChainWord RV32ChainHash
+           RV32ChainAbsorb RV32ChainResume RV32ChainLoop)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2

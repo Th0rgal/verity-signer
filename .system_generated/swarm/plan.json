@@ -1,5 +1,9 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "James-next": "link-profile/verification/RV32WotsNext*.lean",
+  "Herschel-next": "link-profile/verification/RV32WotsExit*.lean",
+  "James-back": "link-profile/verification/RV32WotsBackSlots.lean",
+  "Herschel-back": "link-profile/verification/RV32WotsBackRegs.lean",
   "James-profile": "first-profile scratch: RV32FirstLane through RV32WriteLane, RV32LoopRegs and RV32LoopSlots",
   "Herschel-profile": "loop-profile scratch: RV32LoopEntry through RV32Loop, except LoopPartial, ChainBoundary, LoopRegs, LoopSlots",
   "James-partial": "partial-work/verification/RV32LoopPartial.lean",

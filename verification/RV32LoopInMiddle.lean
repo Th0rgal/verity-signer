@@ -40,10 +40,10 @@ private def secondRegs (regs : Reg → UInt32) (r : Reg) : UInt32 :=
   if r = 10 then regs 23 + 11 else if r = 9 ∨ r = 11 then 0 else
   if r = 1 then 0x60064a3a else regs r
 
-private theorem second {fetch : Fetch} (code : secondCode fetch)
+private theorem second {fetch : Fetch} {len : UInt32} (code : secondCode fetch)
     (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) (regs : Reg → UInt32)
-    (data : Bytes) (allowed : Writable) (zero : regs 8 = 0) (limit : regs 22 = 72)
-    (inside : regs 23 + 11 < 72) (high : (regs 21 + 10) >>> 16 = 0)
+    (data : Bytes) (allowed : Writable) (zero : regs 8 = 0) (limit : regs 22 = len)
+    (inside : regs 23 + 11 < len) (high : (regs 21 + 10) >>> 16 = 0)
     (readable : allowed (regs 18 + 10) = true)
     (slot68 : wordAllowed allowed (regs 2 + 68) = true)
     :
@@ -97,10 +97,10 @@ private def thirdRegs (regs : Reg → UInt32) (data : Bytes) (r : Reg) : UInt32 
   if r = 10 then regs 23 + 12 else if r = 9 ∨ r = 11 then 0 else
   if r = 1 then 0x60064c0a else if r = 25 then (data (regs 18 + 11)).toUInt32 else regs r
 
-private theorem third {fetch : Fetch} (code : thirdCode fetch)
+private theorem third {fetch : Fetch} {len : UInt32} (code : thirdCode fetch)
     (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) (regs : Reg → UInt32)
-    (data : Bytes) (allowed : Writable) (zero : regs 8 = 0) (limit : regs 22 = 72)
-    (inside : regs 23 + 12 < 72) (high : (regs 21 + 11) >>> 16 = 0)
+    (data : Bytes) (allowed : Writable) (zero : regs 8 = 0) (limit : regs 22 = len)
+    (inside : regs 23 + 12 < len) (high : (regs 21 + 11) >>> 16 = 0)
     (readable : allowed (regs 18 + 11) = true)
     (slot64 : wordAllowed allowed (regs 2 + 64) = true)
     :
@@ -158,10 +158,10 @@ private def fourthRegs (regs : Reg → UInt32) (r : Reg) : UInt32 :=
   if r = 10 then regs 23 + 13 else if r = 9 ∨ r = 11 then 0 else
   if r = 1 then 0x60064a76 else if r = 24 then regs 26 else regs r
 
-private theorem fourth {fetch : Fetch} (code : fourthCode fetch)
+private theorem fourth {fetch : Fetch} {len : UInt32} (code : fourthCode fetch)
     (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) (regs : Reg → UInt32)
-    (data : Bytes) (allowed : Writable) (zero : regs 8 = 0) (limit : regs 22 = 72)
-    (inside : regs 23 + 13 < 72) (high : (regs 21 + 12) >>> 16 = 0)
+    (data : Bytes) (allowed : Writable) (zero : regs 8 = 0) (limit : regs 22 = len)
+    (inside : regs 23 + 13 < len) (high : (regs 21 + 12) >>> 16 = 0)
     (readable : allowed (regs 18 + 12) = true)
     (slot60 : wordAllowed allowed (regs 2 + 60) = true)
     (slot56 : wordAllowed allowed (regs 2 + 56) = true) :
@@ -231,10 +231,10 @@ def registers (regs : Reg → UInt32) (data : Bytes) (r : Reg) : UInt32 :=
   if r = 10 then regs 23 + 13 else if r = 24 then regs 26 else
   if r = 25 then (afterSecond regs data (regs 18 + 11)).toUInt32 else regs r
 
-theorem run {fetch : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
+theorem run {fetch : Fetch} {len : UInt32} (code : Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
     (regs : Reg → UInt32) (data : Bytes) (allowed : Writable) (zero : regs 8 = 0)
-    (limit : regs 22 = 72) (in11 : regs 23 + 11 < 72) (in12 : regs 23 + 12 < 72)
-    (in13 : regs 23 + 13 < 72) (hi10 : (regs 21 + 10) >>> 16 = 0)
+    (limit : regs 22 = len) (in11 : regs 23 + 11 < len) (in12 : regs 23 + 12 < len)
+    (in13 : regs 23 + 13 < len) (hi10 : (regs 21 + 10) >>> 16 = 0)
     (hi11 : (regs 21 + 11) >>> 16 = 0) (hi12 : (regs 21 + 12) >>> 16 = 0)
     (read10 : allowed (regs 18 + 10) = true) (read11 : allowed (regs 18 + 11) = true)
     (read12 : allowed (regs 18 + 12) = true) (access : Access allowed (regs 2)) :

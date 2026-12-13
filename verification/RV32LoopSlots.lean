@@ -6,9 +6,9 @@ namespace LeanKey.Machine.LoopSlots
 
 open LeanNative LeanKey.Fast LaneDispatch LaneSweep
 
-private theorem spills {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
-    {mid : RV32Memory.Machine} (lane : LoadedLane regs outputRegion input mid) :
-    RV32Word.load mid.data (sp regs + 100) = 0 ∧ RV32Word.load mid.data (sp regs + 48) = 31 := by
+private theorem spills {profile : ShortAbsorb.Profile} {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {mid : RV32Memory.Machine} (lane : LoadedLane profile regs outputRegion input mid) :
+    RV32Word.load mid.data (sp regs + 100) = 0 ∧ RV32Word.load mid.data (sp regs + 48) = profile.tag.toUInt32 := by
   obtain ⟨_, _, _, _, initial, first, _, memory⟩ := lane
   obtain ⟨_, _, _, prior, indexed, _, firstMem⟩ := first
   obtain ⟨_, _, _, _, top, before, atXor, index, spill⟩ := indexed
@@ -33,13 +33,13 @@ private theorem put_word {top addr slot : UInt32} (apart : Apart top) (small : s
   all_goals exact ite_eq_right (Ne.symm (same _ (by decide)))
 
 /-- After the lane store, the words at frame offsets 100, 120, 48, 52 and 76
-are respectively 0, 72, 31, 1 and 0, provided the frame is apart from the arena. -/
-theorem live {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
-    {final : RV32Memory.Machine} (stored : WriteLane.Stored regs outputRegion input final)
+hold 0, the source length, the domain tag, 1 and 0, provided the frame is apart from the arena. -/
+theorem live {profile : ShortAbsorb.Profile} {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {final : RV32Memory.Machine} (stored : WriteLane.Stored profile regs outputRegion input final)
     (apart : LaneSweep.Apart (LaneDispatch.sp regs)) :
     RV32Word.load final.data (LaneDispatch.sp regs + 100) = 0 ∧
-    RV32Word.load final.data (LaneDispatch.sp regs + 120) = 72 ∧
-    RV32Word.load final.data (LaneDispatch.sp regs + 48) = 31 ∧
+    RV32Word.load final.data (LaneDispatch.sp regs + 120) = profile.src.len ∧
+    RV32Word.load final.data (LaneDispatch.sp regs + 48) = profile.tag.toUInt32 ∧
     RV32Word.load final.data (LaneDispatch.sp regs + 52) = 1 ∧
     RV32Word.load final.data (LaneDispatch.sp regs + 76) = 0 := by
   obtain ⟨_, _, mid, computed, _, written⟩ := stored

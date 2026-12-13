@@ -67,9 +67,9 @@ theorem refines {fetch : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe
   refine ⟨(RV32Memory.run_append ran 1).trans last, same, congrArg UInt8.toUInt32 value, ?_⟩
   exact XorFrame.load_other data (regs 2) 20 116 (regs 21) (by decide +kernel)
 
-theorem second_slot {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
-    {final : RV32Memory.Machine} (read : FiveBytes.Read regs outputRegion input final) :
-    RV32Word.load final.data (sp regs + 8) = (inB (state input) KeygenSponge.src 31 true 0 1).toUInt32 := by
+theorem second_slot {profile : ShortAbsorb.Profile} {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {final : RV32Memory.Machine} (read : FiveBytes.Read profile regs outputRegion input final) :
+    RV32Word.load final.data (sp regs + 8) = (inB (state input) profile.src profile.tag true 0 1).toUInt32 := by
   obtain ⟨_, _, _, _, _, _, _, _, mid, triple, _, saved⟩ := read
   have top := (FiveBytes.live triple).1
   have stack : fourth mid.cpu.regs mid.data 2 = sp regs :=
@@ -92,28 +92,28 @@ theorem stack_witness (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) :
       KeygenFrame.pushed, KeygenFrame.sp, FinishFrame.pushed, FinishFrame.sp, top]
   rw [position]; unfold SixthGate.Access; decide +kernel
 
-def Read (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
+def Read (profile : ShortAbsorb.Profile) (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
     (final : RV32Memory.Machine) : Prop :=
-  let byte := fun pos => (inB (state input) KeygenSponge.src 31 true 0 pos).toUInt32
+  let byte := fun pos => (inB (state input) profile.src profile.tag true 0 pos).toUInt32
   let slot := fun pos => RV32Word.load final.data (sp regs + pos)
   final.cpu.pc = 0x6006440c ∧ Frame.Represents final.data (state input) ∧
   LanePack.Values final.data (sp regs) (state input) 0 ∧
   final.cpu.regs 21 = byte 0 ∧ slot 8 = byte 1 ∧ slot 12 = byte 2 ∧
   final.cpu.regs 8 = byte 3 ∧ final.cpu.regs 20 = byte 4 ∧ final.cpu.regs 9 = byte 5 ∧
-  final.cpu.regs 2 = sp regs ∧ final.cpu.regs 25 = 0 ∧ slot 20 = 700 ∧
-  InputOffsets.Saved final.data (sp regs) ∧
-  ∃ mid, FiveBytes.Read regs outputRegion input mid ∧ final.cpu.regs = result mid.cpu.regs mid.data ∧
+  final.cpu.regs 2 = sp regs ∧ final.cpu.regs 25 = 0 ∧ slot 20 = profile.src.off ∧
+  InputOffsets.Saved profile final.data (sp regs) ∧
+  ∃ mid, FiveBytes.Read profile regs outputRegion input mid ∧ final.cpu.regs = result mid.cpu.regs mid.data ∧
     final.data = SixthGate.saved mid.cpu.regs mid.data
 
-theorem dispatch {fetch : Fetch} (first : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
+theorem dispatch {profile : ShortAbsorb.Profile} {fetch : Fetch} (first : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
     (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
     (regs : Frame.Regs) (stack : Stack allowed regs) (outputRegion : LeanKey.Fast.Region)
     (input : Buf) {origin : RV32Memory.Machine}
-    (entry : FirstLane.Entry regs outputRegion input origin)
+    (entry : FirstLane.Entry profile regs outputRegion input origin)
     (gate : InputGate.Code fetch) (second : SecondRead.Code fetch) (third : ThirdRead.Code fetch)
     (more : MoreReads.Code fetch) (code : Code fetch) :
     ∃ steps final, RV32Memory.run fetch allowed steps origin = some final ∧
-      Read regs outputRegion input final := by
+      Read profile regs outputRegion input final := by
   obtain ⟨steps, mid, ran, read⟩ := FiveBytes.dispatch first layout allowed permits regs stack.prior
     outputRegion input entry gate second third more
   have witness := read
@@ -125,12 +125,12 @@ theorem dispatch {fetch : Fetch} (first : FirstLane.Code fetch) (layout : LaneSw
     rw [top, saved.1.1, saved.2.1]; rfl
   obtain ⟨step, same, value, base⟩ := refines code first.block.clear.runtime permits mid.cpu.regs
     (by rw [top]; exact stack.access) (by rw [top]; exact stack.prior.prior.prior.prior.first.inner.2.2.2.2.2)
-    arena KeygenSponge.src src len (by rw [pos]; decide)
+    arena profile.src src len (by rw [pos]; exact UInt32.lt_of_lt_of_le (by decide) profile.fullHead)
   rw [← pc] at step
   rw [pos] at value
   rw [top, saved.2.1] at base
-  have pad : inB (state input) KeygenSponge.src 31 true 0 5 = rdz (state input) KeygenSponge.src 5 := by
-    simp [inB, show KeygenSponge.src.len = 72 from rfl]
+  have pad : inB (state input) profile.src profile.tag true 0 5 = rdz (state input) profile.src 5 := by
+    simp [inB, show (5 : UInt32) ≠ profile.src.len from UInt32.ne_of_lt (UInt32.lt_of_lt_of_le (by decide) profile.fullHead)]
   rw [← pad] at value
   refine ⟨_, _, (RV32Memory.run_append ran 22).trans step, rfl, same, ?_, byte0, ?_, ?_, byte3, byte4, value, top, base, ?_, ?_, mid, witness, rfl, rfl⟩
   · simpa (disch := decide +kernel) only [LanePack.Values, SixthGate.saved, top, XorFrame.load_other]

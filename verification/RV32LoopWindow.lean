@@ -41,10 +41,10 @@ theorem access {allowed : RV32Memory.Writable} {regs : Frame.Regs}
   ⟨stack.seventh.1, stack.prior.access.2.1, stack.eighth.2.1, stack.prior.prior.prior.prior.access.1,
     stack.prior.prior.prior.prior.prior.first.inner.2.2.1⟩
 
-theorem start {fetch : Fetch} (code : LoopReadStart.Code fetch)
+theorem start {profile : ShortAbsorb.Profile} {fetch : Fetch} (code : LoopReadStart.Code fetch)
     (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {allowed : RV32Memory.Writable}
     {top lane : UInt32} (access : LoopReadStart.Access allowed top) (apart : LaneSweep.Apart top)
-    {input : Buf} {mid : RV32Memory.Machine} (ready : LoopEntry.Ready top lane input mid) :
+    {input : Buf} {mid : RV32Memory.Machine} (ready : LoopEntry.Ready profile top lane input mid) :
     let regs := LoopReadStart.registers mid.cpu.regs mid.data
     let data := LoopReadStart.saved mid.cpu.regs mid.data
     RV32Memory.run fetch allowed 14 mid = some ⟨⟨0x6006495c, regs⟩, data⟩ ∧

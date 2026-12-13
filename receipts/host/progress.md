@@ -921,6 +921,17 @@ saved slots. The 246-byte `chainF___redArg` symbol is bound at `0x60065976`.
 The back edge and epilogue have standalone byte checks. This checkpoint
 does not yet prove the domain-one sponge returns or execute on silicon.
 
+### 2026-12-13: first linked WOTS chain return
+
+Fresh `bash scripts/check_upstream.sh --rv32`: 793 printed axiom reports,
+1,325 instruction mutations refuted. Same ELF and upstream pins. The two
+short absorb profiles share the lane, permutation and squeeze proofs. The
+domain-one path takes 5,589 modeled instructions for lanes 1 through 16,
+including the partial lane at offset 56. `ChainLoop.run` uses the linked
+sponge proof at each of 15 steps, not an assumed hash return. The resulting
+arena still requires copying `[740,758)` back to `[3240,3258)` before the
+next chain. No hardware run or timing measurement.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

@@ -101,10 +101,10 @@ def registers (regs : Reg → UInt32) (data : RV32Memory.Bytes) (reg : Reg) : UI
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3000000 in
-theorem run {fetch : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
+theorem run {fetch : Fetch} {len : UInt32} (code : Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
     (allowed : Writable) (regs : Reg → UInt32) (data : RV32Memory.Bytes)
-    (zero : regs 8 = 0) (size : RV32Word.load data (regs 2 + 120) = 72)
-    (range14 : regs 23 + 14 < 72) (range15 : regs 23 + 15 < 72)
+    (zero : regs 8 = 0) (size : RV32Word.load data (regs 2 + 120) = len)
+    (range14 : regs 23 + 14 < len) (range15 : regs 23 + 15 < len)
     (shift13 : (regs 21 + 13) >>> 16 = 0) (shift14 : (regs 21 + 14) >>> 16 = 0)
     (shift15 : (regs 21 + 15) >>> 16 = 0) (read13 : allowed (regs 18 + 13) = true)
     (read14 : allowed (regs 18 + 14) = true) (read15 : allowed (regs 18 + 15) = true)

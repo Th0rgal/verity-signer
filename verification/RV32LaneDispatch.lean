@@ -29,8 +29,8 @@ def bytes (input : Buf) (lane pos : UInt32) := at_ input (8 * lane.toNat + pos.t
 
 def offset (lane : UInt32) := UInt32.ofNat (8 * lane.toNat)
 
-theorem start {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
-    {initial : RV32Memory.Machine} (first : FirstLane.LoadedByte regs outputRegion input initial) :
+theorem start {profile : ShortAbsorb.Profile} {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {initial : RV32Memory.Machine} (first : FirstLane.LoadedByte profile regs outputRegion input initial) :
     Ready initial.cpu.regs (sp regs) 0 ∧
     RV32Word.load initial.data (sp regs + 60) = (at_ (state input) 0).toUInt32 := by
   obtain ⟨_, _, _, prior, indexed, final, mem⟩ := first
@@ -82,22 +82,22 @@ theorem refines {fetch : Fetch} (layout : LaneSweep.Layout fetch)
   exact ⟨loaded, fun pos ok => (same _ (Frame.arena_bound pos ok)).trans (rep pos ok),
     values, LanePack.roundtrip _ values⟩
 
-def LoadedLane (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
+def LoadedLane (profile : ShortAbsorb.Profile) (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
     (final : RV32Memory.Machine) : Prop :=
   final.cpu.pc = 0x60064212 ∧ Frame.Represents final.data (state input) ∧
   LanePack.Values final.data (sp regs) (state input) 0 ∧
   packed final.data (sp regs) = ld (state input) 0 (by decide) ∧
-  ∃ initial, FirstLane.LoadedByte regs outputRegion input initial ∧
+  ∃ initial, FirstLane.LoadedByte profile regs outputRegion input initial ∧
     final.cpu.regs = registers (bytes (state input) 0) (masked initial.cpu.regs) 0x6006414a parts ∧
     final.data = parts.foldl (LaneSweep.write (sp regs) 0 (bytes (state input) 0)) initial.data
 
-theorem dispatch {fetch : Fetch} (code : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
+theorem dispatch {profile : ShortAbsorb.Profile} {fetch : Fetch} (code : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
     (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
     (regs : Frame.Regs) (stack : Stack allowed regs) (outputRegion : LeanKey.Fast.Region)
     (input : Buf) {origin : RV32Memory.Machine}
-    (entry : FirstLane.Entry regs outputRegion input origin) :
+    (entry : FirstLane.Entry profile regs outputRegion input origin) :
     ∃ steps final, RV32Memory.run fetch allowed steps origin = some final ∧
-      LoadedLane regs outputRegion input final := by
+      LoadedLane profile regs outputRegion input final := by
   obtain ⟨steps, initial, ran, first⟩ := FirstLane.dispatch code allowed permits regs stack.first
     outputRegion input entry
   obtain ⟨ready, slot⟩ := start first

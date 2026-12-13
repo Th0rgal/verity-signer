@@ -116,29 +116,29 @@ theorem lane {fetch : Fetch} (code : FirstLane.Code fetch) (layout : LaneSweep.L
       · exact saved_rep mid.cpu.regs (by rw [top]; exact apart) represented
       · rw [rdz, dite_eq_right outside]; rfl
 
-def Loaded (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
+def Loaded (profile : ShortAbsorb.Profile) (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
     (final : RV32Memory.Machine) : Prop :=
   final.cpu.pc = 0x6006424a ∧ Frame.Represents final.data (state input) ∧
   LanePack.Values final.data (sp regs) (state input) 0 ∧
-  final.cpu.regs 24 = (inB (state input) KeygenSponge.src 31 true 0 0).toUInt32 ∧
-  ∃ prior, LoadedLane regs outputRegion input prior ∧ final.data = InputGate.saved prior.cpu.regs prior.data ∧
+  final.cpu.regs 24 = (inB (state input) profile.src profile.tag true 0 0).toUInt32 ∧
+  ∃ prior, LoadedLane profile regs outputRegion input prior ∧ final.data = InputGate.saved prior.cpu.regs prior.data ∧
     final.cpu.regs = RegionRead.registers (InputGate.registers prior.cpu.regs) final.data 0x60064224 27 9 24
 
-theorem dispatch {fetch : Fetch} (code : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
+theorem dispatch {profile : ShortAbsorb.Profile} {fetch : Fetch} (code : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
     (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
     (regs : Frame.Regs) (stack : Stack allowed regs) (outputRegion : LeanKey.Fast.Region)
     (input : Buf) {origin : RV32Memory.Machine}
-    (entry : FirstLane.Entry regs outputRegion input origin)
+    (entry : FirstLane.Entry profile regs outputRegion input origin)
     (gate : InputGate.Code fetch) (load : FirstRead fetch) :
     ∃ steps final, RV32Memory.run fetch allowed steps origin = some final ∧
-      Loaded regs outputRegion input final := by
+      Loaded profile regs outputRegion input final := by
   obtain ⟨steps, prior, ran, loaded⟩ := LaneDispatch.dispatch code layout allowed permits regs
     stack.prior outputRegion input entry
   obtain ⟨top, off, len, base, fin, lane, _⟩ := StateRead.live loaded
   obtain ⟨step, same, value⟩ := refines gate load code.block.clear.runtime permits prior.cpu.regs
     (by rw [top]; exact stack.access) (by rw [top]; exact stack.prior.first.inner.2.2.2.2.2)
-    prior.data (state input) loaded.2.1 KeygenSponge.src 31 off len (by rw [fin]; decide)
-    (by rw [base, lane]; decide) (by rw [lane]; decide)
+    prior.data (state input) loaded.2.1 profile.src profile.tag off len (by rw [fin]; decide)
+    (by rw [base, lane]; exact UInt32.lt_of_lt_of_le (by decide) profile.fullHead) (by rw [lane]; decide)
   rw [base, lane] at value
   rw [InputGate.entry, ← loaded.1] at step
   have values := InputSlots.values prior.cpu.regs prior.data (state input) 0

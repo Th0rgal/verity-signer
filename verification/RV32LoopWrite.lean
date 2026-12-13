@@ -9,9 +9,9 @@ namespace LeanKey.Machine.LoopWrite
 
 open LeanNative LeanNative.RV32Leaf LeanKey.Fast LaneDispatch
 
-def updateLane (input : Buf) (lane : UInt32) (active : lane < 17) :=
+def updateLane (profile : ShortAbsorb.Profile) (input : Buf) (lane : UInt32) (active : lane < 17) :=
   let bound := UInt32.lt_trans active (by decide : (17 : UInt32) < 50)
-  st input lane (ld input lane bound ^^^ lw input KeygenSponge.src 31 true 0 lane) bound
+  st input lane (ld input lane bound ^^^ lw input profile.src profile.tag true 0 lane) bound
 
 theorem addresses (data : RV32Memory.Bytes) (lane low high : UInt32) :
     LoopStores.written data (LoopWindow.lastAddr lane) low high =
@@ -19,13 +19,13 @@ theorem addresses (data : RV32Memory.Bytes) (lane low high : UInt32) :
   simp only [LoopStores.written, LoopWindow.address]
   rfl
 
-theorem advance {fetch : Fetch} (code : LoopStores.Code fetch)
+theorem advance {profile : ShortAbsorb.Profile} {fetch : Fetch} (code : LoopStores.Code fetch)
     (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {allowed : RV32Memory.Writable}
     (permits : Wipe.Permits allowed) {top lane : UInt32} (apart : LaneSweep.Apart top)
-    {input : Buf} {mid : RV32Memory.Machine} (computed : LoopCombined.Computed top lane input mid)
+    {input : Buf} {mid : RV32Memory.Machine} (computed : LoopCombined.Computed profile top lane input mid)
     (active : lane < 17) :
     ∃ final, RV32Memory.run fetch allowed 78 mid = some final ∧
-      LoopNext.Ready top lane (updateLane input lane active) final ∧ LoopFrame.Kept top mid.data final.data := by
+      LoopNext.Ready profile top lane (updateLane profile input lane active) final ∧ LoopFrame.Kept top mid.data final.data := by
   obtain ⟨_, pc, rep, value, prior, live, stack, data, regs⟩ := computed
   have kept (reg : Reg) (which : reg = 2 ∨ reg = 18 ∨ reg = 19 ∨ reg = 20 ∨ reg = 21 ∨ reg = 27) :
       mid.cpu.regs reg = prior.cpu.regs reg := by

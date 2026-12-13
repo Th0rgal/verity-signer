@@ -242,6 +242,12 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   the WOTS frame. [Chain hash](../verification/RV32ChainHash.lean) writes
   the step in big-endian order at 736 and calls `sponge` at `0x60064dd6`
   with domain 1, source `(700,58)` and destination `(740,18)`.
+* [Chain return](../verification/RV32ChainLoop.lean): `linkedDispatch`
+  discharges the inner sponge execution premise for every step. The 58-byte
+  input ends two bytes into lane seven. The proof follows that partial read,
+  zero fill, domain and padding, 24 rounds and 18-byte squeeze. Induction
+  takes chain zero through all 15 hashes to `0x6006646e`, restoring the
+  caller's saved registers and preserving bytes at and above `0x611fff00`.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -314,7 +320,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Complete the WOTS chain loop.
+   the outer caller ABI. Complete the WOTS copy-back and chains 1 through 35.
    Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`

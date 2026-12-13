@@ -6,8 +6,8 @@ namespace LeanKey.Machine.PadOffsets
 
 open LeanNative LeanKey.Fast LeanKey.Upstream LaneDispatch MoreReads
 
-theorem live {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
-    {final : RV32Memory.Machine} (ready : PadValue.Ready regs outputRegion input final) :
+theorem live {profile : ShortAbsorb.Profile} {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {final : RV32Memory.Machine} (ready : PadValue.Ready profile regs outputRegion input final) :
     RV32Word.load final.data (LaneDispatch.sp regs + 16) = 1 ∧ final.cpu.regs 26 = 2 ∧
     final.cpu.regs 18 = 3 ∧ final.cpu.regs 23 = 4 ∧ final.cpu.regs 19 = 5 ∧
     final.cpu.regs 24 = 6 ∧ final.cpu.regs 20 = 7 ∧
@@ -36,14 +36,14 @@ theorem live {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : B
     simp (disch := decide) only [fifth, fourth, OptionalRead.kept, FifthGate.registers,
       FourthGate.registers, ite_true, second, base3, offset3, offset4]
     decide
-  have at16 := (ThirdRead.slots two.cpu.regs two.data (rdz (state input) KeygenSponge.src 2)).2
+  have at16 := (ThirdRead.slots two.cpu.regs two.data (rdz (state input) profile.src 2)).2
   rw [← m3, sp2, first] at at16
   have at5 : six.cpu.regs 19 = 5 := by
     rw [r6]
     change RV32Word.load five.data (five.cpu.regs 2 + 108) +
       RV32Word.load five.data (five.cpu.regs 2 + 116) = 5
     rw [sp5, slots5.1.1, slots5.2.1]; rfl
-  have slots8 : InputOffsets.Saved eight.data (sp regs) := by
+  have slots8 : InputOffsets.Saved profile eight.data (sp regs) := by
     simpa (disch := decide +kernel) only [m8, SeventhGate.saved, sp6, InputOffsets.Saved,
       InputOffsets.Positions, XorFrame.load_other] using slots6
   rw [head, mem]

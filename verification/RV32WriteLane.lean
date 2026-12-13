@@ -55,20 +55,20 @@ theorem run {fetch : Fetch} (code : Code fetch) (shifts : WriteShifts.Code fetch
   have p7 := (RV32Memory.run_append p6 10).trans step6
   exact (RV32Memory.run_append p7 10).trans step7
 
-def Stored (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
+def Stored (profile : ShortAbsorb.Profile) (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
     (final : RV32Memory.Machine) : Prop :=
   let arena := state input
-  let lane := ld arena 0 (by decide) ^^^ lw arena KeygenSponge.src 31 true 0 0
+  let lane := ld arena 0 (by decide) ^^^ lw arena profile.src profile.tag true 0 0
   final.cpu.pc = 0x60064760 ∧ Frame.Represents final.data (st arena 0 lane (by decide)) ∧
-  ∃ mid, XorValue.Computed regs outputRegion input mid ∧ final.cpu.regs = result mid.cpu.regs ∧
+  ∃ mid, XorValue.Computed profile regs outputRegion input mid ∧ final.cpu.regs = result mid.cpu.regs ∧
     final.data = StoreValue.written mid.data (mid.cpu.regs 8) (mid.cpu.regs 22)
 
-theorem advance {fetch : Fetch} (code : Code fetch) (shifts : WriteShifts.Code fetch)
+theorem advance {profile : ShortAbsorb.Profile} {fetch : Fetch} (code : Code fetch) (shifts : WriteShifts.Code fetch)
     (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {allowed : RV32Memory.Writable}
     (permits : Wipe.Permits allowed) {regs : Frame.Regs} (stack : EightBytes.Stack allowed regs)
     {outputRegion : LeanKey.Fast.Region} {input : Buf} {mid : RV32Memory.Machine}
-    (computed : XorValue.Computed regs outputRegion input mid) :
-    ∃ final, RV32Memory.run fetch allowed 86 mid = some final ∧ Stored regs outputRegion input final := by
+    (computed : XorValue.Computed profile regs outputRegion input mid) :
+    ∃ final, RV32Memory.run fetch allowed 86 mid = some final ∧ Stored profile regs outputRegion input final := by
   obtain ⟨top, saved⟩ := LanePointers.live computed
   have ran := run code shifts runtime permits stack.prior.prior.prior.prior.prior.first.inner.2.2.2.2.2
     (access stack) saved mid.cpu.regs top

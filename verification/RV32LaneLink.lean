@@ -18,8 +18,8 @@ def expected (outputRegion : Region) : Slot → UInt32
   | .dst => outputRegion.off
   | .len => outputRegion.len
 
-private theorem swept (slot : Slot) {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
-    {mid : RV32Memory.Machine} (lane : LoadedLane regs outputRegion input mid) :
+private theorem swept (slot : Slot) {profile : ShortAbsorb.Profile} {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {mid : RV32Memory.Machine} (lane : LoadedLane profile regs outputRegion input mid) :
     RV32Word.load mid.data (sp regs + offset slot) = expected outputRegion slot := by
   obtain ⟨_, _, _, _, initial, first, _, memory⟩ := lane
   obtain ⟨_, _, _, prior, indexed, _, firstMem⟩ := first
@@ -40,8 +40,8 @@ private theorem swept (slot : Slot) {regs : Frame.Regs} {outputRegion : LeanKey.
   | dst => exact dest.trans dst
   | len => exact size.trans len
 
-theorem computed (slot : Slot) {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
-    {final : RV32Memory.Machine} (computed : XorValue.Computed regs outputRegion input final) :
+theorem computed (slot : Slot) {profile : ShortAbsorb.Profile} {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {final : RV32Memory.Machine} (computed : XorValue.Computed profile regs outputRegion input final) :
     RV32Word.load final.data (sp regs + offset slot) = expected outputRegion slot := by
   obtain ⟨_, _, _, packed, pack, mx, rx⟩ := computed
   obtain ⟨_, _, _, _, padded, ready, mp, _⟩ := pack
@@ -66,8 +66,8 @@ theorem computed (slot : Slot) {regs : Frame.Regs} {outputRegion : LeanKey.Fast.
   simp (disch := (cases slot <;> decide +kernel)) only [m2, m1, InputGate.saved, top, XorFrame.load_other]
   exact swept slot lane
 
-theorem saved (slot : Slot) {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
-    {mid : RV32Memory.Machine} (stored : WriteLane.Stored regs outputRegion input mid)
+theorem saved (slot : Slot) {profile : ShortAbsorb.Profile} {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {mid : RV32Memory.Machine} (stored : WriteLane.Stored profile regs outputRegion input mid)
     (apart : LaneSweep.Apart (sp regs)) :
     RV32Word.load mid.data (sp regs + offset slot) = expected outputRegion slot := by
   obtain ⟨_, _, prior, witness, _, memory⟩ := stored

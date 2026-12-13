@@ -20,8 +20,8 @@ theorem source {data : RV32Memory.Bytes} {input : Buf} (rep : Frame.Represents d
   dsimp only
   rw [rep _ inside, byte, uget_at, off fits small]
 
-theorem first {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
-    {final : RV32Memory.Machine} (reached : FirstLane.LoadedByte regs outputRegion input final) :
+theorem first {profile : ShortAbsorb.Profile} {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {final : RV32Memory.Machine} (reached : FirstLane.LoadedByte profile regs outputRegion input final) :
     (final.cpu.regs 10).toUInt64 =
       byte (zeroF input 0) 0 0 (by decide) (by decide) := by
   have rep := reached.2.2.1

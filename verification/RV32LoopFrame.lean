@@ -33,8 +33,8 @@ theorem separate {slot offset : UInt32} (lo : 124 ≤ slot) (hi : slot ≤ 172) 
     (offset.toNat + right.val % 4294967296) % 4294967296 at same
   omega
 
-theorem start {top lane : UInt32} {input : Buf} {mid : RV32Memory.Machine}
-    (ready : LoopEntry.Ready top lane input mid) :
+theorem start {profile : ShortAbsorb.Profile} {top lane : UInt32} {input : Buf} {mid : RV32Memory.Machine}
+    (ready : LoopEntry.Ready profile top lane input mid) :
     Kept top mid.data (LoopRead.result top lane input mid).data := by
   intro slot lo hi
   have topEq := ready.2.2.1

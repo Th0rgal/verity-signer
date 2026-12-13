@@ -94,7 +94,7 @@ theorem advance {fetch : Fetch} (code : Code fetch) {regs : Frame.Regs} (top : r
     prior.cpu.regs prior.data access apart _ rep ptr
   rw [← pc] at clear
   obtain ⟨final, body, values, kept⟩ := ShortAbsorb.enter code.block.gate code.block.short _ _ _
-    prior.cpu.regs last _ ((RV32Memory.run_append ran 2438).trans clear) dom src len ready
+    prior.cpu.regs last _ ((RV32Memory.run_append ran 2438).trans clear) KeygenSponge.src 31 (by decide) dom src len ready
   exact ⟨_, body, rfl, values, output, prior, witness, kept, rfl, access, apart, stack⟩
 
 def layoutRegs := Frame.sampleRegs 0x611fffb0
@@ -102,7 +102,7 @@ def layoutRegs := Frame.sampleRegs 0x611fffb0
 def inner := SqueezeSpace.window 0x611ffe80
 
 theorem space : SqueezeEntry.Stack inner layoutRegs ∧ SpongeScope.Outside inner (SqueezeEntry.sp layoutRegs) :=
-  SpongeScope.layout layoutRegs _ rfl (.inr rfl)
+  SpongeScope.layout layoutRegs _ rfl (.inr (.inl rfl))
 
 theorem region : Wipe.Permits inner ∧ RhoTable.Protected inner ∧ IotaTable.Protected inner ∧
     ∀ addr, inner addr = true → Frame.sampleRam addr = true := by
@@ -113,7 +113,7 @@ theorem region : Wipe.Permits inner ∧ RhoTable.Protected inner ∧ IotaTable.P
     exact decide_eq_true ⟨lo, UInt32.lt_trans hi (by decide)⟩
 
 theorem project {regs : Frame.Regs} {input : Buf} {mid : Machine}
-    (linked : Linked regs input mid) : FirstLane.Entry layoutRegs dst (prepared input) mid := by
+    (linked : Linked regs input mid) : FirstLane.Entry .shake layoutRegs dst (prepared input) mid := by
   obtain ⟨pc, args, rep, prior, entered, ready, _, _, _, position⟩ := linked
   obtain ⟨_, values, _⟩ := entered
   obtain ⟨stack, _, _, _, _, _, _, offset, size⟩ := ready

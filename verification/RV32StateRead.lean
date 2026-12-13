@@ -70,8 +70,8 @@ theorem refines {fetch : Fetch} (index : Loaded fetch XorIndex.entry XorIndex.im
   exact ⟨_, (RV32Memory.run_append ran 95).trans loaded, rfl, arena, values, same,
     rfl, rfl, rfl, rfl, rfl, shift, congrArg (· + 1) shift⟩
 
-def Live (regs : Frame.Regs) (top : UInt32) : Prop :=
-  regs 2 = top ∧ regs 21 = 700 ∧ regs 22 = 72 ∧ regs 25 = 0 ∧ regs 19 = 1 ∧
+def Live (profile : ShortAbsorb.Profile) (regs : Frame.Regs) (top : UInt32) : Prop :=
+  regs 2 = top ∧ regs 21 = profile.src.off ∧ regs 22 = profile.src.len ∧ regs 25 = 0 ∧ regs 19 = 1 ∧
   regs 27 = 0 ∧ regs 18 = 1 ∧ regs 26 = 2 ∧ regs 20 = 3 ∧ regs 23 = 4 ∧
   regs 8 = 6 ∧ regs 24 = 7
 
@@ -83,9 +83,9 @@ private theorem after (regs : Frame.Regs) (bytes : UInt32 → UInt8) :
     final 8 = regs 27 + 6 ∧ final 24 = regs 27 + 7 := by
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem live {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
-    {final : RV32Memory.Machine} (loaded : LoadedLane regs outputRegion input final) :
-    Live final.cpu.regs (sp regs) := by
+theorem live {profile : ShortAbsorb.Profile} {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {final : RV32Memory.Machine} (loaded : LoadedLane profile regs outputRegion input final) :
+    Live profile final.cpu.regs (sp regs) := by
   obtain ⟨_, _, _, _, initial, first, last, _⟩ := loaded
   obtain ⟨ready, _⟩ := LaneDispatch.start first
   obtain ⟨_, _, _, prior, indexed, next, _⟩ := first

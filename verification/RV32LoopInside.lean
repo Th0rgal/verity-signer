@@ -17,11 +17,11 @@ def result (mid : RV32Memory.Machine) : RV32Memory.Machine :=
   let secondData := LoopInMiddle.saved first firstData
   ⟨⟨0x6006479c, LoopInLast.registers second secondData⟩, secondData⟩
 
-theorem run {fetch : Fetch} (first : LoopInFirst.Code fetch) (middle : LoopInMiddle.Code fetch)
+theorem run {profile : ShortAbsorb.Profile} {fetch : Fetch} (first : LoopInFirst.Code fetch) (middle : LoopInMiddle.Code fetch)
     (last : LoopInLast.Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
     {allowed : RV32Memory.Writable} (permits : Wipe.Permits allowed)
     {regs : Frame.Regs} (stack : EightBytes.Stack allowed regs) {lane : UInt32} {input : Buf}
-    {mid : RV32Memory.Machine} (ready : LoopRead.Ready (sp regs) lane input mid) (early : lane < 9) :
+    {mid : RV32Memory.Machine} (ready : LoopRead.Ready profile (sp regs) lane input mid) (early : lane < LoopRegion.full profile) :
     RV32Memory.run fetch allowed 161 mid = some (result mid) := by
   obtain ⟨pc, live, size⟩ := LoopRead.live ready
   obtain ⟨p72, p68, p64, p60, p56, p120, p112, p108⟩ := LoopOutside.access stack
@@ -35,9 +35,9 @@ theorem run {fetch : Fetch} (first : LoopInFirst.Code fetch) (middle : LoopInMid
   have s6 := safe 6 (by decide)
   have s7 := safe 7 (by decide)
   have a := LoopInFirst.run first runtime allowed mid.cpu.regs mid.data live.x8 live.x22
-    (by rw [live.x10, live.x23]) s0.inside s1.inside s2.inside s0.high s1.high s0.read s1.read
+    (by rw [live.x10, live.x23]) s0.inside s1.inside s0.high s1.high s0.read s1.read
     (by rw [live.x2]; exact p72)
-  rw [← pc] at a
+  rw [← pc, ite_eq_left (show mid.cpu.regs 23 + 10 < profile.src.len from s2.inside)] at a
   let reg1 := LoopInFirst.registers mid.cpu.regs mid.data
   let data1 := LoopInFirst.saved mid.cpu.regs mid.data
   have top1 : reg1 2 = sp regs := live.x2
@@ -47,7 +47,7 @@ theorem run {fetch : Fetch} (first : LoopInFirst.Code fetch) (middle : LoopInMid
   let reg2 := LoopInMiddle.registers reg1 data1
   let data2 := LoopInMiddle.saved reg1 data1
   have top2 : reg2 2 = sp regs := live.x2
-  have limit : RV32Word.load data2 (reg2 2 + 120) = 72 := by
+  have limit : RV32Word.load data2 (reg2 2 + 120) = profile.src.len := by
     simp (disch := decide +kernel) only [data2, LoopInMiddle.saved, LoopInMiddle.afterThird,
       LoopInMiddle.afterSecond, data1, LoopInFirst.saved, top2, top1, live.x2, XorFrame.load_other, size]
   have c := LoopInLast.run last runtime allowed reg2 data2 rfl limit s6.inside s7.inside
@@ -55,13 +55,13 @@ theorem run {fetch : Fetch} (first : LoopInFirst.Code fetch) (middle : LoopInMid
   have through := (RV32Memory.run_append a 59).trans b
   exact (RV32Memory.run_append through 64).trans c
 
-theorem raw {allowed : RV32Memory.Writable} (permits : Wipe.Permits allowed)
+theorem raw {profile : ShortAbsorb.Profile} {allowed : RV32Memory.Writable} (permits : Wipe.Permits allowed)
     {top lane : UInt32} {input : Buf} {mid : RV32Memory.Machine}
-    (ready : LoopRead.Ready top lane input mid) (apart : LaneSweep.Apart top) (early : lane < 9) :
-    LoopOutside.Raw top lane input (result mid) := by
+    (ready : LoopRead.Ready profile top lane input mid) (apart : LaneSweep.Apart top) (early : lane < LoopRegion.full profile) :
+    LoopOutside.RawFor profile.src top lane input (result mid) := by
   obtain ⟨_, live, _⟩ := LoopRead.live ready
   have load (delta : UInt32) (small : delta - 8 < 8) : mid.data (mid.cpu.regs 18 + delta) =
-      rdz input KeygenSponge.src (8 * lane + (delta - 8)) := by
+      rdz input profile.src (8 * lane + (delta - 8)) := by
     simpa only [UInt32.add_comm 8 (delta - 8), UInt32.sub_add_cancel] using
       (LoopRegion.load permits ready early small).2.2
   have untouched (delta : UInt32) (small : delta - 8 < 8) {slot : UInt32} (fits : slot ≤ 172) := by

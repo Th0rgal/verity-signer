@@ -8,25 +8,25 @@ namespace LeanKey.Machine.LoopNext
 
 open LeanNative LeanNative.RV32Leaf LeanKey.Fast LaneDispatch
 
-def Ready (top lane : UInt32) (input : Buf) (mid : RV32Memory.Machine) : Prop :=
+def Ready (profile : ShortAbsorb.Profile) (top lane : UInt32) (input : Buf) (mid : RV32Memory.Machine) : Prop :=
   let regs := mid.cpu.regs
   let slot := fun off => RV32Word.load mid.data (top + off)
   let prior := 8 * (lane - 1)
   mid.cpu.pc = 0x60064928 ∧ Frame.Represents mid.data input ∧ regs 2 = top ∧
   regs 26 = lane - 17 ∧ regs 18 = Wipe.base + (700 + prior) ∧
-  regs 21 = 700 + prior ∧ regs 20 = 120 - prior ∧ regs 27 = prior - 72 ∧
-  slot 44 = Wipe.base ∧ slot 48 = 31 ∧ slot 52 = 1 ∧ slot 76 = 0 ∧ slot 120 = 72 ∧
+  regs 21 = 700 + prior ∧ regs 20 = 120 - prior ∧ regs 27 = prior - profile.src.len ∧
+  slot 44 = Wipe.base ∧ slot 48 = profile.tag.toUInt32 ∧ slot 52 = 1 ∧ slot 76 = 0 ∧ slot 120 = profile.src.len ∧
   slot 100 = LoopWindow.lastAddr lane ∧ slot 116 = prior
 
 theorem access {allowed : RV32Memory.Writable} {regs : Frame.Regs}
     (stack : EightBytes.Stack allowed regs) : LoopBack.Access allowed (sp regs) :=
   ⟨stack.eighth.1, (LoopWindow.access stack).2.2.2.2, stack.eighth.2.2⟩
 
-theorem advance {fetch : Fetch} (code : LoopBack.Code fetch) {allowed : RV32Memory.Writable}
+theorem advance {profile : ShortAbsorb.Profile} {fetch : Fetch} (code : LoopBack.Code fetch) {allowed : RV32Memory.Writable}
     {regs : Frame.Regs} (stack : EightBytes.Stack allowed regs) {lane : UInt32} (active : lane < 17)
-    {input : Buf} {mid : RV32Memory.Machine} (ready : Ready (sp regs) lane input mid) :
+    {input : Buf} {mid : RV32Memory.Machine} (ready : Ready profile (sp regs) lane input mid) :
     ∃ final, RV32Memory.run fetch allowed 11 mid = some final ∧ final.data = mid.data ∧
-      (if lane < 16 then LoopEntry.Ready (sp regs) (lane + 1) input final
+      (if lane < 16 then LoopEntry.Ready profile (sp regs) (lane + 1) input final
        else lane = 16 ∧ final.cpu.pc = 0x60064db2 ∧ Frame.Represents final.data input ∧
          final.cpu.regs 2 = sp regs) := by
   obtain ⟨pc, rep, top, count, ptr, src, remaining, offset, base, size, flag, start, limit,
@@ -47,7 +47,7 @@ theorem advance {fetch : Fetch} (code : LoopBack.Code fetch) {allowed : RV32Memo
     rw [eqLane]
     generalize i = j
     revert j
-    decide +kernel
+    cases profile <;> decide +kernel
   · have done : lane = 16 := by
       change lane.toNat < 17 at active
       change ¬ lane.toNat < 16 at more

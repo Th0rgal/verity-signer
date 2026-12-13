@@ -87,23 +87,23 @@ theorem one_byte_region (input : Buf) :
       rdz sample region 1 ≠ at_ sample 701 ∧ rdz sample region 1 ≠ rdz sample region 0 := by
   simp (disch := decide) [rdz, rd_at, store_at]
 
-def Pair (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
+def Pair (profile : ShortAbsorb.Profile) (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
     (final : RV32Memory.Machine) : Prop :=
   final.cpu.pc = 0x60064396 ∧ Frame.Represents final.data (state input) ∧
   LanePack.Values final.data (sp regs) (state input) 0 ∧
-  final.cpu.regs 24 = (inB (state input) KeygenSponge.src 31 true 0 0).toUInt32 ∧
-  final.cpu.regs 19 = (inB (state input) KeygenSponge.src 31 true 0 1).toUInt32 ∧
-  ∃ prior, InputDispatch.Loaded regs outputRegion input prior ∧ final.data = prior.data ∧
+  final.cpu.regs 24 = (inB (state input) profile.src profile.tag true 0 0).toUInt32 ∧
+  final.cpu.regs 19 = (inB (state input) profile.src profile.tag true 0 1).toUInt32 ∧
+  ∃ prior, InputDispatch.Loaded profile regs outputRegion input prior ∧ final.data = prior.data ∧
     final.cpu.regs = result prior.cpu.regs prior.data
 
-theorem dispatch {fetch : Fetch} (first : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
+theorem dispatch {profile : ShortAbsorb.Profile} {fetch : Fetch} (first : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
     (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
     (regs : Frame.Regs) (stack : InputDispatch.Stack allowed regs) (outputRegion : LeanKey.Fast.Region)
     (input : Buf) {origin : RV32Memory.Machine}
-    (entry : FirstLane.Entry regs outputRegion input origin)
+    (entry : FirstLane.Entry profile regs outputRegion input origin)
     (gate : InputGate.Code fetch) (code : Code fetch) :
     ∃ steps final, RV32Memory.run fetch allowed steps origin = some final ∧
-      Pair regs outputRegion input final := by
+      Pair profile regs outputRegion input final := by
   obtain ⟨steps, mid, ran, loaded⟩ := InputDispatch.dispatch first layout allowed permits regs stack
     outputRegion input entry gate code.reads.1
   have witness := loaded
@@ -111,12 +111,12 @@ theorem dispatch {fetch : Fetch} (first : FirstLane.Code fetch) (layout : LaneSw
   obtain ⟨_, src, size, base, _, _, one, _⟩ := StateRead.live lane
   have pos : mid.cpu.regs 25 + mid.cpu.regs 18 = 1 := by rw [last]; exact congrArg₂ (· + ·) base one
   obtain ⟨step, kept, value⟩ := refines code first.block.clear.runtime permits (Or.inl pc)
-    mid.cpu.regs same KeygenSponge.src (by rw [last]; exact src) (by rw [last]; exact size)
+    mid.cpu.regs same profile.src (by rw [last]; exact src) (by rw [last]; exact size)
   rw [pos] at step value
-  have second : inB (state input) KeygenSponge.src 31 true 0 1 = rdz (state input) KeygenSponge.src 1 := by
-    simp [inB, show KeygenSponge.src.len = 72 from rfl]
+  have second : inB (state input) profile.src profile.tag true 0 1 = rdz (state input) profile.src 1 := by
+    simp [inB, show (1 : UInt32) ≠ profile.src.len from UInt32.ne_of_lt (UInt32.lt_of_lt_of_le (by decide) profile.fullHead)]
   rw [← second] at value
-  exact ⟨_, _, (RV32Memory.run_append ran 17).trans step,
+  cases profile <;> exact ⟨_, _, (RV32Memory.run_append ran 17).trans step,
     rfl, same, values, kept.trans byte, value, mid, witness, rfl, rfl⟩
 
 end LeanKey.Machine.SecondRead

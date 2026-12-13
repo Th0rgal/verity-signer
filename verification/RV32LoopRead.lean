@@ -16,12 +16,12 @@ theorem access {allowed : RV32Memory.Writable} {regs : Frame.Regs}
     (stack : EightBytes.Stack allowed regs) : LoopReadGate.Access allowed (sp regs) :=
   ⟨stack.prior.prior.prior.prior.access.2.2.2, stack.eighth.1⟩
 
-theorem run {fetch : Fetch} (header : LoopReadStart.Code fetch) (loads : LoopByte.Layout fetch)
+theorem run {profile : ShortAbsorb.Profile} {fetch : Fetch} (header : LoopReadStart.Code fetch) (loads : LoopByte.Layout fetch)
     (gate : LoopReadGate.Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
     {allowed : RV32Memory.Writable} (permits : Wipe.Permits allowed)
     {regs : Frame.Regs} (stack : EightBytes.Stack allowed regs)
     {lane : UInt32} (active : lane < 17) {input : Buf} {mid : RV32Memory.Machine}
-    (ready : LoopEntry.Ready (sp regs) lane input mid) :
+    (ready : LoopEntry.Ready profile (sp regs) lane input mid) :
     let final := result (sp regs) lane input mid
     RV32Memory.run fetch allowed 88 mid = some final ∧ Frame.Represents final.data input ∧
       LaneResume.snapshot final.data = LaneResume.snapshot mid.data := by
@@ -45,14 +45,14 @@ theorem run {fetch : Fetch} (header : LoopReadStart.Code fetch) (loads : LoopByt
   exact ⟨(RV32Memory.run_append through 5).trans branch, same,
     (LaneResume.recover same).trans (LaneResume.recover ready.2.1).symm⟩
 
-def Ready (top lane : UInt32) (input : Buf) (final : RV32Memory.Machine) : Prop :=
-  ∃ mid, LoopEntry.Ready top lane input mid ∧ final = result top lane input mid ∧
+def Ready (profile : ShortAbsorb.Profile) (top lane : UInt32) (input : Buf) (final : RV32Memory.Machine) : Prop :=
+  ∃ mid, LoopEntry.Ready profile top lane input mid ∧ final = result top lane input mid ∧
     Frame.Represents final.data input
 
-theorem live {top lane : UInt32} {input : Buf} {final : RV32Memory.Machine}
-    (ready : Ready top lane input final) :
-    final.cpu.pc = 0x600649e8 ∧ LoopReadRegs.Live top lane input final.cpu.regs ∧
-      RV32Word.load final.data (top + 120) = 72 := by
+theorem live {profile : ShortAbsorb.Profile} {top lane : UInt32} {input : Buf} {final : RV32Memory.Machine}
+    (ready : Ready profile top lane input final) :
+    final.cpu.pc = 0x600649e8 ∧ LoopReadRegs.Live profile top lane input final.cpu.regs ∧
+      RV32Word.load final.data (top + 120) = profile.src.len := by
   obtain ⟨mid, entry, rfl, _⟩ := ready
   obtain ⟨_, _, _, _, _, _, _, _, _, _, size, _⟩ := LoopReadSlots.slots entry
   exact ⟨rfl, LoopReadRegs.live entry _ (LoopReadSlots.flag entry), size⟩

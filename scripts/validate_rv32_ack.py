@@ -212,7 +212,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32ChainHash\nimport verification.RV32LeafPublicCopy\nimport verification.RV32LeafHashCall\n'
+        imports += 'import verification.RV32ChainLoop\nimport verification.RV32LeafPublicCopy\nimport verification.RV32LeafHashCall\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -606,13 +606,13 @@ theorem linkedSqueeze : SqueezeFull.Code witness linkedROM :=
     linked_roundsFrame, linked_roundsSetup, linkedRoundsBody, linked_roundsReturn⟩⟩
 
 open LeanNative LeanKey.Fast in
-theorem linkedPermutation {localRam : RV32Memory.Writable} {regs : Frame.Regs}
+theorem linkedPermutation {profile : ShortAbsorb.Profile} {localRam : RV32Memory.Writable} {regs : Frame.Regs}
     (layout : RoundsStack.Stack localRam regs) (permits : Wipe.Permits localRam)
     (safe : RhoTable.Protected localRam) (constants : IotaTable.Protected localRam)
     {dst : Region} {input : Buf} {origin : RV32Memory.Machine}
-    (entry : FirstLane.Entry regs dst input origin) :
+    (entry : FirstLane.Entry profile regs dst input origin) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM localRam steps origin = some final ∧
-      Permutation.Linked regs dst input final := by
+      Permutation.Linked regs dst (xorLanes profile.src profile.tag true 0 (LaneDispatch.state input) 0) final := by
   have stack := layout.prior
   obtain ⟨steps, mid, ran, read⟩ := EightBytes.dispatch linkedFirstLane linked_laneSweep
     localRam permits regs stack dst input entry linked_inputGate
@@ -633,7 +633,7 @@ theorem linkedPermutation {localRam : RV32Memory.Writable} {regs : Frame.Regs}
       linked_LoopXor, linkedFirstLane.block.clear.runtime⟩, linked_LoopStores, linked_LoopBack⟩
   obtain ⟨done, absorbed, returned⟩ := Absorbed.advance linked_LoopGate linked_LoopSetup loopCode
     linked_LoopReturn permits stack stored
-  have through := (RV32Memory.run_append writtenRun 5847).trans absorbed
+  have through := (RV32Memory.run_append writtenRun (14 + Loop.cost profile 1 + 17)).trans absorbed
   obtain ⟨rounds, call, args⟩ := Absorbed.call linked_roundsCall localRam returned
   have called := (RV32Memory.run_append through 3).trans call
   obtain ⟨entered, frame, ready⟩ := RoundsEntry.advance linked_roundsFrame stack args
@@ -644,21 +644,22 @@ theorem linkedPermutation {localRam : RV32Memory.Writable} {regs : Frame.Regs}
   exact ⟨_, final, permuted, done⟩
 
 open LeanNative LeanKey.Fast in
-theorem linkedShortSponge {localRam narrow : RV32Memory.Writable} {regs : Frame.Regs}
+theorem linkedShortSponge {profile : ShortAbsorb.Profile} {localRam narrow : RV32Memory.Writable} {regs : Frame.Regs}
     (space : SqueezeRestart.Space linkedROM localRam narrow regs)
     (permits : Wipe.Permits localRam) (safe : RhoTable.Protected localRam) (constants : IotaTable.Protected localRam)
     {dst : Region} {input : Buf} {origin : RV32Memory.Machine}
-    (entry : FirstLane.Entry regs dst input origin) (positive : 0 < dst.len) :
+    (entry : FirstLane.Entry profile regs dst input origin) (positive : 0 < dst.len) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM localRam steps origin = some final ∧
-      SqueezeLoop.Exit (SqueezeEntry.sp regs) (sponge 31 KeygenSponge.src dst input) final := by
+      SqueezeLoop.Exit (SqueezeEntry.sp regs) (sponge profile.tag profile.src dst input) final := by
   obtain ⟨_, _, permuted, done⟩ := linkedPermutation space.stack.prior permits safe constants entry
-  obtain ⟨cycles, exit, squeezed, result⟩ := SqueezeFull.linked linkedSqueeze permits space positive done
+  have short : profile.src.len < 136 := by cases profile <;> decide
+  obtain ⟨cycles, exit, squeezed, result⟩ := SqueezeFull.linked linkedSqueeze permits space positive short done
   exact ⟨_, exit, (RV32Memory.mapped_append permuted cycles).trans squeezed, result⟩
 
 open LeanNative in
 theorem linkedSpace {regs : Frame.Regs} {lane : UInt32}
     (layout : SqueezeEntry.Stack (SqueezeSpace.window lane) regs) (position : LaneDispatch.sp regs = lane)
-    (sites : lane = 0x611ffec0 ∨ lane = 0x611ffe80)
+    (sites : SqueezeSpace.Site lane)
     (inc : ∀ addr, SqueezeSpace.window lane addr = true → Frame.sampleRam addr = true)
     (protectedBytes : ∀ addr, linkedROM addr ≠ none → Frame.sampleRam addr = false) :
     SqueezeRestart.Space linkedROM (SqueezeSpace.window lane) (SqueezeSpace.narrow lane) regs := by
@@ -697,7 +698,7 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM Frame.sampleRam steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        ChainHash.AtSponge regs input 0 final ∨
+        ChainResume.Returned regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   obtain ⟨layout, outside⟩ := SpongeScope.witness regs top
@@ -722,7 +723,7 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     have throughSeed := (RV32Memory.run_append body 3034).trans seed
     have start := (RV32Memory.mapped_append ran (615 + 3034)).trans (RV32Memory.lift_mapped throughSeed linkedROM)
     obtain ⟨writable, rho, iota, widen⟩ := LeafSeed.region
-    have second := linkedSpace LeafSeed.space.1 rfl (.inr rfl) widen protectedBytes
+    have second := linkedSpace LeafSeed.space.1 rfl (.inr (.inl rfl)) widen protectedBytes
     obtain ⟨cost, out, spongeRun, result⟩ := linkedShortSponge second writable rho iota (LeafSeed.project ready) (by decide)
     obtain ⟨returned, full, finished⟩ := LeafSeed.resume linked_SpongeReturn protectedBytes ready spongeRun result
     have expanded := (RV32Memory.mapped_append start (cost + 16)).trans full
@@ -738,18 +739,25 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     have throughCall := (RV32Memory.run_append throughHead 356).trans invokeRun
     obtain ⟨active, chainRun, atLoop⟩ := ChainEntry.enter linked_ChainFrame linked_ChainSetup invoked
     have throughSetup := (RV32Memory.run_append throughCall 30).trans chainRun
-    obtain ⟨hash, hashRun, atHash⟩ := ChainHash.invoke linked_ChainWord linked_ChainCall
-      linkedFirstBlock.clear.runtime atLoop (by decide)
-    have throughHash := (RV32Memory.run_append throughSetup 51).trans hashRun
-    exact ⟨_, hash, (RV32Memory.mapped_append expanded (577 + 34 + 57 + 356 + 30 + 51)).trans
-      (RV32Memory.lift_mapped throughHash linkedROM), .inl ⟨authorized, atHash⟩⟩
+    have inner : ChainLoop.InnerRun witness linkedROM := by
+      intro outer buf index caller origin ready
+      obtain ⟨writable, rho, iota, widen⟩ := ChainLoop.region
+      have third := linkedSpace ChainLoop.space.1 rfl (.inr (.inr rfl)) widen protectedBytes
+      exact linkedShortSponge third writable rho iota (ChainLoop.project ready) (by decide)
+    have fullCode : ChainLoop.Code witness := ⟨linkedFirstBlock, linked_ChainWord, linked_ChainCall,
+      linked_ChainBack, linked_ChainReturn, linked_SpongeReturn⟩
+    obtain ⟨cycles, result, hashRun, returned⟩ := ChainLoop.run fullCode inner protectedBytes atLoop (by decide)
+    have started := (RV32Memory.mapped_append expanded (577 + 34 + 57 + 356 + 30)).trans
+      (RV32Memory.lift_mapped throughSetup linkedROM)
+    exact ⟨_, result, (RV32Memory.mapped_append started cycles).trans hashRun, .inl ⟨authorized, returned⟩⟩
   · exact ⟨steps, mid, ran, .inr denied⟩
 open LeanNative LeanKey.Fast in
-theorem linkedOutside {allowed : RV32Memory.Writable} {regs : Frame.Regs}
+theorem linkedOutside {profile : ShortAbsorb.Profile} {allowed : RV32Memory.Writable} {regs : Frame.Regs}
     (stack : EightBytes.Stack allowed regs) {input : Buf} {lane : UInt32} {mid : RV32Memory.Machine}
-    (ready : LoopRead.Ready (LaneDispatch.sp regs) lane input mid) (active : lane < 17) (late : ¬ lane < 9) :
+    (ready : LoopRead.Ready profile (LaneDispatch.sp regs) lane input mid) (active : lane < 17)
+    (late : profile.src.len ≤ 8 * lane) :
     ∃ final, RV32Memory.run witness allowed 32 mid = some final ∧
-      LoopOutside.Raw (LaneDispatch.sp regs) lane input final :=
+      LoopOutside.RawFor profile.src (LaneDispatch.sp regs) lane input final :=
   ⟨_, LoopOutside.run linked_LoopZero stack ready active late⟩
 example (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) : RoundsStack.Stack Frame.sampleRam regs :=
   RoundsStack.stack_witness regs top

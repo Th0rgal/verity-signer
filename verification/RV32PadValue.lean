@@ -22,18 +22,18 @@ theorem refines (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf) (reg
   simp only [UInt32.add_zero] at interior
   rw [index, size, domain, raw, interior, low]
 
-def Ready (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
+def Ready (profile : ShortAbsorb.Profile) (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
     (final : RV32Memory.Machine) : Prop :=
   final.cpu.pc = 0x600644ac ∧
-  final.cpu.regs 11 = (inB (state input) KeygenSponge.src 31 true 0 0).toUInt32 ∧
-  ∃ mid, EightBytes.Read regs outputRegion input mid ∧ final.data = mid.data ∧
+  final.cpu.regs 11 = (inB (state input) profile.src profile.tag true 0 0).toUInt32 ∧
+  ∃ mid, EightBytes.Read profile regs outputRegion input mid ∧ final.data = mid.data ∧
     final.cpu.regs = PadHead.registers mid.cpu.regs mid.data
 
-theorem advance {fetch : Fetch} (code : PadHead.Code fetch)
+theorem advance {profile : ShortAbsorb.Profile} {fetch : Fetch} (code : PadHead.Code fetch)
     {allowed : RV32Memory.Writable} {regs : Frame.Regs} (stack : EightBytes.Stack allowed regs)
     {outputRegion : LeanKey.Fast.Region} {input : Buf} {mid : RV32Memory.Machine}
-    (read : EightBytes.Read regs outputRegion input mid) :
-    ∃ final, RV32Memory.run fetch allowed 8 mid = some final ∧ Ready regs outputRegion input final := by
+    (read : EightBytes.Read profile regs outputRegion input mid) :
+    ∃ final, RV32Memory.run fetch allowed 8 mid = some final ∧ Ready profile regs outputRegion input final := by
   obtain ⟨index, size⟩ := PaddingIndex.live read
   have witness := read
   obtain ⟨pc, _, _, first, _, _, _, _, _, _, _, top, _⟩ := read
@@ -46,7 +46,7 @@ theorem advance {fetch : Fetch} (code : PadHead.Code fetch)
     (RV32Word.load mid.data (mid.cpu.regs 2 + 120)) (RV32Word.load mid.data (mid.cpu.regs 2 + 48)))
     &&& 255 = _
   rw [index, top, size, first]
-  simp only [Padding.domain, Op.eval, UInt32.zero_xor, show (0 : UInt32) < 72 by decide,
+  simp only [Padding.domain, Op.eval, UInt32.zero_xor, show (0 : UInt32) < profile.src.len by cases profile <;> decide,
     ite_true, show (1 + 0xffffffff : UInt32) = 0 from rfl, UInt32.zero_and, UInt32.xor_zero, low]
 
 end LeanKey.Machine.PadValue

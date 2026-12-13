@@ -48,15 +48,15 @@ def saved (regs : Reg → UInt32) (data : RV32Memory.Bytes) :=
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
-theorem run {fetch : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
+theorem run {fetch : Fetch} {len : UInt32} (code : Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
     (allowed : Writable) (regs : Reg → UInt32) (data : RV32Memory.Bytes)
-    (zero : regs 8 = 0) (size : regs 22 = 72) (start : regs 10 = regs 23 + 8)
-    (in8 : regs 23 + 8 < 72) (in9 : regs 23 + 9 < 72) (in10 : regs 23 + 10 < 72)
+    (zero : regs 8 = 0) (size : regs 22 = len) (start : regs 10 = regs 23 + 8)
+    (in8 : regs 23 + 8 < len) (in9 : regs 23 + 9 < len)
     (hi8 : (regs 21 + 8) >>> 16 = 0) (hi9 : (regs 21 + 9) >>> 16 = 0)
     (read8 : allowed (regs 18 + 8) = true) (read9 : allowed (regs 18 + 9) = true)
     (slot : wordAllowed allowed (regs 2 + 72) = true) :
     RV32Memory.run fetch allowed 38 ⟨⟨0x600649e8, regs⟩, data⟩ =
-      some ⟨⟨0x60064a24, registers regs data⟩, saved regs data⟩ := by
+      some ⟨⟨if regs 23 + 10 < len then 0x60064a24 else 0x60064bea, registers regs data⟩, saved regs data⟩ := by
   obtain ⟨entry, sum8, copy8, off8, call8, shift8, trap8, addr8, nr8, ns8, nt8, ld8,
     restore8, inc9, branch9, sum9, copy9, off9, call9, shift9, trap9, addr9, nr9, ns9, nt9, ld9,
     nr, ns, spill, restore9, inc10, branch10⟩ := code
@@ -83,7 +83,9 @@ theorem run {fetch : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.box
     stack_next ⟨true, 10, 72⟩ nr ns spill (by exact slot),
     reg_next _ restore9, reg_next _ inc10, reg_next _ branch10]
   simp [RV32Memory.run, execute, State.read, State.write, Op.eval, readByte, Load.address,
-    stackExec, StackOp.address, size, in10, saved]
+    stackExec, StackOp.address, size, saved]
+  constructor
+  · split <;> rfl
   funext r
   by_cases z : r = 0
   · subst r; rfl

@@ -96,19 +96,19 @@ theorem stack_witness (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) :
       KeygenFrame.pushed, KeygenFrame.sp, FinishFrame.pushed, FinishFrame.sp, top]
   rw [position]; unfold Access; decide +kernel
 
-def Triple (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
+def Triple (profile : ShortAbsorb.Profile) (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
     (final : RV32Memory.Machine) : Prop :=
-  let byte := fun pos => (inB (state input) KeygenSponge.src 31 true 0 pos).toUInt32
+  let byte := fun pos => (inB (state input) profile.src profile.tag true 0 pos).toUInt32
   final.cpu.pc = 0x60064282 ∧ Frame.Represents final.data (state input) ∧
   LanePack.Values final.data (sp regs) (state input) 0 ∧
   final.cpu.regs 24 = byte 0 ∧ final.cpu.regs 19 = byte 1 ∧
   RV32Word.load final.data (sp regs + 12) = byte 2 ∧
-  ∃ mid, SecondRead.Pair regs outputRegion input mid ∧ final.cpu.regs = result mid.cpu.regs mid.data ∧
-    final.data = saved mid.cpu.regs mid.data (rdz (state input) KeygenSponge.src 2)
+  ∃ mid, SecondRead.Pair profile regs outputRegion input mid ∧ final.cpu.regs = result mid.cpu.regs mid.data ∧
+    final.data = saved mid.cpu.regs mid.data (rdz (state input) profile.src 2)
 
-theorem live {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
-    {mid : RV32Memory.Machine} (pair : SecondRead.Pair regs outputRegion input mid) :
-    mid.cpu.regs 2 = sp regs ∧ mid.cpu.regs 21 = 700 ∧ mid.cpu.regs 22 = 72 ∧
+theorem live {profile : ShortAbsorb.Profile} {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {mid : RV32Memory.Machine} (pair : SecondRead.Pair profile regs outputRegion input mid) :
+    mid.cpu.regs 2 = sp regs ∧ mid.cpu.regs 21 = profile.src.off ∧ mid.cpu.regs 22 = profile.src.len ∧
     mid.cpu.regs 25 = 0 ∧ mid.cpu.regs 26 = 2 ∧ mid.cpu.regs 20 = 3 ∧ mid.cpu.regs 23 = 4 := by
   obtain ⟨_, _, _, _, _, prev, loaded, _, last⟩ := pair
   obtain ⟨_, _, _, _, prior, lane, _, first⟩ := loaded
@@ -116,29 +116,29 @@ theorem live {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : B
   rw [last, SecondRead.result, first]
   split <;> exact ⟨top, src, len, base, two, three, four⟩
 
-theorem dispatch {fetch : Fetch} (first : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
+theorem dispatch {profile : ShortAbsorb.Profile} {fetch : Fetch} (first : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
     (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
     (regs : Frame.Regs) (stack : Stack allowed regs) (outputRegion : LeanKey.Fast.Region)
     (input : Buf) {origin : RV32Memory.Machine}
-    (entry : FirstLane.Entry regs outputRegion input origin)
+    (entry : FirstLane.Entry profile regs outputRegion input origin)
     (gate : InputGate.Code fetch) (second : SecondRead.Code fetch) (code : Code fetch) :
     ∃ steps final, RV32Memory.run fetch allowed steps origin = some final ∧
-      Triple regs outputRegion input final := by
+      Triple profile regs outputRegion input final := by
   obtain ⟨steps, mid, ran, pair⟩ := SecondRead.dispatch first layout allowed permits regs stack.prior
     outputRegion input entry gate second
   obtain ⟨top, src, len, base, two, _⟩ := live pair
   obtain ⟨step, same, firstByte, secondByte⟩ := refines code second.reads first.block.clear.runtime
     permits (Or.inl pair.1) mid.cpu.regs (by rw [top]; exact stack.access)
-    (by rw [top]; exact stack.prior.prior.first.inner.2.2.2.2.2) pair.2.1 KeygenSponge.src src len
+    (by rw [top]; exact stack.prior.prior.first.inner.2.2.2.2.2) pair.2.1 profile.src src len
   have pos : mid.cpu.regs 25 + mid.cpu.regs 26 = 2 := by rw [base, two]; rfl
   rw [pos] at step same
-  let byte := rdz (state input) KeygenSponge.src 2
+  let byte := rdz (state input) profile.src 2
   have values := preserves mid.cpu.regs mid.data byte (state input) 0 (by rw [top]; exact pair.2.2.1)
   have stored := (slots mid.cpu.regs mid.data byte).1
   rw [top] at values stored
-  have third : inB (state input) KeygenSponge.src 31 true 0 2 = byte := by
-    simp [inB, byte, show KeygenSponge.src.len = 72 from rfl]
-  exact ⟨_, _, (RV32Memory.run_append ran 19).trans step,
+  have third : inB (state input) profile.src profile.tag true 0 2 = byte := by
+    simp [inB, byte, show (2 : UInt32) ≠ profile.src.len from UInt32.ne_of_lt (UInt32.lt_of_lt_of_le (by decide) profile.fullHead)]
+  cases profile <;> exact ⟨_, _, (RV32Memory.run_append ran 19).trans step,
     rfl, same, values, firstByte.trans pair.2.2.2.1,
       secondByte.trans pair.2.2.2.2.1, stored.trans (congrArg UInt8.toUInt32 third.symm),
       mid, pair, rfl, rfl⟩

@@ -37,15 +37,15 @@ theorem region : Wipe.Permits inner ∧ RhoTable.Protected inner ∧ IotaTable.P
     exact decide_eq_true ⟨lo, UInt32.lt_trans hi (by decide)⟩
 
 theorem layout (regs : Frame.Regs) (lane : UInt32) (position : LaneDispatch.sp regs = lane)
-    (sites : lane = 0x611ffec0 ∨ lane = 0x611ffe80) :
+    (sites : SqueezeSpace.Site lane) :
     Stack (window lane) regs ∧ Outside (window lane) (sp regs) := by
   refine ⟨⟨SqueezeSpace.rounds false position sites, ?_, ?_⟩, ?_⟩
-  · rw [sp, position]; rcases sites with rfl | rfl <;> decide +kernel
+  · rw [sp, position]; rcases sites with rfl | rfl | rfl <;> decide +kernel
   · intro off _ small; rw [sp, position]
-    rcases sites with rfl | rfl <;> simp only [Wipe.limit, UInt32.reduceAdd, UInt32.le_iff_toNat_le,
+    rcases sites with rfl | rfl | rfl <;> simp only [Wipe.limit, UInt32.reduceAdd, UInt32.le_iff_toNat_le,
       UInt32.toNat_add, UInt32.reduceToNat, UInt32.lt_iff_toNat_lt] at * <;> omega
   · intro off lo hi; rw [sp, position, window, decide_eq_false_iff_not]
-    rcases sites with rfl | rfl <;> simp only [UInt32.reduceAdd, UInt32.le_iff_toNat_le,
+    rcases sites with rfl | rfl | rfl <;> simp only [UInt32.reduceAdd, UInt32.le_iff_toNat_le,
       UInt32.toNat_add, UInt32.reduceToNat, UInt32.lt_iff_toNat_lt] at * <;> omega
 
 theorem witness (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) :

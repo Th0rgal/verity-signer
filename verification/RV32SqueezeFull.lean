@@ -52,12 +52,13 @@ decreasing_by all_goals exact squeeze_dec ready.active
 theorem linked {fetch rom : Fetch} (code : Code fetch rom) {allowed narrow : Writable}
     (permits : Wipe.Permits allowed) {regs : Frame.Regs} (space : SqueezeRestart.Space rom allowed narrow regs)
     {input : Buf} {dst : Region} {mid : Machine} (positive : 0 < dst.len)
-    (entry : Permutation.Linked regs dst input mid) :
+    {src : Region} {domain : UInt8} (short : src.len < 136)
+    (entry : Permutation.Linked regs dst (xorLanes src domain true 0 (LaneDispatch.state input) 0) mid) :
     ∃ steps final, mappedRun fetch rom allowed steps mid = some final ∧
-      Exit (sp regs) (sponge 31 KeygenSponge.src dst input) final := by
+      Exit (sp regs) (sponge domain src dst input) final := by
   obtain ⟨_, init, ready⟩ := SqueezeEntry.advance code.setup space.stack positive entry
   obtain ⟨cost, final, ran, done⟩ := refines code permits space ready
-  rw [sponge, ShortAbsorb.source _ _ _ (by decide)]
+  rw [sponge, ShortAbsorb.source _ _ _ short]
   exact ⟨_, final, (mapped_append (lift_mapped init rom) cost).trans ran, done⟩
 
 end LeanKey.Machine.SqueezeFull
