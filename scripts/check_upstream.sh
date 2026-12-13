@@ -60,13 +60,15 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32RhoAdjust RV32RhoFetch RV32RhoLayout RV32RhoPointers RV32RhoMemory RV32RhoSweep
            RV32RhoValues RV32PiIndex RV32PiGate RV32PiBound RV32PiBlock RV32PiInputs
            RV32PiValue RV32PiPointer RV32PiSelect RV32PiRotate
-           RV32PiStores RV32PiLoop RV32PiFirst RV32PiView RV32PiDispatch
+           RV32PiStores RV32RoundKeep RV32PiKeep RV32PiLoop RV32PiFirst RV32PiView RV32PiDispatch
            RV32PiWindow RV32PiChosen RV32PiPacked RV32PiBack RV32PiSave RV32PiAllRotations
            RV32PiTurn RV32PiSweep RV32ReadSlice RV32ChiHead RV32ChiHeadValue RV32ChiValue
            RV32ChiStart RV32ChiHeadStoreCode RV32ChiHeadStores RV32ChiWrite RV32ChiEntry
            RV32ChiIndex RV32ChiLow RV32ChiHigh RV32ChiCurrentCode RV32ChiCurrent
            RV32ChiLeft RV32ChiRight RV32ChiNeighbors RV32ChiMix RV32ChiPrepare
-           RV32ChiTailCode RV32ChiTail RV32ChiSave RV32ChiSpills RV32ChiSweep)
+           RV32ChiTailCode RV32ChiTail RV32ChiSave RV32ChiSpills RV32ChiSweep RV32ChiKeep RV32ThetaKeep
+           RV32IotaLoad RV32IotaSwitch RV32IotaTable RV32IotaCases RV32IotaDefault RV32IotaValue
+           RV32IotaStoreCode RV32IotaStores RV32IotaDispatch RV32Iota RV32FirstRound)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2

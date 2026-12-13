@@ -156,7 +156,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   the modeled path spills 27 bytes, recovers the saved arena pointer, and
   computes `rotF (col buf 1 ...) 1`. It combines this with lane zero and
   column four, then stores all eight bytes of scratch lane 25. At `0x60062e5a`
-  the entire arena represents the first `trp` update. No claim for a whole round.
+  the entire arena represents the first `trp` update.
 * [Loop invariant](../verification/RV32PiLoop.lean): the entry at `0x60062f34`
   relates the live counters to the lane, preserves four required stack words
   and represents the whole arena. [First read](../verification/RV32PiFirst.lean)
@@ -186,12 +186,18 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   32-bit halves, the intervening stack spills, all eight stores and the
   backedge. At `0x60063f14` the arena represents `chiF scratch 0`. The
   [five saved words](../verification/RV32ChiSpills.lean) still encode lane
-  zero and its shifts. This does not yet establish the round counter.
+  zero and its shifts.
+* [Iota](../verification/RV32Iota.lean): the second read-only jump table
+  at `0x600743ac` has 22 checked entries. The dispatch proof also covers
+  the fallback paths for rounds 22 and 23. The [byte proof](../verification/RV32IotaValue.lean)
+  explains why four output bytes can reuse pre-XOR operands. The linked
+  [first round](../verification/RV32FirstRound.lean) derives the counter and
+  constants from the original setup, not an assumed intermediate state.
 * [Source continuation](../verification/RV32LaneResume.lean): `snapshot` reads
   the 65,536 arena bytes of a modeled memory, not the original Lean input.
-  `linkedDispatch` proves that on the authorized branch, `ChiSweep.resume`
-  on the updated snapshot produces `keygenF input`. It starts at the first
-  iota and finishes key generation in Lean, not in the ISA model.
+  `linkedDispatch` proves that on the authorized branch, `FirstRound.resume`
+  on the updated snapshot produces `keygenF input`. It starts at round
+  index 1 and finishes key generation in Lean, not in the ISA model.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -264,9 +270,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen at `0x60063f14` through iota,
-   round constants and the outer `roundsF` loop. Bind the remaining read-only jump
-   table at `0x600743ac` to the ELF.
+   the outer caller ABI. Continue keygen at `0x6006258e` through the
+   remaining 23 `roundsF` iterations and the return to the sponge.
    Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`

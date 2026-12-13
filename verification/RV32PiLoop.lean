@@ -39,18 +39,28 @@ theorem initial {allowed : RV32Memory.Writable} {regs : Frame.Regs} (stack : Sta
   rw [kept 376 (by decide), same]
   exact entered.2.2.1
 
-theorem enter {fetch : Fetch} (code : RhoStart.InitCode fetch) {allowed : RV32Memory.Writable}
+theorem enterData {fetch : Fetch} (code : RhoStart.InitCode fetch) {allowed : RV32Memory.Writable}
     {regs : Frame.Regs} (stack : Stack allowed regs) {input : Buf} {mid : RV32Memory.Machine}
     (ready : ThetaWrite.Ready regs input mid) :
-    ∃ final, RV32Memory.run fetch allowed 5 mid = some final ∧
+    ∃ final, RV32Memory.run fetch allowed 5 mid = some final ∧ final.data = mid.data ∧
       Entry (sp regs) 0 (ThetaWrite.written (RoundsStart.absorbed input)) final := by
   have slots := initial stack ready
   obtain ⟨pc, top, base, zero, rep, _⟩ := ready
   have ran := RhoStart.init code allowed mid.cpu.regs mid.data
   rw [← pc] at ran
-  exact ⟨_, ran, rfl, ⟨top, rfl, zero, rfl, base, rfl, rfl⟩, slots, rep⟩
+  exact ⟨_, ran, rfl, rfl, ⟨top, rfl, zero, rfl, base, rfl, rfl⟩, slots, rep⟩
+
+theorem enter {fetch : Fetch} (code : RhoStart.InitCode fetch) {allowed : RV32Memory.Writable}
+    {regs : Frame.Regs} (stack : Stack allowed regs) {input : Buf} {mid : RV32Memory.Machine}
+    (ready : ThetaWrite.Ready regs input mid) :
+    ∃ final, RV32Memory.run fetch allowed 5 mid = some final ∧
+      Entry (sp regs) 0 (ThetaWrite.written (RoundsStart.absorbed input)) final := by
+  obtain ⟨final, ran, _, result⟩ := enterData code stack ready
+  exact ⟨final, ran, result⟩
 
 end LeanKey.Machine.PiLoop
 
 #print axioms LeanKey.Machine.PiLoop.initial
 #print axioms LeanKey.Machine.PiLoop.enter
+
+#print axioms LeanKey.Machine.PiLoop.enterData

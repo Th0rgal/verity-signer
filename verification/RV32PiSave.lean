@@ -2,6 +2,7 @@ import verification.RV32PiLoop
 import verification.RV32PiView
 import verification.RV32PiStores
 import verification.RV32PiBack
+import verification.RV32RoundKeep
 
 set_option autoImplicit false
 
@@ -46,11 +47,11 @@ private theorem counts : ∀ i : Lane,
     (stride i + 8 = 192 ↔ lane i = 24) ∧ stride i + 8 = 8 * (lane i + 1 - 1) ∧
     lane i + 4 + 1 = lane i + 1 + 4 ∧ 2 * lane i + 2 = 2 * (lane i + 1) := by decide +kernel
 
-theorem advance {fetch : Fetch} (stores : PiStores.Code fetch) (back : PiBack.Code fetch)
+theorem advanceKept {fetch : Fetch} (stores : PiStores.Code fetch) (back : PiBack.Code fetch)
     (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {allowed : RV32Memory.Writable}
     (permits : Wipe.Permits allowed) {regs : Frame.Regs} (stack : Stack allowed regs)
     {index : Lane} {buf : Buf} {mid : RV32Memory.Machine} (ready : Ready (sp regs) index buf mid) :
-    ∃ final, RV32Memory.run fetch allowed 75 mid = some final ∧
+    ∃ final, RV32Memory.run fetch allowed 75 mid = some final ∧ RoundKeep.Kept (sp regs) mid.data final.data ∧
       final.cpu.pc = (if lane index = 24 then 0x60063910 else 0x60062f34) ∧
       PiLoop.Counters (sp regs) (lane index + 1) final.cpu.regs ∧ PiLoop.Slots (sp regs) final.data ∧
       Frame.Represents final.data (st buf (25 + piDst (lane index))
@@ -74,7 +75,8 @@ theorem advance {fetch : Fetch} (stores : PiStores.Code fetch) (back : PiBack.Co
     change RV32Memory.wordAllowed allowed (mid.cpu.regs 2 + 32) = true ∧
       RV32Memory.wordAllowed allowed (mid.cpu.regs 2 + 28) = true
     rw [top]; exact ⟨stack.words 8, stack.words 7⟩)
-  refine ⟨_, (RV32Memory.run_append first 11).trans last, ?_, ?_, ?_, ?_⟩
+  have keep : RoundKeep.Kept (sp regs) mid.data data := fun pos bound => kept pos (by rcases bound with h | h <;> omega)
+  refine ⟨_, (RV32Memory.run_append first 11).trans last, keep, ?_, ?_, ?_, ?_⟩
   · change (if mid.cpu.regs 21 + 8 = 192 then _ else _) = _
     simp only [step, (counts index).1]
   · simp only [PiLoop.Counters, PiBack.registers, Wipe.called]
@@ -110,6 +112,21 @@ theorem advance {fetch : Fetch} (stores : PiStores.Code fetch) (back : PiBack.Co
     rw [← bytes, value] at updated
     exact updated
 
+theorem advance {fetch : Fetch} (stores : PiStores.Code fetch) (back : PiBack.Code fetch)
+    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {allowed : RV32Memory.Writable}
+    (permits : Wipe.Permits allowed) {regs : Frame.Regs} (stack : Stack allowed regs)
+    {index : Lane} {buf : Buf} {mid : RV32Memory.Machine} (ready : Ready (sp regs) index buf mid) :
+    ∃ final, RV32Memory.run fetch allowed 75 mid = some final ∧
+      final.cpu.pc = (if lane index = 24 then 0x60063910 else 0x60062f34) ∧
+      PiLoop.Counters (sp regs) (lane index + 1) final.cpu.regs ∧ PiLoop.Slots (sp regs) final.data ∧
+      Frame.Represents final.data (st buf (25 + piDst (lane index))
+        (rotF (theta buf (lane index) (PiView.bound index)) (rhoF (lane index)))
+        (piDst_lt _ (PiView.bound index))) := by
+  obtain ⟨final, ran, _, result⟩ := advanceKept stores back runtime permits stack ready
+  exact ⟨final, ran, result⟩
+
 end LeanKey.Machine.PiSave
 
 #print axioms LeanKey.Machine.PiSave.advance
+
+#print axioms LeanKey.Machine.PiSave.advanceKept

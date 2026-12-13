@@ -25,10 +25,10 @@ theorem select (live : Frame.Regs) (index : Lane) (amount : live 27 = (rhoF (lan
   rw [lo, hi, flag, amount]
   exact PiAllRotations.rotate index (live 11) (live 12)
 
-theorem advance {fetch : Fetch} (branch : PiSelect.Code fetch) (code : PiRotate.Code fetch)
+theorem advanceData {fetch : Fetch} (branch : PiSelect.Code fetch) (code : PiRotate.Code fetch)
     {allowed : RV32Memory.Writable} {regs : Frame.Regs} (stack : Stack allowed regs)
     {index : Lane} {buf : Buf} {mid : RV32Memory.Machine} (ready : PiPacked.Ready (sp regs) index buf mid) :
-    ∃ steps final, RV32Memory.run fetch allowed steps mid = some final ∧
+    ∃ steps final, RV32Memory.run fetch allowed steps mid = some final ∧ final.data = mid.data ∧
       PiSave.Ready (sp regs) index buf final := by
   obtain ⟨pc, top, step, leftEq, twice, dst, amount, flag, copy, laneValue, slots, saved, savedNext, rep⟩ := ready
   let chosen := PiSelect.registers mid.cpu.regs
@@ -43,14 +43,24 @@ theorem advance {fetch : Fetch} (branch : PiSelect.Code fetch) (code : PiRotate.
   rw [indexEq] at ptr
   have rotated := select mid.cpu.regs index amount flag copy
   rw [laneValue] at rotated
-  refine ⟨_, _, (RV32Memory.run_append first 18).trans second, rfl, kept.trans spEq, prev.trans ?_,
+  refine ⟨_, _, (RV32Memory.run_append first 18).trans second, rfl, rfl, kept.trans spEq, prev.trans ?_,
     strideEq.trans ?_, base, twiceEq.trans ?_, slots, saved, savedNext, rep, ptr,
     (congrArg₂ pair lo hi).trans rotated, bytes⟩
   · exact leftEq
   · simp [chosen, PiSelect.registers, step]
   · simp [chosen, PiSelect.registers, twice]
 
+theorem advance {fetch : Fetch} (branch : PiSelect.Code fetch) (code : PiRotate.Code fetch)
+    {allowed : RV32Memory.Writable} {regs : Frame.Regs} (stack : Stack allowed regs)
+    {index : Lane} {buf : Buf} {mid : RV32Memory.Machine} (ready : PiPacked.Ready (sp regs) index buf mid) :
+    ∃ steps final, RV32Memory.run fetch allowed steps mid = some final ∧
+      PiSave.Ready (sp regs) index buf final := by
+  obtain ⟨steps, final, ran, _, result⟩ := advanceData branch code stack ready
+  exact ⟨steps, final, ran, result⟩
+
 end LeanKey.Machine.PiTurn
 
 #print axioms LeanKey.Machine.PiTurn.select
 #print axioms LeanKey.Machine.PiTurn.advance
+
+#print axioms LeanKey.Machine.PiTurn.advanceData

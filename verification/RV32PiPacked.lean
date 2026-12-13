@@ -23,11 +23,11 @@ theorem preserved (live : Frame.Regs) (data : RV32Memory.Bytes) :
     simp [PiBlock.result, block, part0, part1, part2, part3, part4, part5, part6, part7, part8, update]
 
 set_option maxRecDepth 4096 in
-theorem advance {fetch : Fetch} (dest : PiIndex.Code fetch) (gate : PiGate.Code fetch)
+theorem advanceKept {fetch : Fetch} (dest : PiIndex.Code fetch) (gate : PiGate.Code fetch)
     (block : PiBlock.Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
     {allowed : RV32Memory.Writable} {regs : Frame.Regs} (stack : Stack allowed regs)
     {index : Lane} {buf : Buf} {mid : RV32Memory.Machine} (ready : PiChosen.Ready (sp regs) index buf mid) :
-    ∃ final, RV32Memory.run fetch allowed 272 mid = some final ∧ Ready (sp regs) index buf final := by
+    ∃ final, RV32Memory.run fetch allowed 272 mid = some final ∧ RoundKeep.Kept (sp regs) mid.data final.data ∧ Ready (sp regs) index buf final := by
   obtain ⟨pc, top, current, magic, step, rightEq, leftEq, twice, rotation, slots, rep,
     original, represented, window⟩ := ready
   have dst := PiIndex.piDst mid.cpu.regs (by rw [current]; exact PiView.bound index) magic
@@ -52,7 +52,12 @@ theorem advance {fetch : Fetch} (dest : PiIndex.Code fetch) (gate : PiGate.Code 
     exact window
   obtain ⟨spKept, dstKept, rotKept, flag, copy, lo, hi⟩ := output
   obtain ⟨stepKept, leftKept, twiceKept⟩ := preserved live data
-  refine ⟨_, (RV32Memory.run_append run 246).trans last, rfl, spKept.trans top, stepKept.trans step,
+  have kept : RoundKeep.Kept (sp regs) mid.data data := by
+    unfold data PiGate.saved
+    rw [top]
+    exact RoundKeep.trans (PiKeep.store _ 28 _ _ (by decide) (by decide))
+      (PiKeep.store _ 32 _ _ (by decide) (by decide))
+  refine ⟨_, (RV32Memory.run_append run 246).trans last, kept, rfl, spKept.trans top, stepKept.trans step,
     leftKept.trans leftEq, twiceKept.trans twice, dstKept.trans dst, rotKept.trans rotation,
     flag.trans (congrArg (fun x : UInt32 => (x <<< 26) >>> 31) rotKept.symm), copy.trans hi.symm,
     (congrArg₂ LaneXor.pair lo hi).trans (PiView.computed represented index), ?_, ?_, ?_, ?_⟩
@@ -72,7 +77,17 @@ theorem advance {fetch : Fetch} (dest : PiIndex.Code fetch) (gate : PiGate.Code 
     rw [PiGate.saved, top, unchanged stack.apart (by decide) (Frame.arena_bound pos valid),
       unchanged stack.apart (by decide) (Frame.arena_bound pos valid), rep pos valid]
 
+theorem advance {fetch : Fetch} (dest : PiIndex.Code fetch) (gate : PiGate.Code fetch)
+    (block : PiBlock.Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
+    {allowed : RV32Memory.Writable} {regs : Frame.Regs} (stack : Stack allowed regs)
+    {index : Lane} {buf : Buf} {mid : RV32Memory.Machine} (ready : PiChosen.Ready (sp regs) index buf mid) :
+    ∃ final, RV32Memory.run fetch allowed 272 mid = some final ∧ Ready (sp regs) index buf final := by
+  obtain ⟨final, ran, _, result⟩ := advanceKept dest gate block runtime stack ready
+  exact ⟨final, ran, result⟩
+
 end LeanKey.Machine.PiPacked
 
 #print axioms LeanKey.Machine.PiPacked.preserved
 #print axioms LeanKey.Machine.PiPacked.advance
+
+#print axioms LeanKey.Machine.PiPacked.advanceKept

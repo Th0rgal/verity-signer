@@ -793,6 +793,24 @@ rejected. The positive bridge accepted the unchanged ELF. Earlier mutation
 batches were not repeated. The round counter, constant selection, remaining
 native execution and silicon behavior are not established by this receipt.
 
+### First linked Keccak round, 2026-12-13
+
+Same pins and ELF as the chi receipt. `bash scripts/check_upstream.sh --rv32`
+exited zero with 659 printed axiom reports in a fresh verification directory.
+`linkedDispatch` now reaches `0x6006258e` after completing round index 0
+on the authorized branch. The arena agrees with theta, rho, pi, chi and
+iota in the Lean implementation. The next live counter is 1. The source
+continuation still runs the remaining 23 rounds and the rest of keygen in Lean.
+
+The proof carries the actual counter and table base from the function setup
+through the spills. `Iota.refines` covers all 24 round indices when given
+their corresponding inputs, including the two fallback cases and the path
+that reloads the low half from stack offset 4. Both 88-byte ROM tables must
+be protected. Four reused bytes are unchanged by every `rcF` constant.
+Targeted tests accepted the six original iota certificates and rejected
+182 low-bit instruction mutations and 22 low-bit ROM target mutations.
+This is not a full native permutation, ABI return or hardware execution.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

@@ -1,4 +1,5 @@
 import verification.RV32PiLoop
+import verification.RV32PiKeep
 
 set_option autoImplicit false
 
@@ -16,12 +17,12 @@ def Ready (top : UInt32) (index : Lane) (buf : Buf) (final : RV32Memory.Machine)
 private theorem firstAddress : ∀ i : Lane, base i + 8 = Wipe.base + offset i 0 ∧
     Wipe.base ≤ base i + 8 ∧ base i + 8 < Wipe.limit := by decide +kernel
 
-theorem advance {fetch : Fetch} (body : RhoStart.BodyCode fetch) (first : RhoByte.First fetch)
+theorem advanceKept {fetch : Fetch} (body : RhoStart.BodyCode fetch) (first : RhoByte.First fetch)
     (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {allowed : RV32Memory.Writable}
     (permits : Wipe.Permits allowed) {regs : Frame.Regs} (stack : Stack allowed regs)
     {index : Lane} {buf : Buf} {mid : RV32Memory.Machine}
     (entry : PiLoop.Entry (sp regs) index buf mid) :
-    ∃ final, RV32Memory.run fetch allowed 22 mid = some final ∧ Ready (sp regs) index buf final := by
+    ∃ final, RV32Memory.run fetch allowed 22 mid = some final ∧ RoundKeep.Kept (sp regs) mid.data final.data ∧ Ready (sp regs) index buf final := by
   obtain ⟨pc, ⟨top, current, step, count23, arena, count25, count26⟩, slots, rep⟩ := entry
   have ran := RhoStart.body body allowed mid.cpu.regs mid.data (by rw [top]; exact stack.words 93)
   rw [← pc] at ran
@@ -35,7 +36,7 @@ theorem advance {fetch : Fetch} (body : RhoStart.BodyCode fetch) (first : RhoByt
     (by rw [pointer]; exact permits _ lower upper) (by rw [stackTop]; exact stack.words 92)
   dsimp only at loaded
   rw [pointer, stackTop] at loaded
-  refine ⟨_, (RV32Memory.run_append ran 11).trans loaded, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨_, (RV32Memory.run_append ran 11).trans loaded, PiKeep.store _ 368 _ _ (by decide) (by decide), rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · have neg40 : (0xffffffd8 : UInt32) = -40 := rfl
     simp [Live, RhoByte.registers, Wipe.called, live, RhoStart.registers, RhoStart.bodyRegs,
       top, slots.2.2.1, current, step, count23, arena, count25, stride, left, right,
@@ -52,6 +53,17 @@ theorem advance {fetch : Fetch} (body : RhoStart.BodyCode fetch) (first : RhoByt
   · exact count25
   · exact count26
 
+theorem advance {fetch : Fetch} (body : RhoStart.BodyCode fetch) (first : RhoByte.First fetch)
+    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {allowed : RV32Memory.Writable}
+    (permits : Wipe.Permits allowed) {regs : Frame.Regs} (stack : Stack allowed regs)
+    {index : Lane} {buf : Buf} {mid : RV32Memory.Machine}
+    (entry : PiLoop.Entry (sp regs) index buf mid) :
+    ∃ final, RV32Memory.run fetch allowed 22 mid = some final ∧ Ready (sp regs) index buf final := by
+  obtain ⟨final, ran, _, result⟩ := advanceKept body first runtime permits stack entry
+  exact ⟨final, ran, result⟩
+
 end LeanKey.Machine.PiFirst
 
 #print axioms LeanKey.Machine.PiFirst.advance
+
+#print axioms LeanKey.Machine.PiFirst.advanceKept

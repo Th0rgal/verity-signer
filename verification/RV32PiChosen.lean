@@ -46,13 +46,13 @@ theorem selected {index : Lane} {top : UInt32} {buf : Buf} {initial loaded : RV3
   · intro pos fits
     exact (good.1 _ (Frame.arena_bound pos fits)).trans (rep pos fits)
 
-theorem advance {fetch rom : Fetch} (code : RhoLayout.Code fetch)
+theorem advanceKept {fetch rom : Fetch} (code : RhoLayout.Code fetch)
     (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) (switch : RhoSwitch.Code fetch)
     (cases : RhoCases.Code fetch) (alt : RhoDefault.Code fetch) (table : RhoTable.Table rom)
     {allowed : RV32Memory.Writable} (safe : RhoTable.Protected allowed) (permits : Wipe.Permits allowed)
     {regs : Frame.Regs} (stack : Stack allowed regs) {index : Lane} {buf : Buf} {mid : RV32Memory.Machine}
     (ready : PiFirst.Ready (sp regs) index buf mid) :
-    ∃ steps final, RV32Memory.mappedRun fetch rom allowed steps mid = some final ∧
+    ∃ steps final, RV32Memory.mappedRun fetch rom allowed steps mid = some final ∧ RoundKeep.Kept (sp regs) mid.data final.data ∧
       Ready (sp regs) index buf final := by
   obtain ⟨ran, inv⟩ := RhoSweep.sweep code runtime permits stack index mid ready.1 ready.2.1 87 (by decide)
   generalize eq : RhoSweep.result index (sp regs) mid 87 = loaded at ran inv
@@ -62,10 +62,26 @@ theorem advance {fetch rom : Fetch} (code : RhoLayout.Code fetch)
     (by rw [top, inv.2.2.2.1]; exact ready.2.2.1.1)
   have pc := inv.1.trans RhoSweep.endPoint.2
   rw [← pc] at jumped
+  have kept : RoundKeep.Kept (sp regs) mid.data loaded.data := by
+    rw [← eq]
+    exact PiKeep.sweep index (sp regs) mid 87 (by decide)
   exact ⟨_, _, (RV32Memory.mapped_append (RV32Memory.lift_mapped ran rom) steps).trans jumped,
-    selected ready inv eq.symm live⟩
+    kept, selected ready inv eq.symm live⟩
+
+theorem advance {fetch rom : Fetch} (code : RhoLayout.Code fetch)
+    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) (switch : RhoSwitch.Code fetch)
+    (cases : RhoCases.Code fetch) (alt : RhoDefault.Code fetch) (table : RhoTable.Table rom)
+    {allowed : RV32Memory.Writable} (safe : RhoTable.Protected allowed) (permits : Wipe.Permits allowed)
+    {regs : Frame.Regs} (stack : Stack allowed regs) {index : Lane} {buf : Buf} {mid : RV32Memory.Machine}
+    (ready : PiFirst.Ready (sp regs) index buf mid) :
+    ∃ steps final, RV32Memory.mappedRun fetch rom allowed steps mid = some final ∧
+      Ready (sp regs) index buf final := by
+  obtain ⟨steps, final, ran, _, result⟩ := advanceKept code runtime switch cases alt table safe permits stack ready
+  exact ⟨steps, final, ran, result⟩
 
 end LeanKey.Machine.PiChosen
 
 #print axioms LeanKey.Machine.PiChosen.selected
 #print axioms LeanKey.Machine.PiChosen.advance
+
+#print axioms LeanKey.Machine.PiChosen.advanceKept
