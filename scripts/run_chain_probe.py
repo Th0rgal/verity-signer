@@ -1,6 +1,7 @@
 """Boot the previously staged public probe once, check WOTS, then confirm recovery."""
 
 import argparse
+import errno
 import fcntl
 import os
 from pathlib import Path
@@ -53,6 +54,9 @@ def wait_for(previous, product, timeout=60):
                     raise RuntimeError('returned to recovery before probe exchange')
             except (FileNotFoundError, PermissionError, ValueError):
                 continue
+            except OSError as error:
+                if error.errno not in (errno.ENODEV, errno.ENXIO):
+                    raise
         time.sleep(0.025)
     raise TimeoutError(f'no accessible {product} on original port')
 
@@ -67,9 +71,10 @@ def stage_boot(blocks):
         drain(fd, 0.2)
         if check(fd) != DEVELOPER:
             raise RuntimeError('developer application not validated')
-        upload(fd, blocks)
-        if check(fd) != DEVELOPER:
-            raise RuntimeError('updated application not validated')
+        if blocks:
+            upload(fd, blocks)
+            if check(fd) != DEVELOPER:
+                raise RuntimeError('updated application not validated')
         if os.write(fd, b'boot\r') != 5:
             raise OSError('short boot command')
         termios.tcdrain(fd)
