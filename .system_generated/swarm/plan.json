@@ -1,5 +1,8 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Archimedes-rom": "scripts/validate_rv32_target.py, scripts/test_rv32_target.py, verification/RV32RhoByte.lean",
+  "Dalton-rom": "verification/RV32RhoCases.lean",
+  "Dirac-rom": "verification/RV32RhoDefault.lean, verification/RV32RhoBase.lean",
   "Dalton-rho": "verification/RV32RhoStart.lean",
   "Dirac-rho": "verification/RV32RhoSaved.lean",
   "Dalton-theta-xor": "verification/RV32ThetaXor.lean",

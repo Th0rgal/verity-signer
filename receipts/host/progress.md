@@ -52,8 +52,9 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `7bd4a430c5d9f2e9b97ff34d19a8aaf8b5648887`
-([PR 236](https://github.com/Th0rgal/lean-native/pull/236), stacked on
+For validation use its proof-only extension `93993d599477f231bf1a540a0cee646e41a4b4f5`
+([PR 237](https://github.com/Th0rgal/lean-native/pull/237), stacked on
+[PR 236](https://github.com/Th0rgal/lean-native/pull/236),
 [PR 235](https://github.com/Th0rgal/lean-native/pull/235),
 [PR 234](https://github.com/Th0rgal/lean-native/pull/234),
 [PR 233](https://github.com/Th0rgal/lean-native/pull/233),
@@ -668,6 +669,26 @@ multiply-add gives eight times the remainder. Changing the multiplier
 to `0xcccccccc` fails at five. A separate targeted run rejected one
 low-bit instruction mutation at each of the 16 sites. No table lookup
 or further scratch update is part of this acceptance.
+
+### Read-only rotation dispatch, offline cutpoint
+
+At `93993d5`, a fresh `bash scripts/check_upstream.sh --rv32` passed with
+510 printed roots. The ELF hash for text and table matched. At file offset
+`0x14194` the R-only segment supplies 22 little-endian addresses starting at
+`0x60074354`. `linkedRho` checks execution from `0x600635d6` to `0x60063660`
+for lanes 1 to 22 given the stack table pointer and word permission.
+`linkedRhoDefault` covers lanes 23 and 24 given the live lane offset. Both
+produce the specified rotation in x27, exact temporary registers and unchanged
+data. The ROM read checks all four bytes against the writable map. The model
+does not grant stores to the table. The intervening path from `0x60062f5c`
+is not proved. This is not a trace from device entry to the switch.
+
+A separate targeted run accepted all four original certificates, then
+rejected bit 1 flipped in each of 22 targets and bit 0 flipped at each of
+55 instruction starts. `python3 -B scripts/test_rv32_target.py` passed 15
+tests. The validator's Lake build passed 487 jobs, including its 983 pure
+and 16 LRAT audit roots. All six new validator roots used at most `propext`
+and `Quot.sound`.
 
 ### Constructive verifier experiment, not part of acceptance
 

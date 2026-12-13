@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from validate_rv32_target import DEFAULT, ROOT, extract
+from validate_rv32_target import DEFAULT, ROOT, extract, extract_readonly
 
 PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32AddressFields', 'RV32PutWord', 'RV32DomainStore',
@@ -24,7 +24,8 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32LoopStores', 'RV32LoopReturn', 'RV32RoundsCall', 'RV32RoundsFrame',
                   'RV32RoundsSetup', 'RV32RoundsGate', 'RV32RoundsRead', 'RV32RoundsPack',
                   'RV32PackedWord', 'RV32RoundsWord', 'RV32RoundsByte', 'RV32RoundsTailRead',
-                  'RV32ThetaBlock', 'RV32ThetaFinish', 'RV32ThetaXor', 'RV32ThetaStores', 'RV32RhoStart']
+                  'RV32ThetaBlock', 'RV32ThetaFinish', 'RV32ThetaXor', 'RV32ThetaStores', 'RV32RhoStart',
+                  'RV32RhoSwitch', 'RV32RhoCases', 'RV32RhoDefault', 'RV32RhoTable']
 
 ROUND_RANGES = [(0x6006244e, 0x6006248a, 'roundsFrame'),
                 (0x6006248e, 0x600624e4, 'roundsSetup'),
@@ -47,7 +48,9 @@ THETA_RANGES = [(0x60062c6e, 0x60062d4c, 'ThetaBlock'), (0x60062d4c, 0x60062d74,
                 (0x60062d74, 0x60062dd8, 'ThetaXor'), (0x60062dd8, 0x60062e5a, 'ThetaStores')]
 
 RHO_RANGES = [(0x60062e5a, 0x60062e64, 'RhoStart'), (0x60062f34, 0x60062f5c, 'RhoStart')]
-PERMUTATION_RANGES = ROUND_RANGES + COLUMN_RANGES + BYTE_RANGES + TAIL_RANGES + THETA_RANGES + RHO_RANGES
+SWITCH_RANGES = [(0x600635d6, 0x600635ec, 'RhoSwitch'), (0x600635ec, 0x6006364e, 'RhoCases'),
+                 (0x6006364e, 0x6006365e, 'RhoDefault'), (0x6006365e, 0x60063660, 'RhoCases')]
+PERMUTATION_RANGES = ROUND_RANGES + COLUMN_RANGES + BYTE_RANGES + TAIL_RANGES + THETA_RANGES + RHO_RANGES + SWITCH_RANGES
 
 
 def indexed_proof(namespace, ranges):
@@ -146,7 +149,7 @@ theorem linkedWipe : entry = {pc} ∧ image = {list(code)} := by decide +kernel
 def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=False,
                extended_mutant=None, *, keygen_pc, keygen_code, address_pc, address_code, seal_pc,
                seal_code, sign_pc, sponge_pc, sponge_code, memset_pc, memset_code,
-               xor_pc, xor_code, rounds_pc, rounds_code, bridge=False):
+               xor_pc, xor_code, rounds_pc, rounds_code, rho_table, bridge=False):
     extended = not mutant or extended_mutant is not None
     imports = ('import verification.RV32KeygenFrame\nimport verification.RV32KeygenInit\n'
                'import verification.RV32CryptoReject\nimport verification.RV32Reject\n'
@@ -174,6 +177,7 @@ def linkedKeygen : List (List UInt8) := {chunks(keygen_code)}
 def linkedSponge : List (List UInt8) := {chunks(sponge_code)}
 def linkedXor : List (List UInt8) := {chunks(xor_code)}
 def linkedRounds : List (List UInt8) := {chunks(rounds_code)}
+def linkedROM : Fetch := fun addr => ({list(rho_table)} : List UInt8)[(addr - 0x60074354).toNat]?
 def witness : Fetch := fun addr =>
   if {finish_pc} ≤ addr ∧ addr < {finish_pc + len(finish_code)} then
     let offset := (addr - {finish_pc}).toNat
@@ -279,7 +283,8 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
                                   'decide +kernel')
         certificates['roundsTailRead'] = ('RoundsTailRead.Code witness', 'decide +kernel')
         certificates['roundsBox'] = ('CopyBlock.Call witness 0x60062c62', 'decide +kernel')
-        for _, _, name in THETA_RANGES + RHO_RANGES:
+        certificates['RhoTable'] = ('RhoTable.Table linkedROM', 'decide +kernel')
+        for _, _, name in THETA_RANGES + RHO_RANGES + SWITCH_RANGES:
             certificates[name] = (f'{name}.Code witness', 'decide +kernel')
         certificates['laneSweep'] = ('LaneSweep.Layout witness', '''simp only [LaneSweep.Layout,
     LaneSweep.check, LaneSweep.parts, LaneSweep.Part.next, LaneSweep.Part.loadPC,
@@ -555,6 +560,25 @@ theorem linkedOutside {allowed : RV32Memory.Writable} {regs : Frame.Regs}
   ⟨_, LoopOutside.run linked_LoopZero stack ready active late⟩
 example (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) : RoundsStack.Stack Frame.sampleRam regs :=
   RoundsStack.stack_witness regs top
+open LeanNative in
+theorem linkedRho (regs : Frame.Regs) (data : RV32Memory.Bytes) (i : Fin 22)
+    (lane : regs 18 = (i.val + 1).toUInt32)
+    (access : RV32Memory.wordAllowed Frame.sampleRam (regs 2 + 20) = true)
+    (base : RV32Word.load data (regs 2 + 20) = 0x60074354) :
+    RV32Memory.mappedRun witness linkedROM Frame.sampleRam (3 + (3 + (3 + RhoCases.steps i)))
+      ⟨⟨0x600635d6, regs⟩, data⟩ = some ⟨⟨0x60063660,
+        RhoCases.registers (RhoSwitch.jumped regs (RhoCases.target i)) i⟩, data⟩ :=
+  RhoTable.indexed linked_RhoSwitch linked_RhoCases linked_RhoTable (by decide +kernel)
+    regs data i lane access base
+open LeanNative in
+theorem linkedRhoDefault (regs : Frame.Regs) (data : RV32Memory.Bytes)
+    (last : regs 18 = 23 ∨ regs 18 = 24) (offset : regs 21 = 8 * (regs 18 - 1)) :
+    RV32Memory.mappedRun witness linkedROM Frame.sampleRam (3 + (if regs 18 = 23 then 3 else 5))
+      ⟨⟨0x600635d6, regs⟩, data⟩ = some ⟨⟨0x60063660,
+        RhoDefault.registers (RhoSwitch.temps regs (regs 18 - 1) 21) (regs 18)⟩, data⟩ :=
+  RhoTable.fallback linkedROM Frame.sampleRam linked_RhoSwitch linked_RhoDefault regs data last offset
+#print axioms linkedRho
+#print axioms linkedRhoDefault
 #print axioms linkedFirstBlock
 #print axioms linkedFirstLane
 #print axioms linkedStateRead
@@ -570,7 +594,7 @@ example (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) : RoundsStack.Stack Fram
     if bridge:
         check_axioms(output, ['linkedFirstBlock', 'linkedFirstLane', 'linkedStateRead',
                               'linkedInputRead', 'linkedDispatch', 'linkedOutside', 'linked_LoopXor',
-                              'linked_LoopBack'])
+                              'linked_LoopBack', 'linkedRho', 'linkedRhoDefault'])
 
 
 def main():
@@ -629,7 +653,12 @@ def main():
     keygen_prefix = keygen_body[:0x60070dd8 - keygen_pc]
     xor_prefix = xor_body[:0x60064dd4 - xor_pc]
     rounds_prefix = rounds_body[:PERMUTATION_RANGES[-1][1] - rounds_pc]
+    rom_digest, rom_pc, rom_offset, rho_table = extract_readonly(args.elf, 0x60074354, 88)
+    if rom_digest != digest:
+        raise SystemExit('ELF changed while extracting rotation table')
+    print(f'Rho table PC={rom_pc:#x} file={rom_offset:#x} bytes={rho_table.hex()}')
     keygen = dict(xor_pc=xor_pc, xor_code=xor_prefix, rounds_pc=rounds_pc, rounds_code=rounds_prefix,
+                  rho_table=rho_table,
                   keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,
                   address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc,
                   sponge_pc=sponge_pc, sponge_code=sponge_prefix, memset_pc=memset_pc, memset_code=memset_code)
@@ -662,6 +691,12 @@ def main():
         bind_coherent(env, coherent_pc, coherent_code)
         bind_wipe(env, box_pc, box_code, wipe_pc, wipe_code)
         bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, **keygen)
+        for index in range(0, len(rho_table), 4):
+            altered = bytearray(rho_table)
+            altered[index] ^= 2
+            bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=True,
+                       extended_mutant='RhoTable', **(keygen | dict(rho_table=altered)))
+            print(f'PASS rejected changed RhoTable target at {rom_pc + index:#x}')
         for begin, end, certificate in PERMUTATION_RANGES:
             cursor = begin
             while cursor < end:
