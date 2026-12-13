@@ -278,17 +278,20 @@ contract. The caller, inlining, code loading and platform still need proofs.
 Carbon closed the direct and nested call findings at `9bbe025`, not this gate.
 
 Run `python3 -B scripts/check_arena_lookup.py` with sibling lean-native
-`d1ce9f8` for the first checked inlined read. This rebuilds `LeanKey.Fast.Work`
+`72ae3ea` for the checked inlined read and write. This rebuilds `LeanKey.Fast.Work`
 through `emit-llvm`, links the real arena runtime with LLVM 18 for RV32IMAC
 and pins test ELF `53d723ec33a487398220647bee21b9176a5067627d5067a37080596fdc32e07f`.
-Only `l_LeanKey_Fast_load` is certified. `LeanKey.CheckedLookup.linked_load`
+`LeanKey.CheckedLookup.linked_load`
 uses `RV32ArenaGuard.lookup_correct` for every UInt32 offset, including
-zero fallback without data permissions. The replay rejects 32 single-bit
-mutations and proves that changing the compact fallback returns one rather
-than zero at offset 65536. Both roots use only `propext` and `Quot.sound`.
+zero fallback without data permissions. `linked_store` uses `update_correct`
+to prove the requested byte update or the write of one to byte 646, with
+all other bytes unchanged. The replay rejects 96 single-bit mutations and
+proves that changing the compact fallback returns one rather than zero at
+offset 65536 and that redirecting the flag writes byte 647 instead. All four
+roots use only `propext` and `Quot.sound`.
 Independent review is pending. The separate link, symbol extraction, loaded
 mapping, ABI entry state and ISA model do not attest the installed image.
-Next validate the error-flag store and ascending loop, not just their helpers.
+Next validate the ascending loop, where LLVM peels and reorders the accesses.
 
 From the sibling `lean-native` checkout with pinned Lean and LLVM 18, the
 following are offline baseline checks, not a complete firmware proof:

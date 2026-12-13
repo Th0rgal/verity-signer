@@ -15,8 +15,11 @@ At `aef36c5`, `RV32ArenaGuard.Placed.uget` and `.uset` cover the standalone
 checked helper schedules replayed by `python3 -B scripts/check_arena_runtime.py`.
 At `d1ce9f8`, `python3 -B scripts/check_arena_lookup.py` checks the linked
 `Fast.load` definition with the runtime inlined, including out-of-range
-fallback and an unchanged memory frame. This separate test link does not
-cover `Fast.store`, the ascending two-offset copy loop or live firmware.
+fallback and an unchanged memory frame. At `72ae3ea`, the same replay checks
+`Fast.store` for all offsets, including error-flag placement and the exact
+single-byte frame. A valid store can itself target byte 646; no sticky-flag
+policy follows. This separate test link does not yet certify the ascending
+two-offset copy loop or live firmware.
 The independent
 [host cost replay](../receipts/host/signature-cost.md) checks the public capture,
 not the authorization path or silicon clocks.
