@@ -68,3 +68,38 @@ assert sphincs.verify(pk, message, sig) and not sphincs.verify(pk, bytes(36), si
 print(sha256(sig).hexdigest())
 PY
 ```
+
+## Combohash HF_SHA3, same public vector
+
+`bash plugins/bao1x/offline/sign_probe.sh sce` keeps the Lean sponge, padding,
+absorption, squeezing, searches and signature construction. Only the three calls
+to the permutation in `Sponge.ll` redirect to the peripheral. `sce_check` compares
+the entire 200-byte result against the compiled Lean software permutation on zero,
+ascending and affine input bytes before allowing the benchmark. A failure prevents
+the start marker. This KAT is empirical, not a proof of accelerator equivalence.
+Trust includes SCE exclusivity, initialized constants, register and memory visibility,
+and the state mapping in `hal/sce.c`. Scratch cleanup is not physical zeroization.
+
+The accelerated ELF SHA-256 was `7496252c01607a8f8c5f61cbd9e0a8b31183c1a13b0d927c1b496cf082dab0d7`.
+`signF` at `0x60069f3a`, 103158 text, 0 data, 67960 BSS. One run measured
+**11.528571 seconds**, including the final SCE cleanup but excluding the boot KAT.
+`cmp` against `software.sig` passed. This is about 37.1x faster, not a 1 to 3 second result.
+The same application replacement and CDC access requirements apply:
+
+```bash
+python3 -Bu scripts/run_sign_probe.py --sce --stage-sha256 61dc56d407ca64acac9147801817d78f8d01791f1e699cadae372ffe776dfdd6
+```
+
+```text
+payload 61dc56d407ca64acac9147801817d78f8d01791f1e699cadae372ffe776dfdd6 UF2 0d07fd2e21ca90cfe7c182ea27212c647c4e682ccb4e4099aa0e3777312d5dbd blocks 406
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+confirmed blocks 406
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+boot command sent once
+ttyACM0 LeanKey PQ Wallet USB device 14 after 1.315s
+signF started
+signF marker interval 11.528571s
+PASS evm/sphincs.py 4571be3d2b62fbf6735d12ec6e947c108459a47b5e4af9fd322b944e6f1b9be80c262747 5646 94123052ba512f6c224157847ac57f8c1753fd8217ba516b825e35ad2aa94a33
+ttyACM0 Baochip-1x USB device 16 after 3.764s
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+```
