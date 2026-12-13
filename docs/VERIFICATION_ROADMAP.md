@@ -24,8 +24,12 @@ At `898b2b9`, `linked_copy` closes the machine loop from entry through return
 for valid ranges on that separate Work link. It requires no intermediate
 register invariant from the caller. For `n` remaining bytes the machine
 model runs 2 steps at zero, 22 at one and `29 + 12 * (n - 1)` otherwise.
-The caller's rejection path, permission faults and live firmware link remain
-open. The older separated descending XOR validator still requires the
+At `07c3637`, `python3 -B scripts/check_arena_copy.py` rebuilds a different
+link exporting the outer caller. `RV32RangeGuard.accepts_iff` proves its
+subtraction guard equivalent to natural bounds. `linked_reject` proves the
+single flag update on invalid input and `linked_empty` proves no change on
+valid empty input. Nonempty inlined execution, permission faults and the live
+firmware link remain open. The older separated descending XOR validator still requires the
 supported load order; Carbon reproduced rejection of the unhoisted variant.
 The independent
 [host cost replay](../receipts/host/signature-cost.md) checks the public capture,

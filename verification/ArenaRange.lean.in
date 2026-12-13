@@ -1,0 +1,43 @@
+open LeanNative RV32Leaf RV32Scalar RV32Memory RV32Buffers RV32RangeGuard
+
+theorem checked : checkExits l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes
+    0x40000 0x40000 0 65536 646 1 = true := by decide +kernel
+
+variable {fetch : Fetch} {regs : Reg → UInt32} {data : Bytes} {writable : Writable}
+
+theorem linked_reject (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
+    (buf : Fast.Buf) (initial : Represents data 0x40000 buf.data) (ptr : regs 10 = 0x40000)
+    (invalid : ¬Fits 65536 (regs 11) (regs 12) (regs 13)) (access : writable (0x40000 + 646) = true)
+    (readable : Writable) :
+    ∃ final : Machine, RV32Permissions.run fetch readable writable (steps 65536 (regs 11) (regs 12) (regs 13) + 6)
+      ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, data⟩ = some final ∧ final.cpu.pc = regs 1 &&& 0xfffffffe ∧
+      final.cpu.regs = returned regs 65536 (some 1) ∧ final.data = put data (0x40000 + 646) 1 ∧
+      Represents final.data 0x40000 (Fast.copy buf (regs 11) (regs 12) (regs 13)).data := by
+  refine ⟨_, reject_run checked loaded ptr invalid access readable data, rfl, rfl, rfl, ?_⟩
+  have denied := mt (accepts_iff 65536 (regs 11) (regs 12) (regs 13)).mp invalid
+  unfold RV32RangeGuard.accepts at denied
+  rw [Fast.copy, ite_eq_right denied]
+  exact (RV32ArenaGuard.put_set initial 646 1 (by rw [buf.size_eq]; decide)).1
+
+theorem linked_empty (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
+    (buf : Fast.Buf) (initial : Represents data 0x40000 buf.data) (ptr : regs 10 = 0x40000)
+    (valid : Fits 65536 (regs 11) (regs 12) (regs 13)) (empty : regs 13 = 0) (readable writable : Writable) :
+    ∃ final : Machine, RV32Permissions.run fetch readable writable 11
+      ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, data⟩ = some final ∧ final.cpu.pc = regs 1 &&& 0xfffffffe ∧
+      final.cpu.read 10 = 0x40000 ∧ final.data = data ∧
+      Represents final.data 0x40000 (Fast.copy buf (regs 11) (regs 12) (regs 13)).data := by
+  refine ⟨_, empty_run checked loaded valid empty readable writable data, rfl, ptr, rfl, ?_⟩
+  have allowed := (accepts_iff 65536 (regs 11) (regs 12) (regs 13)).mpr valid
+  unfold RV32RangeGuard.accepts at allowed
+  rw [Fast.copy, ite_eq_left allowed, empty, Fast.copyLoop, dite_eq_right (by decide)]
+  exact initial
+
+theorem overflow_rejected :
+    let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 11 then 0xffffffff
+      else if reg = 13 then 2 else 0
+    let run := fun bytes => (RV32Permissions.run (image l_LeanKey_Fast_copyPC bytes)
+      (fun _ => false) (fun address => decide (address = 0x40000 + 646)) 9
+      ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, fun _ => 0⟩).map (fun final => final.data (0x40000 + 646))
+    regs 11 + regs 13 ≤ 65536 ∧ ¬Fits 65536 (regs 11) (regs 12) (regs 13) ∧
+      run l_LeanKey_Fast_copyBytes = some 1 ∧ run (l_LeanKey_Fast_copyBytes.modify 69 (· ^^^ 1)) = none := by
+  decide +kernel

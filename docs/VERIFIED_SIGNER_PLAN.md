@@ -304,7 +304,18 @@ returns the represented source result and exact sequential memory. The
 replay rejects 144 one-bit mutations and accepts 62 in regions skipped under
 these premises. It also executes an overlapping three-byte copy and refutes
 a wrong first-store operand. Strict axiom and executable-cone checks pass.
-Next validate the outer `Fast.copy` range policy including invalid inputs.
+Run `python3 -B scripts/check_arena_copy.py` with lean-native `07c3637` for
+the distinct outer `Fast.copy` link, SHA-256
+`a716f0de6880545d190b45e4c846171f2f7e3176d828ab601c79ceecd640bee6`.
+`LeanKey.CheckedRange.linked_reject` and `linked_empty` cover every invalid
+range and every valid empty range respectively. Rejection needs the writable
+flag at offset 646 and sets it to one without other memory changes. Empty
+success requires no data access. Both return to the masked link. The replay
+rejects 52 single-bit mutations and executes a wrapped-addition counterexample
+with an altered store. Strict kernel and cone checks pass; reviews pending.
+Next connect the separately inlined nonempty schedule to `forward`. The
+standalone helper review also calls for explicit denied-access outcomes,
+source rejection traces, and code-backing and control-flow evidence.
 No proof here covers the firmware's own link, loader or hardware behavior.
 
 From the sibling `lean-native` checkout with pinned Lean and LLVM 18, the
