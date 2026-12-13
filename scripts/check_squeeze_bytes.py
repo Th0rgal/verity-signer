@@ -13,8 +13,10 @@ def check_block(base, image, name, ranges, predicate='Code'):
     if not base <= start < end <= base + len(image):
         raise ValueError(f'{name} outside symbol')
     data = image[start - base:end - base]
-    indexed, stride = {'LeafCopy': (32, 32), 'LeafPublicCopy': (40, 32),
-                       'WotsLoad': (9, 40), 'WotsPointers': (7, 38)}.get(name, (None, None)) if predicate == 'Code' else (None, None)
+    blocks = {'LeafCopy': (32, 32), 'LeafPublicCopy': (40, 32),
+              'WotsLoad': (9, 40), 'WotsPointers': (7, 38),
+              'WotsBackSlots': (9, 34), 'WotsBackRegs': (7, 32)}
+    indexed, stride = blocks.get(name, (None, None)) if predicate == 'Code' else (None, None)
     claim = f'∀ index : Fin {indexed}, {name}.Code bytesAt index' if indexed else f'{name}.{predicate} bytesAt'
     source = f'''import verification.RV32{name}
 open LeanKey.Machine LeanNative.RV32Leaf
@@ -82,6 +84,10 @@ if __name__ == '__main__':
     check_block(base, image, 'WotsPointers', [(0x60066328, 0x60066432)])
     check_block(base, image, 'WotsPointers', [(0x60066432, 0x60066458)], 'FinalCode')
     check_block(base, image, 'WotsInvoke', [(0x60066458, 0x6006646e)])
+    check_block(base, image, 'WotsBackHead', [(0x6006646e, 0x6006649a)])
+    check_block(base, image, 'WotsBackSlots', [(0x6006649a, 0x600665cc)])
+    check_block(base, image, 'WotsBackRegs', [(0x600665cc, 0x600666ac)])
+    check_block(base, image, 'WotsBackRegs', [(0x600666ac, 0x600666d8)], 'LastCode')
     chain_digest, base, _, image = extract(DEFAULT, 'l_LeanKey_Fast_chainF___redArg', 0xf6)
     if chain_digest != digest:
         raise ValueError('ELF changed during chainF extraction')

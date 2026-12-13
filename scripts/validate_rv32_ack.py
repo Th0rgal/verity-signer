@@ -212,7 +212,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32ChainLoop\nimport verification.RV32LeafPublicCopy\nimport verification.RV32LeafHashCall\n'
+        imports += 'import verification.RV32ChainLoop\nimport verification.RV32WotsBack\nimport verification.RV32LeafPublicCopy\nimport verification.RV32LeafHashCall\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -359,6 +359,10 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
         certificates['WotsPointers'] = ('∀ index : Fin 7, WotsPointers.Code witness index', 'decide +kernel')
         certificates['WotsLast'] = ('WotsPointers.FinalCode witness', 'decide +kernel')
         certificates['WotsInvoke'] = ('WotsInvoke.Code witness', 'decide +kernel')
+        certificates['BackHead'] = ('WotsBackHead.Code witness', 'decide +kernel')
+        certificates['BackSlots'] = ('∀ index : Fin 9, WotsBackSlots.Code witness index', 'decide +kernel')
+        certificates['BackRegs'] = ('∀ index : Fin 7, WotsBackRegs.Code witness index', 'decide +kernel')
+        certificates['BackLast'] = ('WotsBackRegs.LastCode witness', 'decide +kernel')
         certificates['ChainFrame'] = ('ChainFrame.Code witness', 'decide +kernel')
         certificates['ChainSetup'] = ('ChainSetup.Code witness', 'decide +kernel')
         certificates['ChainReturn'] = ('ChainFrame.ReturnCode witness', 'decide +kernel')
@@ -698,7 +702,7 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM Frame.sampleRam steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        ChainResume.Returned regs input final ∨
+        WotsBack.Ready regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   obtain ⟨layout, outside⟩ := SpongeScope.witness regs top
@@ -737,19 +741,23 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     obtain ⟨window, invokeRun, invoked⟩ := WotsWindow.invoke linked_WotsSpills linked_WotsPointers linked_WotsLast
       linked_WotsInvoke linkedFirstBlock.clear.runtime firstByte
     have throughCall := (RV32Memory.run_append throughHead 356).trans invokeRun
-    obtain ⟨active, chainRun, atLoop⟩ := ChainEntry.enter linked_ChainFrame linked_ChainSetup invoked
-    have throughSetup := (RV32Memory.run_append throughCall 30).trans chainRun
     have inner : ChainLoop.InnerRun witness linkedROM := by
-      intro outer buf index caller origin ready
+      intro outer index caller origin ready
       obtain ⟨writable, rho, iota, widen⟩ := ChainLoop.region
       have third := linkedSpace ChainLoop.space.1 rfl (.inr (.inr rfl)) widen protectedBytes
       exact linkedShortSponge third writable rho iota (ChainLoop.project ready) (by decide)
     have fullCode : ChainLoop.Code witness := ⟨linkedFirstBlock, linked_ChainWord, linked_ChainCall,
       linked_ChainBack, linked_ChainReturn, linked_SpongeReturn⟩
-    obtain ⟨cycles, result, hashRun, returned⟩ := ChainLoop.run fullCode inner protectedBytes atLoop (by decide)
-    have started := (RV32Memory.mapped_append expanded (577 + 34 + 57 + 356 + 30)).trans
-      (RV32Memory.lift_mapped throughSetup linkedROM)
-    exact ⟨_, result, (RV32Memory.mapped_append started cycles).trans hashRun, .inl ⟨authorized, returned⟩⟩
+    obtain ⟨cycles, result, hashRun, outcome⟩ := ChainLoop.refines linked_ChainFrame linked_ChainSetup
+      fullCode inner protectedBytes (ChainEntry.first invoked)
+    have returned := ChainResume.first invoked outcome
+    have started := (RV32Memory.mapped_append expanded (577 + 34 + 57 + 356)).trans
+      (RV32Memory.lift_mapped throughCall linkedROM)
+    have hashed := (RV32Memory.mapped_append started cycles).trans hashRun
+    obtain ⟨next, copied, done⟩ := WotsBack.advance ⟨linked_BackHead, linked_BackSlots, linked_BackRegs,
+      linked_BackLast⟩ linkedFirstBlock.clear.runtime returned
+    exact ⟨_, next, (RV32Memory.mapped_append hashed 340).trans (RV32Memory.lift_mapped copied linkedROM),
+      .inl ⟨authorized, done⟩⟩
   · exact ⟨steps, mid, ran, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {profile : ShortAbsorb.Profile} {allowed : RV32Memory.Writable} {regs : Frame.Regs}
@@ -873,7 +881,7 @@ def main():
     print(f'Round tables PC={rom_pc:#x} file={rom_offset:#x} bytes={round_tables.hex()}')
     keygen = dict(xor_pc=xor_pc, xor_code=xor_prefix, rounds_pc=rounds_pc, rounds_code=rounds_prefix,
                   round_tables=round_tables, leaves_pc=leaves_pc, leaves_code=leaves_code,
-                  wots_pc=wots_pc, wots_code=wots_code[:0x6006646e - wots_pc],
+                  wots_pc=wots_pc, wots_code=wots_code[:0x600666d8 - wots_pc],
                   chain_pc=chain_pc, chain_code=chain_code,
                   keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,
                   address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc,

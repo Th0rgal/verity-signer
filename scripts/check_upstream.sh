@@ -80,7 +80,8 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32WotsFrame RV32WotsMode RV32WotsEntry RV32WotsIndex RV32WotsHead
            RV32WotsLoad RV32WotsPointers RV32WotsInvoke RV32WotsSpills RV32WotsWindow
            RV32ChainFrame RV32ChainSetup RV32ChainEntry RV32ChainCall RV32ChainWord RV32ChainHash
-           RV32ChainAbsorb RV32ChainResume RV32ChainLoop)
+           RV32ChainAbsorb RV32ChainResume RV32ChainLoop
+           RV32WotsBackHead RV32WotsBackSlots RV32WotsBackRegs RV32WotsBack)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2

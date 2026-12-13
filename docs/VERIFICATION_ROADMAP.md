@@ -248,6 +248,11 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   zero fill, domain and padding, 24 rounds and 18-byte squeeze. Induction
   takes chain zero through all 15 hashes to `0x6006646e`, restoring the
   caller's saved registers and preserving bytes at and above `0x611fff00`.
+* [Copy-back](../verification/RV32WotsBack.lean): `ChainLoop.refines` now
+  gives the exact `chainF` arena and masked return PC independently of the
+  caller's keygen continuation. After the first call, 340 instructions
+  transfer the 18 bytes to `[3240,3258)` using the preserved pointers.
+  The resulting arena at `0x600666f8` resumes `wotsChains` at index 1.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -320,7 +325,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Complete the WOTS copy-back and chains 1 through 35.
+   the outer caller ABI. Complete WOTS chains 1 through 35.
    Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`

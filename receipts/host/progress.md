@@ -932,6 +932,18 @@ sponge proof at each of 15 steps, not an assumed hash return. The resulting
 arena still requires copying `[740,758)` back to `[3240,3258)` before the
 next chain. No hardware run or timing measurement.
 
+### 2026-12-13: reusable chain result and first copy-back
+
+Fresh `bash scripts/check_upstream.sh --rv32`: 805 printed axiom reports,
+1,521 instruction mutations refuted. Same ELF, compiler and upstream pins.
+`ChainLoop.refines` covers a represented arena at the fixed layout, public
+chain bounds 0 and 15 and arbitrary caller link, given the linked short
+sponge execution. `linkedDispatch` supplies that execution. `WotsBack.advance`
+composes 22, 171 and 147 steps, including all 18 stores and the branch to
+`0x600666f8`. The continuation now takes the final snapshot directly; there
+is no deferred source-level copy. The remaining 35 chains use a different
+guarded loop. This is a RAM fixture proof, not a physical signing result.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

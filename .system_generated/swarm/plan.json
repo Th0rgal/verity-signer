@@ -1,5 +1,7 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "James-guard": "link-profile/verification/RV32WotsGuardHead*.lean, reuse-profile/verification/RV32WotsGuardStep.lean",
+  "Herschel-guard": "link-profile/verification/RV32WotsGuardTail*.lean, RV32WotsPut*.lean",
   "James-next": "link-profile/verification/RV32WotsNext*.lean",
   "Herschel-next": "link-profile/verification/RV32WotsExit*.lean",
   "James-back": "link-profile/verification/RV32WotsBackSlots.lean",

@@ -15,6 +15,14 @@ structure Post (start mid : Machine) : Prop where
   rep : Frame.Represents mid.data (sponge 1 ChainHash.src ChainHash.dst (LaneResume.snapshot start.data))
   high : ∀ addr, 0x611ffed0 ≤ addr → mid.data addr = start.data addr
 
+def Result (caller final : Machine) : Prop :=
+  final.cpu.pc = caller.cpu.regs 1 &&& 0xfffffffe ∧ final.cpu.regs 10 = Wipe.base ∧
+  final.cpu.regs 2 = 0x611fff00 ∧
+  Frame.Represents final.data (LaneResume.snapshot final.data) ∧
+  LaneResume.snapshot final.data = ChainEntry.remaining (LaneResume.snapshot caller.data) 0 ∧
+  ChainFrame.Restored final.cpu.regs caller.cpu.regs ∧
+  ∀ addr, 0x611fff00 ≤ addr → final.data addr = caller.data addr
+
 def Returned (regs : Frame.Regs) (input : Buf) (final : Machine) : Prop :=
   final.cpu.pc = 0x6006646e ∧ final.cpu.regs 10 = Wipe.base ∧ final.cpu.regs 2 = 0x611fff00 ∧
   Frame.Represents final.data (LaneResume.snapshot final.data) ∧
@@ -22,6 +30,15 @@ def Returned (regs : Frame.Regs) (input : Buf) (final : Machine) : Prop :=
     keygenF input ∧
   ∃ caller, WotsWindow.Ready regs input caller ∧ ChainFrame.Restored final.cpu.regs caller.cpu.regs ∧
     ∀ addr, 0x611fff00 ≤ addr → final.data addr = caller.data addr
+
+theorem first {regs input caller final} (ready : WotsWindow.Ready regs input caller)
+    (result : Result caller final) : Returned regs input final := by
+  obtain ⟨pc, base, top, rep, exactBuf, abi, high⟩ := result
+  refine ⟨?_, base, top, rep, ?_, caller, ready, abi, high⟩
+  · rw [pc, ready.2.1]; rfl
+  · rw [exactBuf]
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, source, _⟩ := ready
+    exact source
 
 private theorem keepIntact {before after : RV32Memory.Bytes} {caller : Frame.Regs}
     (same : ∀ addr, 0x611ffed0 ≤ addr → after addr = before addr)
@@ -33,13 +50,14 @@ private theorem keepIntact {before after : RV32Memory.Bytes} {caller : Frame.Reg
   simpa (disch := decide) only [ChainFrame.Intact, load] using intact
 
 theorem resume {fetch : Fetch} (back : ChainCall.BackCode fetch) (pop : ChainFrame.ReturnCode fetch)
-    {regs : Frame.Regs} {input : Buf} {index : UInt32} {start mid : Machine}
-    (entry : ChainHash.AtSponge regs input index start) (active : index < 15) (post : Post start mid) :
+    {index : UInt32} {caller start mid : Machine}
+    (entry : ChainHash.AtSponge caller index start) (active : index < 15) (post : Post start mid) :
     if index + 1 < 15 then
-      ∃ next, RV32Memory.run fetch Frame.sampleRam 3 mid = some next ∧ ChainEntry.Ready regs input (index + 1) next
+      ∃ next, RV32Memory.run fetch Frame.sampleRam 3 mid = some next ∧ ChainEntry.Ready caller (index + 1) next
     else
-      ∃ final, RV32Memory.run fetch Frame.sampleRam 18 mid = some final ∧ Returned regs input final := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, continuation, prior, caller, _, parent, live, intact, high, same, _⟩ := entry
+      ∃ final, RV32Memory.run fetch Frame.sampleRam 18 mid = some final ∧ Result caller final := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, continuation, prior, ready, live, intact, high, same, _⟩ := entry
+  have parent := ready.2.2.2.1
   obtain ⟨stack, _, count, stop, dest, base, src, field, region, cmp1, cmp2, cmp3, kept⟩ := live
   obtain ⟨_, _, r9, r18, r19, r20, r21, r22, r23, r24, r25, r26, r27⟩ := post.abi
   let next := ChainCall.backRegisters mid.cpu.regs
@@ -60,7 +78,7 @@ theorem resume {fetch : Fetch} (back : ChainCall.BackCode fetch) (pop : ChainFra
   split
   · rename_i more
     rw [ite_eq_right (UInt32.ne_of_lt more)] at step
-    exact ⟨_, step, rfl, rep, continuation, caller, parent, liveNext, words, above⟩
+    exact ⟨_, step, rfl, rep, continuation, parent, liveNext, words, above⟩
   · rename_i done
     have last : index + 1 = 15 := by
       apply UInt32.toNat_inj.mp
@@ -70,17 +88,17 @@ theorem resume {fetch : Fetch} (back : ChainCall.BackCode fetch) (pop : ChainFra
       omega
     rw [ite_eq_left last] at step
     have top : next 2 = 0x611ffed0 := liveNext.1
-    have callerTop : caller.cpu.regs 2 = 0x611fff00 := parent.2.2.1
+    have callerTop : caller.cpu.regs 2 = 0x611fff00 := parent.2.1
     have ret := ChainFrame.restore pop Frame.sampleRam next caller.cpu.regs mid.data
       (by rw [top]; unfold ChainFrame.Access; decide +kernel)
       (by rw [top, ChainFrame.sp, callerTop]; rfl) (top ▸ words) (r27.trans kept)
     obtain ⟨exit, value, restored, abi⟩ := ret
-    rw [parent.2.1] at exit
     have ran := (RV32Memory.run_append step 15).trans exit
     rw [ChainEntry.remaining, last, chainF, dite_eq_right (by decide)] at continuation
     exact ⟨_, ran, rfl, value.trans post.base, restored.trans callerTop, rep, continuation,
-      caller, parent, abi, above⟩
+      abi, above⟩
 
 end LeanKey.Machine.ChainResume
 
+#print axioms LeanKey.Machine.ChainResume.first
 #print axioms LeanKey.Machine.ChainResume.resume
