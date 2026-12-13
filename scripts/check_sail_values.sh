@@ -27,7 +27,8 @@ python3 scripts/sail_fragment.py "$model" > "$build/SailFragment.lean"
 export LEAN_PATH="$build:$LEAN_PATH"
 lean -DwarningAsError=true verification/SailValues.lean | tee "$report"
 for root in unsigned_lt unsigned_ge sltu branch_pc branch_fields reversed_mutant sltu_effect jr_expansion \
-            andi_effect sltiu_effect compressed_shifts shift_values shift_effect return_target return_effect; do
+            andi_effect candi_fields candi_expansion sltiu_effect compressed_shifts shift_values shift_effect \
+            return_target return_effect; do
     grep -Fxq -e "'LeanKey.SailValues.$root' depends on axioms: [propext]" \
         -e "'LeanKey.SailValues.$root' does not depend on any axioms" \
         -e "'LeanKey.SailValues.$root' depends on axioms: [propext, Quot.sound]" "$report"

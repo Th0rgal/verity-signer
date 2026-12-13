@@ -70,6 +70,17 @@ theorem andi_effect (src dst : LeanRV32D.regidx) (imm : BitVec 12) :
         pure (Op.and.eval (UInt32.ofBitVec value) mask).toBitVec)
       pure RETIRE_SUCCESS) := by rfl
 
+theorem candi_expansion (imm : BitVec 6) (compact : LeanRV32D.cregidx) :
+    execute_C_ANDI imm compact = .ExecuteAs
+      (.ITYPE (sign_extend (m := 12) imm, creg2reg_idx compact, creg2reg_idx compact, .ANDI)) := rfl
+
+set_option maxHeartbeats 4000000 in
+theorem candi_fields : ∀ compact : Fin 8, ∀ imm : Fin 64,
+    let half := 0x8801 + (imm.val / 32) * 4096 + compact.val * 128 + (imm.val % 32) * 4
+    let .Regidx dst := creg2reg_idx (.Cregidx (BitVec.ofNat 3 compact.val))
+    let mask := sign_extend (m := 32) (sign_extend (m := 12) (BitVec.ofNat 6 imm.val))
+    decode16 half = some (.candi dst.toFin (UInt32.ofBitVec mask)) := by decide +kernel
+
 theorem sltiu_effect (src dst : LeanRV32D.regidx) (imm : BitVec 12) :
     execute_ITYPE imm src dst .SLTIU = (do
       let bound := UInt32.ofBitVec (sign_extend (m := 32) imm)
@@ -154,6 +165,8 @@ end LeanKey.SailValues
 #print axioms LeanKey.SailValues.reversed_mutant
 #print axioms LeanKey.SailValues.sltu_effect
 #print axioms LeanKey.SailValues.andi_effect
+#print axioms LeanKey.SailValues.candi_fields
+#print axioms LeanKey.SailValues.candi_expansion
 #print axioms LeanKey.SailValues.sltiu_effect
 #print axioms LeanKey.SailValues.compressed_shifts
 #print axioms LeanKey.SailValues.shift_values

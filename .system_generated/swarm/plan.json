@@ -1,8 +1,10 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
-  "Dalton-rounds": "verification/RV32RoundsSetup.lean",
+  "Dalton-column": "verification/RV32RoundsWord.lean",
+  "Archimedes-column": "verification/RV32RoundsColumnValue.lean",
+  "Dalton-rounds": "verification/RV32RoundsSetup.lean and RV32RoundsRead.lean",
   "Dirac-rounds": "verification/RV32RoundsGate.lean",
-  "Archimedes-rounds": "verification/RV32RoundsStack.lean",
+  "Archimedes-rounds": "verification/RV32RoundsStack.lean and RV32RoundsPack.lean",
   "Archimedes-loop-link": "verification/RV32LaneLink.lean (completed)",
   "Dirac-loop-return": "verification/RV32LoopReturn.lean (completed)",
   "Dalton-loop-read": "verification/RV32LoopReadStart.lean, RV32LoopReadSlots.lean (completed)",

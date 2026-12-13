@@ -13,8 +13,11 @@ rewrite for any jump and ELP hooks, retaining failure propagation.
 `shift_effect` rewrites the generated SLLI and SRLI register actions for all
 32 RV32 shift counts. `compressed_shifts` checks C.SLLI and C.SRLI expansion,
 retaining Sail's compact register mapping. `andi_effect` and `sltiu_effect`
-use the generated sign extension for every 12-bit immediate. These checks do
-not relate raw instruction fields to the Sail decoder. All 15 printed roots
+use the generated sign extension for every 12-bit immediate. `candi_fields`
+checks `decode16` for all 512 combinations of compressed register and mask
+against Sail's register mapping and two-stage sign extension. `candi_expansion`
+checks the generated expansion to ANDI. The halfword layout is supplied here,
+not extracted from the Sail decoder. All 17 printed roots
 used at most `propext, Quot.sound` on Lean 4.36.0.
 
 **Not checked:** equivalence of the entire Sail model, instruction dispatcher,
@@ -37,7 +40,7 @@ Linux aarch64 archive SHA256 `bdb1d68ca6b3a9eb74c409e42e54f71e77418debe3376dabda
 its `bin` on PATH and `SAIL_DIR` set to its `share/sail`. Put Lean 4.36.0
 binaries directly on PATH, not the generated project's default 4.29.0.
 Requires CMake, `patch`, Python 3 and the Codex `apply_patch` CLI.
-Use sibling lean-native `590481589bea60b1d7e8b5424aff761762e5fd1b`.
+Use sibling lean-native `486c851cfb7070046e8694ae0a157a6019ee13f2`.
 
 ```bash
 set -euo pipefail
@@ -61,7 +64,7 @@ bash "$key/scripts/check_sail_values.sh" "$PWD"
 
 The full sequence passed from a fresh Sail checkout, including the six file
 original hash checks, 84 build jobs and ten original proof roots. Rechecking
-the existing generated model with the extended fragment passed all 15 roots
+the existing generated model with the extended fragment passed all 17 roots
 and an additional hash check for `Sail/Common.lean`. LeanKey and lean-native
 were existing local checkouts. The generated library warns about an
 ambiguous `PreSail` namespace in `Sail/Sail.lean`.

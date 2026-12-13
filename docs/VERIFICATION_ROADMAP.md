@@ -143,6 +143,11 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   reaches `0x6006244e` with round zero. The first 16 instructions save 13
   registers in the same words as the previous absorption frame and reach
   `0x6006248e`. No additional stack permissions are needed for these saves.
+* [Guard](../verification/RV32RoundsStart.lean) and [first lane](../verification/RV32RoundsLane.lean):
+  with the full 432-byte frame accessible and above the arena, the constants,
+  pointer check, runtime calls and eight byte loads reach `0x60062642`.
+  Stack offsets 368 and 364 contain the low and high halves of `Fast.ld`
+  for lane zero. The low spill cannot alias the final byte load.
 * [Source continuation](../verification/RV32LaneResume.lean): `snapshot` reads
   the 65,536 arena bytes of a modeled memory, not the original Lean input.
   `linkedDispatch` proves that on the authorized branch, running `afterAbsorb`
@@ -218,8 +223,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen at `0x6006248e` through the constants,
-   pointer guard and body of `roundsF`. Cover alternate
+   the outer caller ABI. Continue keygen at `0x60062642` through the column
+   loads and body of `roundsF`. Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`
    to its return. Cover

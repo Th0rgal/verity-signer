@@ -21,7 +21,15 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32LoopGate', 'RV32LoopSetup', 'RV32LoopReadStart', 'RV32LoopByte',
                   'RV32LoopReadGate', 'RV32LoopZero', 'RV32LoopXor',
                   'RV32LoopInFirst', 'RV32LoopInMiddle', 'RV32LoopInLast', 'RV32LoopPack', 'RV32LoopBack',
-                  'RV32LoopStores', 'RV32LoopReturn', 'RV32RoundsCall', 'RV32RoundsFrame']
+                  'RV32LoopStores', 'RV32LoopReturn', 'RV32RoundsCall', 'RV32RoundsFrame',
+                  'RV32RoundsSetup', 'RV32RoundsGate', 'RV32RoundsRead', 'RV32RoundsPack']
+
+ROUND_RANGES = [(0x6006244e, 0x6006248a, 'roundsFrame'),
+                (0x6006248e, 0x600624e4, 'roundsSetup'),
+                (0x6006258e, 0x600625a0, 'roundsGate'),
+                (0x600625a4, 0x600625ac, 'roundsGate'),
+                (0x600625ac, 0x60062618, 'roundsRead'),
+                (0x60062618, 0x60062642, 'roundsPack')]
 
 TAIL_MODULES = ('SeventhGate', 'SeventhLoad', 'EighthGate', 'EighthLoad', 'PadHead',
                 'PackBlock', 'LaneXor', 'WriteLane', 'WriteShifts', 'LoopGate', 'LoopSetup',
@@ -121,7 +129,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32RoundsEntry\n'
+        imports += 'import verification.RV32RoundsLane\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -228,7 +236,8 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
                 f'simp only [Loaded, {", ".join(definitions)}, UInt32.reduceAdd]\n'
                 "  repeat' apply And.intro\n  all_goals decide +kernel")
         certificates['xorLoads'] = ('LaneLoad.Layout witness', 'decide +kernel')
-        certificates['roundsFrame'] = ('RoundsFrame.Code witness', 'decide +kernel')
+        for _, _, name in ROUND_RANGES:
+            certificates[name] = (f'{name[0].upper()}{name[1:]}.Code witness', 'decide +kernel')
         certificates['laneSweep'] = ('LaneSweep.Layout witness', '''simp only [LaneSweep.Layout,
     LaneSweep.check, LaneSweep.parts, LaneSweep.Part.next, LaneSweep.Part.loadPC,
     LaneSweep.Part.addPC, Option.isSome, Bool.false_eq_true, ↓reduceIte, UInt32.reduceAdd,
@@ -307,7 +316,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             certificates[f'box{index}'] = (f'BoxSeries.Code witness {index}', 'decide +kernel')
         for name, (claim, proof) in certificates.items():
             if extended_mutant is None or name == extended_mutant:
-                if name in ('domain', 'laneSweep', 'inputGate', 'inputLoad', 'roundsFrame', *TAIL_MODULES):
+                if name.startswith('rounds') or name in ('domain', 'laneSweep', 'inputGate', 'inputLoad', *TAIL_MODULES):
                     source += '\nset_option maxRecDepth 4096 in\nset_option maxHeartbeats 2000000 in\n'
                 source += f'\ntheorem linked_{name} : {claim} := by\n  {proof}\n'
     if not mutant:
@@ -434,13 +443,14 @@ theorem linkedInputRead (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : B
 
 open LeanNative LeanKey.Fast LeanKey.Upstream _root_.Spec.Fast in
 theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
-    (regs : Frame.Regs) (stack : EightBytes.Stack allowed regs) (data : RV32Memory.Bytes)
+    (regs : Frame.Regs) (layout : RoundsStack.Stack allowed regs) (data : RV32Memory.Bytes)
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.run witness allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        RoundsEntry.Ready regs input final ∨
+        RoundsLane.Ready regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
+  have stack := layout.prior
   obtain ⟨steps, mid, ran, decision⟩ := EightBytes.dispatch linkedFirstLane linked_laneSweep
     allowed permits regs stack data input rep ptr linked_inputGate
     ⟨linked_second, linked_secondZero, linked_inputLoad⟩ linked_third ⟨linked_fourth, linked_fifth⟩
@@ -465,7 +475,13 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     obtain ⟨rounds, call, args⟩ := Absorbed.call linked_roundsCall allowed returned
     have called := (RV32Memory.run_append through 3).trans call
     obtain ⟨entered, frame, ready⟩ := RoundsEntry.advance linked_roundsFrame stack args
-    exact ⟨_, entered, (RV32Memory.run_append called 16).trans frame, .inl ⟨authorized, ready⟩⟩
+    have pushed := (RV32Memory.run_append called 16).trans frame
+    obtain ⟨started, init, loaded⟩ := RoundsStart.advance linked_roundsSetup linked_roundsGate
+      linkedFirstLane.block.clear.runtime permits layout ready
+    have guarded := (RV32Memory.run_append pushed 41).trans init
+    obtain ⟨spilled, spill, laneReady⟩ := RoundsLane.advance linked_roundsRead linked_roundsPack
+      linkedFirstLane.block.clear.runtime permits layout loaded
+    exact ⟨_, spilled, (RV32Memory.run_append guarded 77).trans spill, .inl ⟨authorized, laneReady⟩⟩
   · exact ⟨steps, mid, ran, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {allowed : RV32Memory.Writable} {regs : Frame.Regs}
@@ -474,8 +490,8 @@ theorem linkedOutside {allowed : RV32Memory.Writable} {regs : Frame.Regs}
     ∃ final, RV32Memory.run witness allowed 32 mid = some final ∧
       LoopOutside.Raw (LaneDispatch.sp regs) lane input final :=
   ⟨_, LoopOutside.run linked_LoopZero stack ready active late⟩
-example (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) : EightBytes.Stack Frame.sampleRam regs :=
-  EightBytes.stack_witness regs top
+example (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) : RoundsStack.Stack Frame.sampleRam regs :=
+  RoundsStack.stack_witness regs top
 #print axioms linkedFirstBlock
 #print axioms linkedFirstLane
 #print axioms linkedStateRead
@@ -549,7 +565,7 @@ def main():
         raise SystemExit('ELF changed while extracting address or signF')
     keygen_prefix = keygen_body[:0x60070dd8 - keygen_pc]
     xor_prefix = xor_body[:0x60064dd4 - xor_pc]
-    rounds_prefix = rounds_body[:0x6006248a - rounds_pc]
+    rounds_prefix = rounds_body[:ROUND_RANGES[-1][1] - rounds_pc]
     keygen = dict(xor_pc=xor_pc, xor_code=xor_prefix, rounds_pc=rounds_pc, rounds_code=rounds_prefix,
                   keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,
                   address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc,
@@ -583,12 +599,18 @@ def main():
         bind_coherent(env, coherent_pc, coherent_code)
         bind_wipe(env, box_pc, box_code, wipe_pc, wipe_code)
         bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, **keygen)
-        for index in [0, *range(2, 54, 4), 54, 56]:
-            altered = bytearray(rounds_prefix)
-            altered[index] ^= 1
-            bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=True,
-                       extended_mutant='roundsFrame', **(keygen | dict(rounds_code=altered)))
-            print(f'PASS rejected changed roundsFrame byte at {rounds_pc + index:#x}')
+        for begin, end, certificate in ROUND_RANGES:
+            cursor = begin
+            while cursor < end:
+                index = cursor - rounds_pc
+                altered = bytearray(rounds_prefix)
+                altered[index] ^= 1
+                bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=True,
+                           extended_mutant=certificate, **(keygen | dict(rounds_code=altered)))
+                print(f'PASS rejected changed {certificate} byte at {cursor:#x}')
+                cursor += 4 if rounds_prefix[index] & 3 == 3 else 2
+            if cursor != end:
+                raise ValueError(f'bad instruction boundary for {certificate}')
         input_mutants = []
         for start, end, certificate in [(0x60064212, 0x60064224, 'inputGate'),
                                         (0x60064224, 0x6006424a, 'inputLoad'),

@@ -19,7 +19,7 @@ open ExecutionResult instruction rop iop sop regidx
 ''')
 source = raw.decode()
 for name in ['RTYPE', 'JALR', 'C_JR', 'C_MV', 'C_AND', 'C_OR', 'C_XOR', 'C_ADDI',
-             'ITYPE', 'SHIFTIOP', 'C_SLLI', 'C_SRLI']:
+             'ITYPE', 'SHIFTIOP', 'C_SLLI', 'C_SRLI', 'C_ANDI']:
     marker = f'\ndef execute_{name} '
     if source.count(marker) != 1:
         raise SystemExit('expected one ' + marker)

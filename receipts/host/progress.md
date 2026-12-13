@@ -52,8 +52,9 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `fbe84807e62d43e44ca6daa378b14381a2dc1ac2`
-([PR 233](https://github.com/Th0rgal/lean-native/pull/233), stacked on
+For validation use its proof-only extension `486c851cfb7070046e8694ae0a157a6019ee13f2`
+([PR 234](https://github.com/Th0rgal/lean-native/pull/234), stacked on
+[PR 233](https://github.com/Th0rgal/lean-native/pull/233),
 [PR 232](https://github.com/Th0rgal/lean-native/pull/232) and
 [PR 231](https://github.com/Th0rgal/lean-native/pull/231)).
 Turbo baseline `c37b8c79c55054006e176c42d434d62c739fd94c`; refresh to
@@ -598,7 +599,8 @@ No device operations or persistent writes were performed.
 
 ### First permutation frame, offline only
 
-At validator `fbe8480`, `bash scripts/check_upstream.sh --rv32` passed with
+At validator `fbe84807e62d43e44ca6daa378b14381a2dc1ac2`,
+`bash scripts/check_upstream.sh --rv32` passed with
 430 printed roots. The linked call sets the return address to `0x600657ea`.
 `RoundsEntry.advance` takes the round-zero branch to `0x6006248e` and
 preserves the complete absorbed arena and source continuation. The 432-byte
@@ -606,6 +608,20 @@ frame's top 13 words coincide with the previous 176-byte frame's saves;
 this does not grant access to the rest of the larger frame. A separate
 replay rejected a changed byte at each of the 16 executed frame instructions.
 This checks neither a Keccak round nor a physical boot.
+
+### Round-zero pointer guard and lane zero, offline only
+
+At validator `486c851`, the fresh `check_upstream.sh --rv32` replay passed
+442 printed roots. The compiler directory was redirected to an isolated
+checkout with the identical diff while the previous mutation run used its
+original oleans. The 432-byte frame assumption has a kernel witness for
+`Frame.sampleRam` at caller SP `0x611ffff0`. At `0x600625ac`, 41 steps
+after frame setup, x18 holds the first absorbed byte. The next 77 steps
+reach `0x60062642` with the exact source lane split between stack offsets
+368 and 364. The arena and the keygen continuation remain unchanged.
+Two targeted runs rejected 37 and 49 changed instruction encodings. Five
+ELF mapping tests passed. The generated Sail comparison checked all 512
+C.ANDI operand combinations, not the complete decoder or processor.
 
 ### Constructive verifier experiment, not part of acceptance
 
