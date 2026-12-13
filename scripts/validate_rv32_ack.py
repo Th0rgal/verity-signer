@@ -19,11 +19,14 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32SeventhLoad', 'RV32EighthGate', 'RV32EighthLoad', 'RV32PadHead',
                   'RV32PackBlock', 'RV32LaneXor', 'RV32LaneWrite', 'RV32WriteCode', 'RV32WriteShifts',
                   'RV32LoopGate', 'RV32LoopSetup', 'RV32LoopReadStart', 'RV32LoopByte',
-                  'RV32LoopReadGate', 'RV32LoopZero', 'RV32LoopXor']
+                  'RV32LoopReadGate', 'RV32LoopZero', 'RV32LoopXor',
+                  'RV32LoopInFirst', 'RV32LoopInMiddle', 'RV32LoopInLast', 'RV32LoopPack', 'RV32LoopBack',
+                  'RV32LoopStores', 'RV32LoopReturn']
 
 TAIL_MODULES = ('SeventhGate', 'SeventhLoad', 'EighthGate', 'EighthLoad', 'PadHead',
                 'PackBlock', 'LaneXor', 'WriteLane', 'WriteShifts', 'LoopGate', 'LoopSetup',
-                'LoopReadStart', 'LoopByte', 'LoopReadGate', 'LoopZero', 'LoopXor')
+                'LoopReadStart', 'LoopByte', 'LoopReadGate', 'LoopZero', 'LoopXor',
+                'LoopInFirst', 'LoopInMiddle', 'LoopInLast', 'LoopPack', 'LoopBack', 'LoopStores', 'LoopReturn')
 
 
 def check_axioms(output, roots):
@@ -118,7 +121,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32LoopOutside\n'
+        imports += 'import verification.RV32Absorbed\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -429,8 +432,7 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.run witness allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        LoopRead.Ready (LaneDispatch.sp regs) 1 (LoopEntry.first input) final ∧
-        LaneResume.resume (LaneResume.snapshot final.data) = keygenF input ∨
+        Absorbed.Returned regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   obtain ⟨steps, mid, ran, decision⟩ := EightBytes.dispatch linkedFirstLane linked_laneSweep
@@ -444,18 +446,16 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     obtain ⟨combined, xorStep, computed⟩ := XorValue.advance linked_LaneXor stack result
     obtain ⟨written, stores, stored⟩ := WriteLane.advance linked_WriteLane linked_WriteShifts
       linkedFirstLane.block.clear.runtime permits stack computed
-    obtain ⟨final, setup, loopReady, resumeKey, _⟩ := LoopEntry.advance linked_LoopGate
-      linked_LoopSetup stack stored
     have preparedRun := (RV32Memory.run_append ran 8).trans next
     have operands := (RV32Memory.run_append preparedRun 61).trans packing
     have lane := (RV32Memory.run_append operands 25).trans xorStep
     have writtenRun := (RV32Memory.run_append lane 86).trans stores
-    have entered := (RV32Memory.run_append writtenRun 14).trans setup
-    obtain ⟨loads, intact, snapshot⟩ := LoopRead.run linked_LoopReadStart linked_LoopByte
-      linked_LoopReadGate linkedFirstLane.block.clear.runtime permits stack (by decide : (1 : UInt32) < 17)
-      loopReady
-    exact ⟨_, _, (RV32Memory.run_append entered 88).trans loads,
-      .inl ⟨authorized, ⟨final, loopReady, rfl, intact⟩, (congrArg LaneResume.resume snapshot).trans resumeKey⟩⟩
+    have loopCode : Loop.Code witness := ⟨linked_LoopReadStart, linked_LoopByte, linked_LoopReadGate,
+      ⟨linked_LoopInFirst, linked_LoopInMiddle, linked_LoopInLast, linked_LoopZero, linked_LoopPack,
+        linked_LoopXor, linkedFirstLane.block.clear.runtime⟩, linked_LoopStores, linked_LoopBack⟩
+    obtain ⟨done, absorbed, returned⟩ := Absorbed.advance linked_LoopGate linked_LoopSetup loopCode
+      linked_LoopReturn permits stack stored
+    exact ⟨_, done, (RV32Memory.run_append writtenRun 5847).trans absorbed, .inl ⟨authorized, returned⟩⟩
   · exact ⟨steps, mid, ran, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {allowed : RV32Memory.Writable} {regs : Frame.Regs}
@@ -473,13 +473,15 @@ example (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) : EightBytes.Stack Frame
 #print axioms linkedDispatch
 #print axioms linkedOutside
 #print axioms linked_LoopXor
+#print axioms linked_LoopBack
 '''
     output = check_source(env, source, mutant)
     if not mutant:
         check_axioms(output, ['simultaneous', 'linked_laneSweep'])
     if bridge:
         check_axioms(output, ['linkedFirstBlock', 'linkedFirstLane', 'linkedStateRead',
-                              'linkedInputRead', 'linkedDispatch', 'linkedOutside', 'linked_LoopXor'])
+                              'linkedInputRead', 'linkedDispatch', 'linkedOutside', 'linked_LoopXor',
+                              'linked_LoopBack'])
 
 
 def main():
@@ -533,7 +535,7 @@ def main():
     if addr_digest != digest or sign_digest != digest:
         raise SystemExit('ELF changed while extracting address or signF')
     keygen_prefix = keygen_body[:0x60070dd8 - keygen_pc]
-    xor_prefix = xor_body[:0x60064c6c - xor_pc]
+    xor_prefix = xor_body[:0x60064dd4 - xor_pc]
     keygen = dict(xor_pc=xor_pc, xor_code=xor_prefix,
                   keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,
                   address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc,
@@ -602,7 +604,19 @@ def main():
                                         (0x60064c24, 0x60064c32, 'LoopZero'),
                                         (0x60064a94, 0x60064aa0, 'LoopZero'),
                                         (0x60064c62, 0x60064c6c, 'LoopZero'),
-                                        (0x60064792, 0x6006479c, 'LoopZero')]:
+                                        (0x60064792, 0x6006479c, 'LoopZero'),
+                                        (0x600649e8, 0x60064a1a, 'LoopInFirst'),
+                                        (0x60064bba, 0x60064bea, 'LoopInFirst'),
+                                        (0x60064a24, 0x60064a54, 'LoopInMiddle'),
+                                        (0x60064bf4, 0x60064c24, 'LoopInMiddle'),
+                                        (0x60064a60, 0x60064a94, 'LoopInMiddle'),
+                                        (0x60064c32, 0x60064c62, 'LoopInLast'),
+                                        (0x60064aa0, 0x60064ad4, 'LoopInLast'),
+                                        (0x60064c6c, 0x60064ca0, 'LoopInLast'),
+                                        (0x6006479c, 0x6006485c, 'LoopPack'),
+                                        (0x60064928, 0x60064942, 'LoopBack'),
+                                        (0x60064892, 0x60064928, 'LoopStores'),
+                                        (0x60064db2, 0x60064dd4, 'LoopReturn')]:
             instruction_pc = start
             while instruction_pc < end:
                 input_mutants.append((instruction_pc, certificate))

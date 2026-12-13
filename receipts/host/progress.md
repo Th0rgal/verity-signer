@@ -570,6 +570,31 @@ validation. `lake build LeanNativeProofs` passed 483 jobs, 965 pure and 16
 existing LRAT roots. Lint passed and turbo-lean audit-spec reported 3,425
 tight with 451 warnings. The three upstream main pins remained unchanged.
 
+### First absorbed block and return, 2026-12-13
+
+At proof pin `cc402dabab7ce32561a536d105d023ca2d374a4b`, a fresh
+`bash scripts/check_upstream.sh --rv32` passed 423 printed roots, including
+`linkedDispatch`, with only `propext` and `Quot.sound` allowed. The fixture
+SHA-256 remains `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`.
+It is a RAM-storage layout fixture, not an installable wallet image.
+
+`Loop.refines` discharges the remaining lane iterations by induction. The
+in-range path reads eight bytes, the late path starts with eight zeros.
+Both apply the domain and terminal masks, pack, XOR, store, and test the
+counter. At lane 1, the cost is `8 * 428 + 8 * 299 = 5816` modeled steps.
+`Absorbed.advance` adds 14 setup and 17 return steps. `LaneLink.saved`
+derives the saved link from the actual call. `LoopFrame.Kept` protects
+the saved words at offsets 124 through 172 throughout the loop. The
+authorized path now returns at `0x600657e0`, with the entire arena equal
+to the source absorption. Rejection still returns the exact refusal arena.
+The software continuation starts at `permute`; it is not native execution.
+
+Targeted certificate runs rejected 129 changed instructions in the three
+in-range blocks, 79 in packing and loop control, and 63 in the stores and
+epilogue. These counts describe separate runs, not a single combined replay.
+They are not proof of ISA fidelity, silicon performance or physical erasure.
+No device operations or persistent writes were performed.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

@@ -26,12 +26,13 @@ theorem recover {data : RV32Memory.Bytes} {input : Buf} (rep : Frame.Represents 
   subst bytes
   rfl
 
-def resume (current : Buf) :=
-  let mixed := xorLanes KeygenSponge.src 31 true 0 current 1
+def afterAbsorb (mixed : Buf) :=
   let hashed := squeezeF KeygenSponge.dst (permute mixed) 0 0 (by decide)
   let leaves := leavesF hashed 2 0 28648 1024 0
   let root := levelsF leaves 2 0 28648 1024 10 0
   extendRoot (shakeAt (copy (address root 2 0 8 0 0 0) 400 740 32) 700 72 3900 144) 0
+
+def resume (current : Buf) := afterAbsorb (xorLanes KeygenSponge.src 31 true 0 current 1)
 
 theorem keygen {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
     {final : RV32Memory.Machine} (stored : WriteLane.Stored regs data input final) :

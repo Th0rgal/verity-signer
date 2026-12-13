@@ -130,14 +130,20 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   put lanes 1 through 8 wholly inside the 72-byte input and lanes 9 through
   16 wholly outside. [Zero fill](../verification/RV32LoopOutside.lean) proves
   the latter path to `0x6006479c` in 32 steps, **before** domain and terminal
-  padding. This is a local result, not a proof of reaching lane 9.
+  padding. The [in-range path](../verification/RV32LoopInside.lean) takes
+  161 steps and reads all eight input bytes, with no stack aliasing.
+* [Absorption loop](../verification/RV32Loop.lean): induction over the
+  remaining lanes checks the padding, packing, XOR, all eight stores and
+  the back edge. From lane 1, eight iterations take 428 instructions each
+  and eight take 299 each. The [return](../verification/RV32Absorbed.lean)
+  recovers the saved link and arena pointer and reaches `0x600657e0` with
+  the exact `xorLanes` output. This covers the 72-byte keygen input, not
+  every caller or input length. It does not establish a general ABI theorem.
 * [Source continuation](../verification/RV32LaneResume.lean): `snapshot` reads
   the 65,536 arena bytes of a modeled memory, not the original Lean input.
-  `linkedDispatch` proves that on the authorized branch, running `resume` on
-  that snapshot produces `keygenF input`. `resume` starts with lane 1, then
-  finishes the sponge and key generation in Lean. `signing` connects this
-  construction after the stores to upstream keygen and signing. This does
-  **not** substitute a Lean continuation for a proof of native execution.
+  `linkedDispatch` proves that on the authorized branch, running `afterAbsorb`
+  on the returned snapshot produces `keygenF input`. It starts at the Keccak
+  permutation and finishes key generation in Lean, not in the ISA model.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -208,8 +214,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen at `0x600649e8` through the optimized
-   loop for lanes 1 to 16. Cover alternate
+   the outer caller ABI. Continue keygen at `0x600657e0` through the call to
+   `roundsF` at `0x6006244e`. Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`
    to its return. Cover
