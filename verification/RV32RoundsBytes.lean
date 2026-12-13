@@ -5,7 +5,7 @@ set_option autoImplicit false
 
 namespace LeanKey.Machine.RoundsBytes
 
-open LeanNative LeanNative.RV32Leaf LeanKey.Fast RoundsStack ByteLayout RoundsStart
+open LeanNative LeanNative.RV32Leaf LeanKey.Fast RoundsStack ByteLayout
 
 def Code (fetch : Fetch) := ∀ index : Fin 27,
   RoundsByte.Code fetch (pc index.val) (offset index) (slot index) (short index)
@@ -53,25 +53,39 @@ theorem sweep {fetch : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.b
     rw [Nat.mul_succ, RV32Memory.run_append ran, result, dite_eq_left (show count < 27 from fits)]
     exact ⟨doneStep, rfl, current, pointer, extend stack index same words saved⟩
 
-def Ready (regs : Frame.Regs) (input : Buf) (final : RV32Memory.Machine) :=
+private theorem frameWords (top : UInt32) (input : RoundState.Input) (initial : RV32Memory.Machine)
+    (frame : RoundState.Words top input initial.data) (count : Nat) :
+    RoundState.Words top input (result top initial count).data := by
+  induction count with
+  | zero => exact frame
+  | succ count ih =>
+    unfold result
+    split
+    · rename_i fits
+      let i : Fin 27 := ⟨count, fits⟩
+      have bounds : ∀ j : Fin 27, 28 ≤ (slot j).toNat ∧ (slot j).toNat ≤ 368 := by decide
+      exact RoundState.store ih (slot i) _ (bounds i).1 (bounds i).2
+    · exact ih
+
+def Ready (regs : Frame.Regs) (input : RoundState.Input) (final : RV32Memory.Machine) :=
   final.cpu.pc = 0x60062b7e ∧ final.cpu.regs 2 = sp regs ∧ final.cpu.regs 24 = Wipe.base ∧
     (∀ index : Fin 27, RV32Word.load final.data (sp regs + slot index) =
-      (_root_.Spec.Fast.at_ (absorbed input) (offset index).toNat).toUInt32) ∧
-    Frame.Represents final.data (absorbed input) ∧
-    LaneResume.afterAbsorb (LaneResume.snapshot final.data) = keygenF input ∧
+      (_root_.Spec.Fast.at_ input.buf (offset index).toNat).toUInt32) ∧
+    Frame.Represents final.data input.buf ∧
+    RoundState.Words (sp regs) input final.data ∧
     ∃ prior, RoundsColumn.Ready regs input prior ∧ final = result (sp regs) prior 27 ∧
       ByteLayout.Preserved (sp regs) prior.data final.data
 
 theorem advance {fetch : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
     {allowed : RV32Memory.Writable} (permits : Wipe.Permits allowed) {regs : Frame.Regs}
-    (stack : Stack allowed regs) {input : Buf} {mid : RV32Memory.Machine}
+    (stack : Stack allowed regs) {input : RoundState.Input} {mid : RV32Memory.Machine}
     (ready : RoundsColumn.Ready regs input mid) :
     ∃ final, RV32Memory.run fetch allowed 270 mid = some final ∧ Ready regs input final := by
   have witness := ready
-  obtain ⟨start, top, base, _, rep, keygen, _⟩ := ready
+  obtain ⟨start, top, base, _, rep, frame, _⟩ := ready
   obtain ⟨ran, stop, current, pointer, same, words, saved⟩ :=
     sweep code runtime permits stack (mid := mid) start top base 27 (by decide)
-  have intact : Frame.Represents (result (sp regs) mid 27).data (absorbed input) := by
+  have intact : Frame.Represents (result (sp regs) mid 27).data input.buf := by
     intro pos fits
     rw [same _ (Frame.arena_bound pos fits), rep pos fits]
   refine ⟨_, ran, stop, current, pointer, ?_, intact, ?_, mid, witness, rfl, saved⟩
@@ -80,8 +94,7 @@ theorem advance {fetch : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe
     have byte := rep _ (small index)
     rw [UInt32.ofNat_toNat] at byte
     rw [words _ index.isLt, byte]
-  · rw [LaneResume.recover rep] at keygen
-    exact (congrArg LaneResume.afterAbsorb (LaneResume.recover intact)).trans keygen
+  · exact frameWords _ _ _ frame 27
 
 end LeanKey.Machine.RoundsBytes
 

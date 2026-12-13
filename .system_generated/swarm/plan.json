@@ -1,5 +1,12 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "James-squeeze": "verification/RV32SqueezeSetup.lean and RV32SqueezeRead*.lean",
+  "Herschel-compiler": "isolated jal-work, ORI and signed branches (draft PR #239)",
+  "Herschel-squeeze": "verification/RV32SqueezePack*.lean",
+  "Herschel-generic": "verification/RV32RoundsLane.lean, RV32RoundsColumn.lean, RV32RoundsBytes.lean, RV32ThetaEntry.lean, RV32ThetaParity.lean, RV32ThetaLane.lean, RV32ThetaWrite.lean",
+  "James-exit": "verification/RV32RoundsExit.lean",
+  "Herschel-return": "verification/RV32RoundsSaves.lean",
+  "James-return": "verification/RV32RoundsReturn*.lean",
   "James-keep": "verification/RV32RoundKeep.lean, verification/RV32Pi*.lean and verification/RV32Rho*.lean (stack preservation)",
   "Herschel-keep": "verification/RV32ThetaKeep.lean",
   "Herschel-iota": "verification/RV32IotaSwitch.lean, verification/RV32IotaTable.lean, verification/RV32IotaDefault.lean",

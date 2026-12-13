@@ -53,7 +53,7 @@ theorem advance {fetch : Fetch} (header : ChiIndex.Code fetch) (low : ChiLow.Cod
       RV32Word.load_store, one, current]
   · simp (disch := decide) only [ChiCurrent.saved, data, ChiIndex.saved, top, XorFrame.load_other,
       RV32Word.load_store, two, current]
-  · unfold PiLoop.Slots at slots ⊢
+  · unfold RoundState.Pointers at slots ⊢
     simp (disch := decide) only [show ∀ offset, _ → _ from kept]
     exact slots
   · intro pos bound

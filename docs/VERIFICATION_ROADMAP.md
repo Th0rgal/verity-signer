@@ -143,7 +143,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   reaches `0x6006244e` with round zero. The first 16 instructions save 13
   registers in the same words as the previous absorption frame and reach
   `0x6006248e`. No additional stack permissions are needed for these saves.
-* [Guard](../verification/RV32RoundsStart.lean) and [first lane](../verification/RV32RoundsLane.lean):
+* [Guard](../verification/RV32RoundBegin.lean) and [first lane](../verification/RV32RoundsLane.lean):
   with the full 432-byte frame accessible and above the arena, the constants,
   pointer check, runtime calls and eight byte loads reach `0x60062642`.
   Stack offsets 368 and 364 contain the low and high halves of `Fast.ld`
@@ -191,13 +191,17 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   at `0x600743ac` has 22 checked entries. The dispatch proof also covers
   the fallback paths for rounds 22 and 23. The [byte proof](../verification/RV32IotaValue.lean)
   explains why four output bytes can reuse pre-XOR operands. The linked
-  [first round](../verification/RV32FirstRound.lean) derives the counter and
-  constants from the original setup, not an assumed intermediate state.
+  [permutation](../verification/RV32Permutation.lean) derives the counter and
+  constants from setup and carries them across all 24 rounds. Each iteration
+  preserves the saved caller words. The [return](../verification/RV32RoundsExit.lean)
+  restores the stack pointer and 13 saved registers (ra, s0 through s11),
+  returns the arena pointer and reaches the masked caller address. This is
+  not a frame theorem for arbitrary surrounding memory or gp and tp.
 * [Source continuation](../verification/RV32LaneResume.lean): `snapshot` reads
   the 65,536 arena bytes of a modeled memory, not the original Lean input.
-  `linkedDispatch` proves that on the authorized branch, `FirstRound.resume`
-  on the updated snapshot produces `keygenF input`. It starts at round
-  index 1 and finishes key generation in Lean, not in the ISA model.
+  `linkedDispatch` proves that on the authorized branch, `LaneResume.afterPermute`
+  on the snapshot at `0x600657ea` produces `keygenF input`. It starts with
+  squeeze and finishes key generation in Lean, not in the ISA model.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -270,8 +274,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen at `0x6006258e` through the
-   remaining 23 `roundsF` iterations and the return to the sponge.
+   the outer caller ABI. Continue keygen at `0x600657ea` through the
+   50-byte squeeze and the return to the key generator.
    Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`

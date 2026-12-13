@@ -811,6 +811,25 @@ Targeted tests accepted the six original iota certificates and rejected
 182 low-bit instruction mutations and 22 low-bit ROM target mutations.
 This is not a full native permutation, ABI return or hardware execution.
 
+### 2026-12-13: linked permutation and return to sponge
+
+With Lean 4.36.0, lean-native `7940e71b7ef9ff9881049856e8b8bbc199cabf7d`
+and lean-sphincs `a6d1db60a25539857124079b45ddc0c08d9fca65`, a fresh
+`bash scripts/check_upstream.sh --rv32` passed (649 printed axiom reports,
+at most `propext` and `Quot.sound`). The RAM-only layout fixture SHA256 is
+`32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`.
+The original return certificate passed. Flipping bit zero at each of the
+17 instruction starts in `[0x6006258a,0x6006258e)` and
+`[0x600640b2,0x600640ec)` separately rejected all 17 variants.
+
+`Permutation.refines` inducts over the remaining rounds for an arbitrary
+represented buffer. `Permutation.call` composes setup, 24 rounds and return
+under the stated stack and ROM conditions. `linkedDispatch` reaches the
+sponge at `0x600657ea` on authorization with the exact arena, stack pointer,
+arena pointer and 13 saved registers restored. The source continuation now
+starts at squeeze. The proof does not cover gp/tp, arbitrary other memory,
+the remaining key generation, signing, model fidelity or physical execution.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

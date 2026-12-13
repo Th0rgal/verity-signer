@@ -5,11 +5,11 @@ set_option autoImplicit false
 
 namespace LeanKey.Machine.ThetaParity
 
-open LeanNative LeanNative.RV32Leaf LeanKey.Fast RoundsStack RoundsStart ThetaValue LaneXor
+open LeanNative LeanNative.RV32Leaf LeanKey.Fast RoundsStack ThetaValue LaneXor
 
 def bytes (data : RV32Memory.Bytes) (offset : UInt32) := data (Wipe.base + offset)
 
-theorem inputs {regs : Frame.Regs} {input : Buf} {mid : RV32Memory.Machine}
+theorem inputs {regs : Frame.Regs} {input : RoundState.Input} {mid : RV32Memory.Machine}
     (ready : ThetaEntry.Ready regs input mid) :
     Inputs mid.cpu.regs (fun off => RV32Word.load mid.data (mid.cpu.regs 2 + off)) (bytes mid.data) := by
   obtain ⟨_, top, ptr, rep, _, prior, initial, same, live⟩ := ready
@@ -49,24 +49,24 @@ theorem rotated {data : RV32Memory.Bytes} {buf : Buf} (rep : Frame.Represents da
   simp only [UInt64.xor_assoc]
   rfl
 
-def Ready (regs : Frame.Regs) (input : Buf) (final : RV32Memory.Machine) :=
+def Ready (regs : Frame.Regs) (input : RoundState.Input) (final : RV32Memory.Machine) :=
   final.cpu.pc = 0x60062d74 ∧ final.cpu.regs 2 = sp regs ∧ final.cpu.regs 24 = Wipe.base ∧
-    pair (final.cpu.regs 10) (final.cpu.regs 12) = rotF (col (absorbed input) 1 (by decide)) 1 ∧
-    Frame.Represents final.data (absorbed input) ∧
-    LaneResume.afterAbsorb (LaneResume.snapshot final.data) = keygenF input ∧
+    pair (final.cpu.regs 10) (final.cpu.regs 12) = rotF (col input.buf 1 (by decide)) 1 ∧
+    Frame.Represents final.data input.buf ∧
+    RoundState.Words (sp regs) input final.data ∧
     ∃ prior, ThetaEntry.Ready regs input prior ∧ final.data = prior.data ∧
       final.cpu.regs = ThetaFinish.registers (ThetaBlock.result prior.cpu.regs prior.data) prior.data
 
 set_option maxRecDepth 4096 in
 theorem advance {fetch : Fetch} (block : ThetaBlock.Code fetch) (finish : ThetaFinish.Code fetch)
     {allowed : RV32Memory.Writable} (permits : Wipe.Permits allowed) {regs : Frame.Regs}
-    (stack : Stack allowed regs) {input : Buf} {mid : RV32Memory.Machine}
+    (stack : Stack allowed regs) {input : RoundState.Input} {mid : RV32Memory.Machine}
     (ready : ThetaEntry.Ready regs input mid) :
     ∃ final, RV32Memory.run fetch allowed 103 mid = some final ∧ Ready regs input final := by
   have output : Output (ThetaBlock.result mid.cpu.regs mid.data) (mid.cpu.regs 2) (bytes mid.data) :=
     compute _ _ _ (inputs ready)
   have witness := ready
-  obtain ⟨pc, top, _, rep, keygen, _⟩ := ready
+  obtain ⟨pc, top, _, rep, frame, _⟩ := ready
   have first := ThetaBlock.run block mid.cpu.regs mid.data
     (ThetaBlock.access (allowed := allowed) (regs := mid.cpu.regs) (by rw [top]; exact stack.words))
   rw [← pc] at first
@@ -77,7 +77,7 @@ theorem advance {fetch : Fetch} (block : ThetaBlock.Code fetch) (finish : ThetaF
   have kept := keep (ThetaBlock.result mid.cpu.regs mid.data)
   exact ⟨_, (RV32Memory.run_append first 15).trans second, rfl, kept.1.trans (output.1.trans top),
     kept.2.trans output.2.1,
-    rotated rep output, rep, keygen, mid, witness, rfl, rfl⟩
+    rotated rep output, rep, frame, mid, witness, rfl, rfl⟩
 
 end LeanKey.Machine.ThetaParity
 

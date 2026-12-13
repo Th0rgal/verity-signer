@@ -12,12 +12,12 @@ def Ready (top : UInt32) (index : Lane) (buf : Buf) (value : UInt64) (state : Ma
   state.cpu.pc = 0x60063e64 ∧ r 2 = top ∧ r 24 = Wipe.base ∧ r 19 = ChiEntry.ptr index ∧
   r 22 = lane index + 1 ∧ r 23 = lane index + 27 ∧
   RV32Word.load state.data (top + 364) = lane index + 1 ∧
-  RV32Word.load state.data (top + 368) = lane index + 2 ∧ PiLoop.Slots top state.data ∧
+  RV32Word.load state.data (top + 368) = lane index + 2 ∧ RoundState.Pointers top state.data ∧
   Frame.Represents state.data buf ∧ LaneXor.pair (r 9) (r 8) = value
 
 def Exit (top : UInt32) (buf : Buf) (final : Machine) : Prop :=
   final.cpu.pc = 0x60063f14 ∧ final.cpu.regs 2 = top ∧ final.cpu.regs 24 = Wipe.base ∧
-  PiLoop.Slots top final.data ∧ Frame.Represents final.data buf
+  RoundState.Pointers top final.data ∧ Frame.Represents final.data buf
 
 def written (index : Lane) (buf : Buf) (value : UInt64) :=
   st buf (lane index) value (UInt32.lt_trans (PiView.bound index) (by decide))
@@ -96,8 +96,8 @@ theorem advance {fetch : Fetch} (code : ChiTail.Code fetch) (runtime : Loaded fe
     · exact byte 1
     · exact byte 2
     · exact byte 3
-  have restored : PiLoop.Slots (sp regs) (ChiTail.saved mid.cpu.regs mid.data) := by
-    unfold PiLoop.Slots at slots ⊢
+  have restored : RoundState.Pointers (sp regs) (ChiTail.saved mid.cpu.regs mid.data) := by
+    unfold RoundState.Pointers at slots ⊢
     simpa (disch := decide) only [kept] using slots
   have updated : Frame.Represents (ChiTail.saved mid.cpu.regs mid.data) (written index buf value) := by
     rw [bytes index ptr, written, ← pair]

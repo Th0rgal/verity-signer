@@ -5,7 +5,7 @@ set_option autoImplicit false
 
 namespace LeanKey.Machine.ThetaLane
 
-open LeanNative LeanNative.RV32Leaf LeanKey.Fast RoundsStack RoundsStart LaneXor
+open LeanNative LeanNative.RV32Leaf LeanKey.Fast RoundsStack LaneXor
 
 theorem keep (top : UInt32) (initial : RV32Memory.Machine) (count : Nat) (pos : UInt32)
     (lo : 364 ≤ pos) (hi : pos ≤ 368) :
@@ -25,11 +25,11 @@ theorem keep (top : UInt32) (initial : RV32Memory.Machine) (count : Nat) (pos : 
       exact ih
     · exact ih
 
-theorem recovered {regs : Frame.Regs} {input : Buf} {mid : RV32Memory.Machine}
+theorem recovered {regs : Frame.Regs} {input : RoundState.Input} {mid : RV32Memory.Machine}
     (ready : ThetaParity.Ready regs input mid) :
-    RoundsLane.joined mid.data (sp regs) = ld (absorbed input) 0 (by decide) ∧
+    RoundsLane.joined mid.data (sp regs) = ld input.buf 0 (by decide) ∧
     ∀ index : Fin 5, RoundsColumn.pair (sp regs) mid.data index =
-      ld (absorbed input) (RoundsColumn.lane index) (UInt32.lt_trans (RoundsColumn.active index) (by decide)) := by
+      ld input.buf (RoundsColumn.lane index) (UInt32.lt_trans (RoundsColumn.active index) (by decide)) := by
   obtain ⟨_, _, _, _, _, _, entry, entered, same, _⟩ := ready
   obtain ⟨_, _, _, _, _, bytes, read, unchanged, _⟩ := entered
   obtain ⟨_, _, _, _, _, _, column, swept, _, saved⟩ := read
@@ -47,10 +47,10 @@ theorem recovered {regs : Frame.Regs} {input : Buf} {mid : RV32Memory.Machine}
       saved _ (bounds (RoundsColumn.upper index)).1 (bounds _).2]
     exact swept.2.2.2.1 index
 
-theorem computed {regs : Frame.Regs} {input : Buf} {mid : RV32Memory.Machine}
+theorem computed {regs : Frame.Regs} {input : RoundState.Input} {mid : RV32Memory.Machine}
     (ready : ThetaParity.Ready regs input mid) :
     let final := ThetaXor.result mid.cpu.regs mid.data
-    pair (final 9) (final 8) = theta (absorbed input) 0 (by decide) := by
+    pair (final 9) (final 8) = theta input.buf 0 (by decide) := by
   obtain ⟨zero, lanes⟩ := recovered ready
   have eq := ThetaXor.value mid.cpu.regs mid.data
   dsimp only at eq ⊢

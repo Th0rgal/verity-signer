@@ -12,7 +12,7 @@ def Ready (top : UInt32) (index : Lane) (buf : Buf) (final : RV32Memory.Machine)
   final.cpu.pc = 0x60063660 ∧ live 2 = top ∧ live 18 = lane index ∧ live 19 = 0xcccccccd ∧
   live 21 = stride index ∧ live 23 = lane index + 1 ∧ live 25 = lane index + 4 ∧
   live 26 = 2 * lane index ∧ live 27 = (rhoF (lane index)).toUInt32 ∧
-  PiLoop.Slots top final.data ∧ Frame.Represents final.data buf ∧
+  RoundState.Pointers top final.data ∧ Frame.Represents final.data buf ∧
   ∃ original, Frame.Represents original buf ∧ PiWindow.Ready index top original
     (PiGate.registers (PiIndex.registers live)) (PiGate.saved live final.data)
 

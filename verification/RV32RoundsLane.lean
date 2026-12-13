@@ -1,4 +1,4 @@
-import verification.RV32RoundsStart
+import verification.RV32RoundBegin
 import verification.RV32RoundsRead
 import verification.RV32RoundsPack
 
@@ -6,7 +6,7 @@ set_option autoImplicit false
 
 namespace LeanKey.Machine.RoundsLane
 
-open LeanNative LeanNative.RV32Leaf LeanKey.Fast RoundsStack RoundsStart _root_.Spec.Fast
+open LeanNative LeanNative.RV32Leaf LeanKey.Fast RoundsStack _root_.Spec.Fast
 
 def joined (data : RV32Memory.Bytes) (top : UInt32) : UInt64 :=
   (RV32Word.load data (top + 368)).toUInt64 ||| ((RV32Word.load data (top + 364)).toUInt64 <<< 32)
@@ -37,22 +37,22 @@ theorem value {allowed : RV32Memory.Writable} {regs : Frame.Regs} (stack : Stack
     rw [show (8 * (0 : UInt32).toUInt64) = 0 from rfl, UInt64.shiftLeft_zero]
     rfl
 
-def Ready (regs : Frame.Regs) (input : Buf) (final : RV32Memory.Machine) :=
+def Ready (regs : Frame.Regs) (input : RoundState.Input) (final : RV32Memory.Machine) :=
   final.cpu.pc = 0x60062642 ∧ final.cpu.regs 2 = sp regs ∧ final.cpu.regs 24 = Wipe.base ∧
-    joined final.data (sp regs) = ld (absorbed input) 0 (by decide) ∧
-    Frame.Represents final.data (absorbed input) ∧
-    LaneResume.afterAbsorb (LaneResume.snapshot final.data) = keygenF input ∧
-    ∃ prior, RoundsStart.Ready regs input prior ∧
+    joined final.data (sp regs) = ld input.buf 0 (by decide) ∧
+    Frame.Represents final.data input.buf ∧
+    RoundState.Words (sp regs) input final.data ∧
+    ∃ prior, RoundBegin.Ready (sp regs) input prior ∧
       let live := RoundsRead.registers prior.cpu.regs prior.data
       final.data = RoundsPack.saved live prior.data ∧ final.cpu.regs = RoundsPack.registers live prior.data
 
 theorem advance {fetch : Fetch} (read : RoundsRead.Code fetch) (pack : RoundsPack.Code fetch)
     (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {allowed : RV32Memory.Writable}
     (permits : Wipe.Permits allowed) {regs : Frame.Regs} (stack : Stack allowed regs)
-    {input : Buf} {mid : RV32Memory.Machine} (ready : RoundsStart.Ready regs input mid) :
+    {input : RoundState.Input} {mid : RV32Memory.Machine} (ready : RoundBegin.Ready (sp regs) input mid) :
     ∃ final, RV32Memory.run fetch allowed 77 mid = some final ∧ Ready regs input final := by
   have witness := ready
-  obtain ⟨pc, top, base, first, rep, keygen, _⟩ := ready
+  obtain ⟨pc, top, base, first, rep, frame⟩ := ready
   have reads := RoundsRead.run read runtime allowed mid.cpu.regs mid.data base permits
   rw [← pc] at reads
   let live := RoundsRead.registers mid.cpu.regs mid.data
@@ -61,7 +61,7 @@ theorem advance {fetch : Fetch} (read : RoundsRead.Code fetch) (pack : RoundsPac
     rw [slot]
     exact ⟨stack.words ⟨92, by decide⟩, permits _ (by decide) (by decide), stack.words ⟨91, by decide⟩⟩
   have stores := RoundsPack.run pack allowed live mid.data base access
-  have intact : Frame.Represents (RoundsPack.saved live mid.data) (absorbed input) := by
+  have intact : Frame.Represents (RoundsPack.saved live mid.data) input.buf := by
     intro pos fits
     have below := Frame.arena_bound pos fits
     unfold RoundsPack.saved RoundsPack.savedLow
@@ -69,8 +69,9 @@ theorem advance {fetch : Fetch} (read : RoundsRead.Code fetch) (pack : RoundsPac
     exact rep pos fits
   refine ⟨_, (RV32Memory.run_append reads 15).trans stores, rfl, slot, base,
     value stack _ _ _ rep top first, intact, ?_, mid, witness, rfl, rfl⟩
-  rw [LaneResume.recover rep] at keygen
-  exact (congrArg LaneResume.afterAbsorb (LaneResume.recover intact)).trans keygen
+  unfold RoundsPack.saved RoundsPack.savedLow
+  rw [slot]
+  exact RoundState.store (RoundState.store frame 368 _ (by decide) (by decide)) 364 _ (by decide) (by decide)
 
 end LeanKey.Machine.RoundsLane
 

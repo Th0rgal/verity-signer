@@ -13,7 +13,7 @@ open LeanNative LeanNative.RV32Leaf LeanKey.Fast RoundsStack RhoPointers LaneXor
 def Ready (top : UInt32) (index : Lane) (buf : Buf) (state : RV32Memory.Machine) : Prop :=
   let r := state.cpu.regs
   state.cpu.pc = 0x60062ea4 ∧ r 2 = top ∧ r 18 = lane index + 4 ∧ r 21 = stride index ∧
-  r 25 = Wipe.base ∧ r 26 = 2 * lane index ∧ PiLoop.Slots top state.data ∧
+  r 25 = Wipe.base ∧ r 26 = 2 * lane index ∧ RoundState.Pointers top state.data ∧
   RV32Word.load state.data (top + 28) = lane index ∧
   RV32Word.load state.data (top + 32) = lane index + 1 ∧ Frame.Represents state.data buf ∧
   r 24 = (piDst (lane index) <<< 3) + Wipe.base ∧
@@ -53,7 +53,7 @@ theorem advanceKept {fetch : Fetch} (stores : PiStores.Code fetch) (back : PiBac
     {index : Lane} {buf : Buf} {mid : RV32Memory.Machine} (ready : Ready (sp regs) index buf mid) :
     ∃ final, RV32Memory.run fetch allowed 75 mid = some final ∧ RoundKeep.Kept (sp regs) mid.data final.data ∧
       final.cpu.pc = (if lane index = 24 then 0x60063910 else 0x60062f34) ∧
-      PiLoop.Counters (sp regs) (lane index + 1) final.cpu.regs ∧ PiLoop.Slots (sp regs) final.data ∧
+      PiLoop.Counters (sp regs) (lane index + 1) final.cpu.regs ∧ RoundState.Pointers (sp regs) final.data ∧
       Frame.Represents final.data (st buf (25 + piDst (lane index))
         (rotF (theta buf (lane index) (PiView.bound index)) (rhoF (lane index)))
         (piDst_lt _ (PiView.bound index))) := by
@@ -91,8 +91,8 @@ theorem advanceKept {fetch : Fetch} (stores : PiStores.Code fetch) (back : PiBac
       rw [count18]; exact (counts index).2.2.1
     · change mid.cpu.regs 26 + 2 = _
       rw [twice]; exact (counts index).2.2.2
-  · change PiLoop.Slots (sp regs) data
-    unfold PiLoop.Slots at slots ⊢
+  · change RoundState.Pointers (sp regs) data
+    unfold RoundState.Pointers at slots ⊢
     simpa (disch := decide) only [kept] using slots
   · have bytes : data = LoopStoreValue.written mid.data (25 + piDst (lane index))
         (mid.cpu.regs 12) (mid.cpu.regs 8) := by
@@ -118,7 +118,7 @@ theorem advance {fetch : Fetch} (stores : PiStores.Code fetch) (back : PiBack.Co
     {index : Lane} {buf : Buf} {mid : RV32Memory.Machine} (ready : Ready (sp regs) index buf mid) :
     ∃ final, RV32Memory.run fetch allowed 75 mid = some final ∧
       final.cpu.pc = (if lane index = 24 then 0x60063910 else 0x60062f34) ∧
-      PiLoop.Counters (sp regs) (lane index + 1) final.cpu.regs ∧ PiLoop.Slots (sp regs) final.data ∧
+      PiLoop.Counters (sp regs) (lane index + 1) final.cpu.regs ∧ RoundState.Pointers (sp regs) final.data ∧
       Frame.Represents final.data (st buf (25 + piDst (lane index))
         (rotF (theta buf (lane index) (PiView.bound index)) (rhoF (lane index)))
         (piDst_lt _ (PiView.bound index))) := by

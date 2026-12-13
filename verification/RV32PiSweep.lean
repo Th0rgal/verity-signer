@@ -28,16 +28,16 @@ def updateLane (buf : Buf) (index : Lane) :=
     (piDst_lt _ (PiView.bound index))
 
 def Exit (top : UInt32) (buf : Buf) (final : Machine) :=
-  final.cpu.pc = 0x60063910 ∧ PiLoop.Counters top 25 final.cpu.regs ∧ PiLoop.Slots top final.data ∧
+  final.cpu.pc = 0x60063910 ∧ PiLoop.Counters top 25 final.cpu.regs ∧ RoundState.Pointers top final.data ∧
     Frame.Represents final.data buf
 
-theorem stepKept {fetch rom : Fetch} (code : Code fetch rom) {allowed : Writable}
+theorem step {fetch rom : Fetch} (code : Code fetch rom) {allowed : Writable}
     (safe : RhoTable.Protected allowed) (permits : Wipe.Permits allowed)
     {regs : Frame.Regs} (stack : Stack allowed regs) {index : Lane} {buf : Buf} {mid : Machine}
     (entry : PiLoop.Entry (sp regs) index buf mid) :
     ∃ steps final, mappedRun fetch rom allowed steps mid = some final ∧ RoundKeep.Kept (sp regs) mid.data final.data ∧
       final.cpu.pc = (if lane index = 24 then 0x60063910 else 0x60062f34) ∧
-      PiLoop.Counters (sp regs) (lane index + 1) final.cpu.regs ∧ PiLoop.Slots (sp regs) final.data ∧
+      PiLoop.Counters (sp regs) (lane index + 1) final.cpu.regs ∧ RoundState.Pointers (sp regs) final.data ∧
       Frame.Represents final.data (updateLane buf index) := by
   obtain ⟨first, start, keepFirst, loaded⟩ := PiFirst.advanceKept code.start.2 code.first code.runtime permits stack entry
   obtain ⟨count, selected, sweep, keepSweep, chosen⟩ := PiChosen.advanceKept code.reads code.runtime code.switch
@@ -52,24 +52,13 @@ theorem stepKept {fetch rom : Fetch} (code : Code fetch rom) {allowed : Writable
   exact ⟨_, final, (mapped_append header _).trans (lift_mapped body rom),
     RoundKeep.trans keepFirst (RoundKeep.trans keepSweep (RoundKeep.trans keepPack keepStore)), result⟩
 
-theorem step {fetch rom : Fetch} (code : Code fetch rom) {allowed : Writable}
-    (safe : RhoTable.Protected allowed) (permits : Wipe.Permits allowed)
-    {regs : Frame.Regs} (stack : Stack allowed regs) {index : Lane} {buf : Buf} {mid : Machine}
-    (entry : PiLoop.Entry (sp regs) index buf mid) :
-    ∃ steps final, mappedRun fetch rom allowed steps mid = some final ∧
-      final.cpu.pc = (if lane index = 24 then 0x60063910 else 0x60062f34) ∧
-      PiLoop.Counters (sp regs) (lane index + 1) final.cpu.regs ∧ PiLoop.Slots (sp regs) final.data ∧
-      Frame.Represents final.data (updateLane buf index) := by
-  obtain ⟨steps, final, ran, _, result⟩ := stepKept code safe permits stack entry
-  exact ⟨steps, final, ran, result⟩
-
-theorem refinesKept {fetch rom : Fetch} (code : Code fetch rom) {allowed : Writable}
+theorem refines {fetch rom : Fetch} (code : Code fetch rom) {allowed : Writable}
     (safe : RhoTable.Protected allowed) (permits : Wipe.Permits allowed)
     {regs : Frame.Regs} (stack : Stack allowed regs) {index : Lane} {buf : Buf} {mid : Machine}
     (entry : PiLoop.Entry (sp regs) index buf mid) :
     ∃ steps final, mappedRun fetch rom allowed steps mid = some final ∧ RoundKeep.Kept (sp regs) mid.data final.data ∧
       Exit (sp regs) (trp buf (lane index)) final := by
-  obtain ⟨steps, next, ran, keep, pc, counters, slots, rep⟩ := stepKept code safe permits stack entry
+  obtain ⟨steps, next, ran, keep, pc, counters, slots, rep⟩ := step code safe permits stack entry
   rw [trp, dite_eq_left (PiView.bound index)]
   change ∃ steps final, mappedRun fetch rom allowed steps mid = some final ∧
     RoundKeep.Kept (sp regs) mid.data final.data ∧ Exit (sp regs) (trp (updateLane buf index) (lane index + 1)) final
@@ -80,7 +69,7 @@ theorem refinesKept {fetch rom : Fetch} (code : Code fetch rom) {allowed : Writa
     rw [ite_eq_right (earlier index more)] at pc
     rw [← inc] at counters ⊢
     have subsequent : PiLoop.Entry (sp regs) succ (updateLane buf index) next := ⟨pc, counters, slots, rep⟩
-    obtain ⟨remaining, final, rest, tailKeep, done⟩ := refinesKept code safe permits stack subsequent
+    obtain ⟨remaining, final, rest, tailKeep, done⟩ := refines code safe permits stack subsequent
     exact ⟨_, final, (mapped_append ran remaining).trans rest, RoundKeep.trans keep tailKeep, done⟩
   · have last : ∀ i : Lane, ¬ i.val + 1 < 24 → lane i = 24 := by decide +kernel
     have eq := last index more
@@ -92,54 +81,21 @@ theorem refinesKept {fetch rom : Fetch} (code : Code fetch rom) {allowed : Writa
 termination_by 24 - index.val
 decreasing_by omega
 
-theorem refines {fetch rom : Fetch} (code : Code fetch rom) {allowed : Writable}
-    (safe : RhoTable.Protected allowed) (permits : Wipe.Permits allowed)
-    {regs : Frame.Regs} (stack : Stack allowed regs) {index : Lane} {buf : Buf} {mid : Machine}
-    (entry : PiLoop.Entry (sp regs) index buf mid) :
-    ∃ steps final, mappedRun fetch rom allowed steps mid = some final ∧
-      Exit (sp regs) (trp buf (lane index)) final := by
-  obtain ⟨steps, final, ran, _, result⟩ := refinesKept code safe permits stack entry
-  exact ⟨steps, final, ran, result⟩
-
-def resume (current : Buf) :=
-  let mixed := chiF current 0
-  LaneResume.afterPermute (roundsF (st mixed 0 (ld mixed 0 (by decide) ^^^ rcF 0) (by decide)) 1)
-
-def Ready (regs : Frame.Regs) (input : Buf) (final : Machine) :=
-  Exit (sp regs) (trp (ThetaWrite.written (RoundsStart.absorbed input)) 1) final ∧
-    resume (LaneResume.snapshot final.data) = keygenF input
-
-theorem advanceKept {fetch rom : Fetch} (code : Code fetch rom) {allowed : Writable}
-    (safe : RhoTable.Protected allowed) (permits : Wipe.Permits allowed)
-    {regs : Frame.Regs} (stack : Stack allowed regs) {input : Buf} {mid : Machine}
-    (ready : ThetaWrite.Ready regs input mid) :
-    ∃ steps final, mappedRun fetch rom allowed steps mid = some final ∧ Ready regs input final ∧
-      RoundKeep.Kept (sp regs) mid.data final.data := by
-  obtain ⟨initial, started, same, entry⟩ := PiLoop.enterData code.start.1 stack ready
-  obtain ⟨steps, final, ran, kept, exit⟩ := refinesKept code safe permits stack entry
-  obtain ⟨_, _, _, _, rep, keygen, _⟩ := ready
-  rw [same] at kept
-  refine ⟨_, final, (mapped_append (lift_mapped started rom) steps).trans ran, ⟨exit, ?_⟩, kept⟩
-  rw [LaneResume.recover rep] at keygen
-  rw [LaneResume.recover exit.2.2.2]
-  exact keygen
-
 theorem advance {fetch rom : Fetch} (code : Code fetch rom) {allowed : Writable}
     (safe : RhoTable.Protected allowed) (permits : Wipe.Permits allowed)
-    {regs : Frame.Regs} (stack : Stack allowed regs) {input : Buf} {mid : Machine}
+    {regs : Frame.Regs} (stack : Stack allowed regs) {input : RoundState.Input} {mid : Machine}
     (ready : ThetaWrite.Ready regs input mid) :
-    ∃ steps final, mappedRun fetch rom allowed steps mid = some final ∧ Ready regs input final := by
-  obtain ⟨steps, final, ran, result, _⟩ := advanceKept code safe permits stack ready
-  exact ⟨steps, final, ran, result⟩
+    ∃ steps final, mappedRun fetch rom allowed steps mid = some final ∧
+      Exit (sp regs) (trp input.buf 0) final ∧ RoundKeep.Kept (sp regs) mid.data final.data := by
+  obtain ⟨initial, started, same, entry⟩ := PiLoop.enter (allowed := allowed) code.start.1 ready
+  obtain ⟨steps, final, ran, kept, exit⟩ := refines code safe permits stack entry
+  rw [same] at kept
+  refine ⟨_, final, (mapped_append (lift_mapped started rom) steps).trans ran, ?_, kept⟩
+  rw [trp, dite_eq_left (by decide)]
+  exact exit
 
 end LeanKey.Machine.PiSweep
 
 #print axioms LeanKey.Machine.PiSweep.step
 #print axioms LeanKey.Machine.PiSweep.refines
 #print axioms LeanKey.Machine.PiSweep.advance
-
-#print axioms LeanKey.Machine.PiSweep.stepKept
-
-#print axioms LeanKey.Machine.PiSweep.refinesKept
-
-#print axioms LeanKey.Machine.PiSweep.advanceKept

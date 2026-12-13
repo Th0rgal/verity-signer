@@ -65,31 +65,7 @@ theorem refines {fetch : Fetch} (code : Code fetch) {allowed : Writable}
 termination_by 24 - index.val
 decreasing_by omega
 
-def resume (current : Buf) :=
-  LaneResume.afterPermute (roundsF (st current 0 (ld current 0 (by decide) ^^^ rcF 0) (by decide)) 1)
-
-def Linked (regs : Frame.Regs) (input : Buf) (final : Machine) :=
-  let scratch := trp (ThetaWrite.written (RoundsStart.absorbed input)) 1
-  ChiSave.Exit (sp regs) (chiF scratch 0) final ∧ ChiSpills.Saved (sp regs) final.data (chiF scratch 0) ∧
-    resume (LaneResume.snapshot final.data) = keygenF input
-
-theorem advance {fetch : Fetch} (code : Code fetch) {allowed : Writable}
-    (permits : Wipe.Permits allowed) {regs : Frame.Regs} (stack : Stack allowed regs)
-    {input : Buf} {mid : Machine} (ready : ChiWrite.Linked regs input mid) :
-    ∃ final, RV32Memory.run fetch allowed 9144 mid = some final ∧
-      Kept (sp regs) mid.data final.data ∧ Linked regs input final := by
-  obtain ⟨first, keygen⟩ := ready
-  obtain ⟨final, ran, kept, exit⟩ := refines code permits stack (initial first)
-  refine ⟨final, ran, kept, ?_, ChiSpills.recover stack first kept, ?_⟩
-  · rw [chiF, dite_eq_left (by decide)]
-    exact exit
-  obtain ⟨_, _, _, _, _, _, _, _, _, rep, _⟩ := first
-  rw [LaneResume.recover rep] at keygen
-  rw [LaneResume.recover exit.2.2.2.2]
-  exact keygen
-
 end LeanKey.Machine.ChiSweep
 
 #print axioms LeanKey.Machine.ChiSweep.step
 #print axioms LeanKey.Machine.ChiSweep.refines
-#print axioms LeanKey.Machine.ChiSweep.advance

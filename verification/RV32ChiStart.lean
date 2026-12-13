@@ -22,7 +22,7 @@ theorem computed {data : RV32Memory.Bytes} {buf : Buf} (rep : Frame.Represents d
 def Ready (top : UInt32) (buf : Buf) (final : RV32Memory.Machine) :=
   final.cpu.pc = 0x60063b3e ∧ final.cpu.regs 2 = top ∧ final.cpu.regs 24 = Wipe.base ∧
     final.cpu.regs 19 = Wipe.base + 215 ∧ pair (final.cpu.regs 8) (final.cpu.regs 9) = value buf ∧
-    PiLoop.Slots top final.data ∧ Frame.Represents final.data buf
+    RoundState.Pointers top final.data ∧ Frame.Represents final.data buf
 
 set_option maxRecDepth 4096 in
 theorem advance {fetch : Fetch} (code : ChiHead.Code fetch)

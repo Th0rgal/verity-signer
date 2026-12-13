@@ -17,7 +17,7 @@ def Ready (top : UInt32) (index : Lane) (buf : Buf) (state : RV32Memory.Machine)
   live 24 + ((word 352 + live 23) <<< 3) = Wipe.base + 8 * neighbor index 2 ∧
   LaneXor.pair (word 360) (word 356) = ld buf (25 + lane index) (bounds index).1 ∧
   word 364 = lane index + 1 ∧ word 368 = lane index + 2 ∧
-  PiLoop.Slots top state.data ∧ Frame.Represents state.data buf
+  RoundState.Pointers top state.data ∧ Frame.Represents state.data buf
 
 def Output (top : UInt32) (index : Lane) (buf : Buf) (state : RV32Memory.Machine) :=
   let live := state.cpu.regs
@@ -26,7 +26,7 @@ def Output (top : UInt32) (index : Lane) (buf : Buf) (state : RV32Memory.Machine
   live 23 = lane index + 27 ∧ live 24 = Wipe.base ∧
   LaneXor.pair (live 9) (live 8) = ChiEntry.value buf index ∧
   word 364 = lane index + 1 ∧ word 368 = lane index + 2 ∧
-  PiLoop.Slots top state.data ∧ Frame.Represents state.data buf
+  RoundState.Pointers top state.data ∧ Frame.Represents state.data buf
 
 private theorem byteBounds (n : UInt32) (fits : n < 50) (j : UInt32) (small : j < 8) :
     Wipe.base ≤ Wipe.base + (8 * n + j) ∧ Wipe.base + (8 * n + j) < Wipe.limit := by
@@ -91,7 +91,7 @@ theorem run {fetch : Fetch} (left : ChiLeft.Code fetch) (code : ChiCurrent.Code 
   have slot (off : UInt32) (apart : ∀ i j : Fin 4, XorFrame.byteOffset off i ≠ XorFrame.byteOffset 352 j) :
       RV32Word.load saved (sp regs + off) = RV32Word.load data (sp regs + off) :=
     XorFrame.load_other _ _ _ _ _ apart
-  have finalSlots : PiLoop.Slots (sp regs) saved :=
+  have finalSlots : RoundState.Pointers (sp regs) saved :=
     ⟨(kept 20 (by decide)).trans slots.1, (kept 24 (by decide)).trans slots.2.1,
      (kept 372 (by decide)).trans slots.2.2.1, (kept 376 (by decide)).trans slots.2.2.2⟩
   refine ⟨rfl, top'.trans midTop, ptr'.trans (x19.trans pointer), ?_, count'.trans (x18.trans count),

@@ -15,7 +15,7 @@ def Entry (top : UInt32) (index : Lane) (buf : Buf) (state : RV32Memory.Machine)
   let live := state.cpu.regs
   state.cpu.pc = 0x60063bfc ∧ live 2 = top ∧ live 24 = Wipe.base ∧ live 19 = ptr index ∧
     live 9 = lane index ∧ live 12 = live 9 + 2 ∧ live 13 = live 9 + 1 ∧
-    live 23 = live 9 + 27 ∧ PiLoop.Slots top state.data ∧ Frame.Represents state.data buf
+    live 23 = live 9 + 27 ∧ RoundState.Pointers top state.data ∧ Frame.Represents state.data buf
 
 theorem initial {top : UInt32} {buf : Buf} {state : RV32Memory.Machine}
     (ready : ChiWrite.Ready top buf state) : Entry top 0 (ChiWrite.written buf) state := by

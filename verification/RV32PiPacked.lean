@@ -12,7 +12,7 @@ def Ready (top : UInt32) (index : Lane) (buf : Buf) (final : RV32Memory.Machine)
   live 25 = lane index + 4 ∧ live 26 = 2 * lane index ∧ live 24 = piDst (lane index) ∧
   live 27 = (rhoF (lane index)).toUInt32 ∧ live 13 = (live 27 <<< 26) >>> 31 ∧
   live 10 = live 12 ∧ LaneXor.pair (live 11) (live 12) = theta buf (lane index) (PiView.bound index) ∧
-  PiLoop.Slots top final.data ∧ RV32Word.load final.data (top + 28) = lane index ∧
+  RoundState.Pointers top final.data ∧ RV32Word.load final.data (top + 28) = lane index ∧
   RV32Word.load final.data (top + 32) = lane index + 1 ∧ Frame.Represents final.data buf
 
 set_option maxRecDepth 4096 in
@@ -61,8 +61,8 @@ theorem advanceKept {fetch : Fetch} (dest : PiIndex.Code fetch) (gate : PiGate.C
     leftKept.trans leftEq, twiceKept.trans twice, dstKept.trans dst, rotKept.trans rotation,
     flag.trans (congrArg (fun x : UInt32 => (x <<< 26) >>> 31) rotKept.symm), copy.trans hi.symm,
     (congrArg₂ LaneXor.pair lo hi).trans (PiView.computed represented index), ?_, ?_, ?_, ?_⟩
-  · change PiLoop.Slots _ data
-    unfold PiLoop.Slots at slots ⊢
+  · change RoundState.Pointers _ data
+    unfold RoundState.Pointers at slots ⊢
     simpa (disch := decide) only [data, PiGate.saved, top, XorFrame.load_other] using slots
   · change RV32Word.load data _ = _
     unfold data

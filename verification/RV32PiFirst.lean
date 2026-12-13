@@ -8,7 +8,7 @@ namespace LeanKey.Machine.PiFirst
 open LeanNative LeanNative.RV32Leaf LeanKey.Fast RoundsStack RhoPointers
 
 def Ready (top : UInt32) (index : Lane) (buf : Buf) (final : RV32Memory.Machine) : Prop :=
-  final.cpu.pc = 0x60062f74 ∧ Live index top 1 final.cpu.regs ∧ PiLoop.Slots top final.data ∧
+  final.cpu.pc = 0x60062f74 ∧ Live index top 1 final.cpu.regs ∧ RoundState.Pointers top final.data ∧
   Frame.Represents final.data buf ∧ RV32Word.load final.data (top + 368) =
     (final.data (Wipe.base + offset index 0)).toUInt32 ∧ final.cpu.regs 19 = 0xcccccccd ∧
   final.cpu.regs 23 = lane index + 1 ∧ final.cpu.regs 25 = lane index + 4 ∧
@@ -41,7 +41,7 @@ theorem advanceKept {fetch : Fetch} (body : RhoStart.BodyCode fetch) (first : Rh
     simp [Live, RhoByte.registers, Wipe.called, live, RhoStart.registers, RhoStart.bodyRegs,
       top, slots.2.2.1, current, step, count23, arena, count25, stride, left, right,
       RhoIndex.quotient, neg40, UInt32.mul_neg, show ¬64 < 1 by decide, show ¬23 < 1 by decide, show ¬48 < 1 by decide, show ¬8 < 1 by decide, show 1 ≤ 48 by decide, show 1 ≤ 87 by decide, show 1 ≤ 49 by decide, show 1 ≤ 86 by decide]
-  · unfold PiLoop.Slots at slots ⊢
+  · unfold RoundState.Pointers at slots ⊢
     simpa (disch := decide) only [XorFrame.load_other] using slots
   · intro pos fits
     exact (unchanged stack.apart (by decide) (Frame.arena_bound pos fits) _ _).trans (rep pos fits)

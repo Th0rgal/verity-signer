@@ -31,7 +31,8 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32ReadSlice', 'RV32ChiHead', 'RV32ChiHeadStoreCode', 'RV32ChiIndex',
                   'RV32ChiLow', 'RV32ChiHigh', 'RV32ChiCurrentCode', 'RV32ChiLeft',
                   'RV32ChiRight', 'RV32ChiTailCode', 'RV32IotaLoad', 'RV32IotaSwitch',
-                  'RV32IotaTable', 'RV32IotaCases', 'RV32IotaDefault', 'RV32IotaStoreCode']
+                  'RV32IotaTable', 'RV32IotaCases', 'RV32IotaDefault', 'RV32IotaStoreCode',
+                  'RV32RoundsReturn']
 
 ROUND_RANGES = [(0x6006244e, 0x6006248a, 'roundsFrame'),
                 (0x6006248e, 0x600624e4, 'roundsSetup'),
@@ -94,7 +95,8 @@ IOTA_RANGES = [(0x600624e4, 0x600624ec, 'IotaCases'), (0x600624ec, 0x6006258a, '
                (0x600640a8, 0x600640b2, 'IotaCases')]
 PERMUTATION_RANGES = (ROUND_RANGES + COLUMN_RANGES + BYTE_RANGES + TAIL_RANGES + THETA_RANGES +
                       RHO_RANGES + RHO_READ_RANGES + RHO_LAYOUT_RANGES + SWITCH_RANGES + PI_RANGES +
-                      CHI_RANGES + IOTA_RANGES)
+                      CHI_RANGES + IOTA_RANGES + [(0x6006258a, 0x6006258e, 'roundsReturn'),
+                                                (0x600640b2, 0x600640ec, 'roundsReturn')])
 
 
 def indexed_proof(namespace, ranges):
@@ -207,7 +209,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32FirstRound\n'
+        imports += 'import verification.RV32Permutation\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -330,6 +332,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
         certificates['RhoTable'] = ('RhoTable.Table linkedROM', 'decide +kernel')
         certificates['IotaTable'] = ('IotaTable.Table linkedROM', 'decide +kernel')
         certificates['IotaProtected'] = ('IotaTable.Protected Frame.sampleRam', 'decide +kernel')
+        certificates['roundsReturn'] = ('RoundsReturn.Code witness', 'decide +kernel')
         certificates['RhoFirst'] = ('RhoByte.First witness', 'decide +kernel')
         for site, (_, _, name) in enumerate(RHO_LAYOUT_RANGES, start=1):
             certificates[name] = (f'RhoLayout.Site witness {site}', 'decide +kernel')
@@ -552,7 +555,7 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        FirstRound.Linked regs input final ∨
+        Permutation.Linked regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   have stack := layout.prior
@@ -581,27 +584,9 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     have called := (RV32Memory.run_append through 3).trans call
     obtain ⟨entered, frame, ready⟩ := RoundsEntry.advance linked_roundsFrame stack args
     have pushed := (RV32Memory.run_append called 16).trans frame
-    obtain ⟨started, init, loaded⟩ := RoundsStart.advance linked_roundsSetup linked_roundsGate
-      linkedFirstLane.block.clear.runtime permits layout ready
-    have guarded := (RV32Memory.run_append pushed 41).trans init
-    obtain ⟨spilled, spill, laneReady⟩ := RoundsLane.advance linked_roundsRead linked_roundsPack
-      linkedFirstLane.block.clear.runtime permits layout loaded
-    have packedLane := (RV32Memory.run_append guarded 77).trans spill
-    obtain ⟨column, sweep, columnReady⟩ := RoundsColumn.advance linkedRoundsColumn
-      linkedFirstLane.block.clear.runtime permits layout laneReady
-    have swept := (RV32Memory.run_append packedLane 430).trans sweep
-    obtain ⟨bytes, saves, bytesReady⟩ := RoundsBytes.advance linkedRoundsBytes
-      linkedFirstLane.block.clear.runtime permits layout columnReady
-    have saved := (RV32Memory.run_append swept 270).trans saves
-    obtain ⟨loadedBytes, tail, theta⟩ := ThetaEntry.advance linked_roundsTailRead linked_roundsBox
-      linkedFirstLane.block.clear.runtime permits layout bytesReady
-    have readTail := (RV32Memory.run_append saved 125).trans tail
-    obtain ⟨rotated, rotate, parity⟩ := ThetaParity.advance linked_ThetaBlock linked_ThetaFinish
-      permits layout theta
-    have mixed := (RV32Memory.run_append readTail 103).trans rotate
-    obtain ⟨updated, write, scratch⟩ := ThetaWrite.advance linked_ThetaXor linked_ThetaStores
-      linkedFirstLane.block.clear.runtime permits layout parity
-    have written := (RV32Memory.run_append mixed 103).trans write
+    have thetaCode : RoundTheta.Code witness := ⟨linkedFirstLane.block.clear.runtime, linked_roundsGate,
+      linked_roundsRead, linked_roundsPack, linkedRoundsColumn, linkedRoundsBytes, linked_roundsTailRead,
+      linked_roundsBox, linked_ThetaBlock, linked_ThetaFinish, linked_ThetaXor, linked_ThetaStores⟩
     have piCode : PiSweep.Code witness linkedROM := ⟨linkedFirstLane.block.clear.runtime,
       linked_RhoStart, linked_RhoFirst, linkedRhoLayout, linked_RhoSwitch, linked_RhoCases,
       linked_RhoDefault, linked_RhoTable, linked_PiIndex, linked_PiGate, linked_PiBlock,
@@ -610,9 +595,11 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
       linked_ChiLow, linked_ChiHigh, linked_ChiCurrent, linked_ChiLeft, linked_ChiRight, linked_ChiTail⟩
     have iotaCode : IotaDispatch.Code witness linkedROM := ⟨linkedFirstLane.block.clear.runtime,
       linked_IotaLoad, linked_IotaSwitch, linked_IotaTable, linked_IotaCases, linked_IotaDefault⟩
-    obtain ⟨cost, final, roundRun, done⟩ := FirstRound.advance piCode linked_ChiHead linked_ChiHeadStores
-      chiCode iotaCode linked_IotaStores safe constants permits layout scratch
-    exact ⟨_, final, (RV32Memory.mapped_append (RV32Memory.lift_mapped written linkedROM) cost).trans roundRun,
+    have roundCode : Permutation.Code witness linkedROM := ⟨thetaCode, piCode, linked_ChiHead,
+      linked_ChiHeadStores, chiCode, iotaCode, linked_IotaStores⟩
+    obtain ⟨cost, final, roundRun, done⟩ := Permutation.advance linked_roundsSetup roundCode
+      linked_roundsReturn safe constants permits layout ready
+    exact ⟨_, final, (RV32Memory.mapped_append (RV32Memory.lift_mapped pushed linkedROM) cost).trans roundRun,
       .inl ⟨authorized, done⟩⟩
   · exact ⟨steps, mid, RV32Memory.lift_mapped ran linkedROM, .inr denied⟩
 open LeanNative LeanKey.Fast in
