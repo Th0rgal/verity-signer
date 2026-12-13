@@ -354,9 +354,14 @@ allows arbitrary overlap under sequential descending semantics. Separate
 machine proofs check both paired index windows of all four linked entries
 and reject 136 targeted mutations. At `b1713a8`, prologue and return checks
 raise that total to 160. Zero count returns in three steps. Valid nonempty
-entry reaches the first memory setup in 22 steps. Next compose the byte
-operations, loop edges and return with the source recurrence. This test ELF allocates
-its own arena and does not identify any live signer call site. The
+entry reaches the first memory setup in 22 steps. At `ba7e899`,
+`RV32PairIteration.linked` composes the byte operations, loop edges and
+return with the source recurrence. Replay now checks all four ordinary
+and reduced entries through return for every in-bounds count, with 228
+targeted mutations and a separate XOR-to-OR counterexample. This test ELF
+allocates its own arena and does not identify any live signer call site.
+Next: probe actual SHA-256 and Keccak word operations, and extend the
+validator using the first observed unsupported schedules. The
 standalone helper review led to `91b0976`: valid-input permission failure
 is characterized exactly, distinct from guard rejection. The runtime replay
 now checks a represented 65,536-byte array at its final byte, a denied store
@@ -374,6 +379,7 @@ lake build LeanNative.Proofs.AxiomAudit lean-native
 .lake/build/bin/lean-native lint
 python3 -B scripts/check_rv32_buffers.py --no-build --fold --mutations
 python3 -B scripts/check_rv32_buffers.py --no-build --write-loop --mutations
+python3 -B scripts/check_rv32_pair_arena.py
 python3 -B scripts/check_rv32_buffers.py --no-build --xor --mutations
 python3 -B scripts/check_rv32_calls.py --no-build --mutations
 python3 -B scripts/check_rv32_calls.py --no-build --nested --mutations

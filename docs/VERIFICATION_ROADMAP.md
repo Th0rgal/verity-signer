@@ -64,7 +64,19 @@ and `indices` separately establish count and address arithmetic on linked
 RV32IM test ELF `a55a6ebfb128e23cb7cede7b7d0f033f8c9cbed45ca9b67b89d08e57b9ca0f22`.
 `b1713a8` connects valid entry to the first window, proves empty return
 and shows a nonempty wrong-base call reaches the final word without
-executing it. Nonempty whole-loop refinement remains open.
+executing it. At `ba7e899`, `RV32PairIteration.linked` proves execution
+from ABI entry through masked return for both ordinary and reduced symbols
+of `Arena.copy` and `Arena.xorBytes`. It derives the single-step iteration
+law from the accepted bytes and models overlap as descending sequential
+updates. Assumptions: represented 64 KiB arena, correct paired arguments,
+bounded slices, visited permissions and loaded code. It preserves registers
+outside the temporary set, memory outside the destination, and code backing
+if supplied. This is not a denied-access, first-exit, loader or Sail theorem.
+Replay rejects 228 targeted mutations. For `[1,2,3]` and a two-byte transfer
+from offset 1 to 0, the linked copy produces `[3,3,3]`; XOR yields `[0,1,3]`
+and the first-iteration OR mutant yields `[2,3,3]`. Independent review of
+this revision is pending. Astra passed the earlier bounded `Fast.copyLoop`
+at `898b2b9` and `25b2c77`, including 14 independent boundary probes.
 The independent
 [host cost replay](../receipts/host/signature-cost.md) checks the public capture,
 not the authorization path or silicon clocks.
