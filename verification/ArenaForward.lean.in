@@ -1,15 +1,3 @@
-def copyKernel : RV32ForwardBytes.Kernel Fast.Buf where
-  view := Fast.Buf.data
-  step := fun buf src dst => Fast.store buf dst (Fast.load buf src)
-  loop := Fast.copyLoop
-  byte := by
-    intro buf src dst hs hd
-    rw [store_eq, load_eq, lookup, dite_eq_left hs, update, dite_eq_left hd]
-  unfoldLoop := by
-    intro buf src dst len index
-    rw [Fast.copyLoop]
-    split <;> simp_all
-
 theorem copy_source (buf : Fast.Buf) (src dst len index : UInt32) {data : Bytes} {base : UInt32}
     (initial : Represents data base buf.data)
     (srcEnd : src.toNat + len.toNat ≤ 65536) (dstEnd : dst.toNat + len.toNat ≤ 65536) :

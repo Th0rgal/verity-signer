@@ -29,9 +29,12 @@ link exporting the outer caller. `RV32RangeGuard.accepts_iff` proves its
 subtraction guard equivalent to natural bounds. `linked_reject` proves the
 single flag update on invalid input and `linked_empty` proves no change on
 valid empty input. At `f645701`, `linked_pair` covers the nonempty loop body
-from an established cursor up to the exit jump. Entry and return composition,
-permission faults and the live
-firmware link remain open. The older separated descending XOR validator still requires the
+from an established cursor up to the exit jump. At `51b33d5`, the new
+`linked_all` discharges that invariant from entry and combines all ranges
+on the same link. The paired schedule takes 27 instructions for one byte
+and `32 + 11 * (length - 1)` for longer copies. These are not silicon timings.
+Permission faults and the live firmware link remain open. The older
+separated descending XOR validator still requires the
 supported load order; Carbon reproduced rejection of the unhoisted variant.
 The independent
 [host cost replay](../receipts/host/signature-cost.md) checks the public capture,

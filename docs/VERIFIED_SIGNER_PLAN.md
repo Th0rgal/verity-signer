@@ -316,8 +316,17 @@ with an altered store. Strict kernel and cone checks pass; reviews pending.
 With `f645701`, the same replay also checks `linked_pair` against the
 inlined two-cursor body using the same induction as the previous Work link.
 It rejects 36 body mutations and proves 11 instructions per remaining byte,
-given a cursor at the loop header. Next establish this cursor from entry,
-including the peeled first byte, and connect both nonempty returns. The
+given a cursor at the loop header. At `51b33d5`, `Kernel.loaded_pair_entry`
+derives the cursor and proves both nonempty returns. `LeanKey.CheckedRange.linked_all`
+now connects `Fast.copy` on all UInt32 arguments to this single test link.
+It requires the represented arena, ABI pointer, loaded instruction mapping
+and only the applicable permissions: visited reads and writes for valid
+ranges or the flag write otherwise. It specifies exact sequential memory,
+including overlap, and the masked return. The replay rejects 164 bit-zero
+mutations in executed regions and kernel-checks a three-byte overlapping
+copy. Other bytes are pinned by the digest, not claimed executed. The
+two Work links share source equations in `verification/ArenaSource.lean.in`.
+Next validate paired-register index windows and broaden byte kernels. The
 standalone helper review also calls for explicit denied-access outcomes,
 source rejection traces, and code-backing and control-flow evidence.
 No proof here covers the firmware's own link, loader or hardware behavior.

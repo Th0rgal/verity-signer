@@ -46,6 +46,7 @@ def replay(elf):
              'import LeanNative.Semantics.RV32ArenaUpdate', 'import LeanNative.Semantics.RV32ForwardEntry',
              'import LeanNative.Proofs.AxiomCone',
              'namespace LeanKey.CheckedLookup', extract_definitions(elf, [NAME, STORE, LOOP], None),
+             (ROOT / 'verification/ArenaSource.lean.in').read_text(),
              (ROOT / 'verification/ArenaLookup.lean.in').read_text(),
              (ROOT / 'verification/ArenaUpdate.lean.in').read_text(),
              (ROOT / 'verification/ArenaForward.lean.in').read_text()]

@@ -45,6 +45,59 @@ theorem linked_empty (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast
   rw [Fast.copy, ite_eq_left allowed, empty, Fast.copyLoop, dite_eq_right (by decide)]
   exact initial
 
+open RV32ForwardBytes
+
+theorem linked_all (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
+    (buf : Fast.Buf) (initial : Represents data 0x40000 buf.data) (ptr : regs 10 = 0x40000)
+    (readable writable : Writable)
+    (access : if Fits 65536 (regs 11) (regs 12) (regs 13) then
+        ∀ pos : UInt32, pos < regs 13 → readable (0x40000 + (regs 11 + pos)) = true ∧
+          writable (0x40000 + (regs 12 + pos)) = true
+      else writable (0x40000 + 646) = true) :
+    let valid := Fits 65536 (regs 11) (regs 12) (regs 13)
+    let count := if valid then (if regs 13 = 0 then 11 else pairFuel (regs 13))
+      else steps 65536 (regs 11) (regs 12) (regs 13) + 6
+    ∃ final : Machine, RV32Permissions.run fetch readable writable count
+      ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, data⟩ = some final ∧ final.cpu.pc = regs 1 &&& 0xfffffffe ∧
+      final.cpu.read 10 = 0x40000 ∧
+      Represents final.data 0x40000 (Fast.copy buf (regs 11) (regs 12) (regs 13)).data ∧
+      final.data = if valid then forward data 0x40000 (regs 11) (regs 12) 0 (regs 13).toNat
+        else put data (0x40000 + 646) 1 := by
+  dsimp only
+  by_cases valid : Fits 65536 (regs 11) (regs 12) (regs 13)
+  · rw [ite_eq_left valid] at access
+    simp only [ite_eq_left valid]
+    by_cases empty : regs 13 = 0
+    · obtain ⟨out, ran, link, base, same, result⟩ := linked_empty loaded buf initial ptr valid empty readable writable
+      rw [ite_eq_left empty]
+      exact ⟨out, ran, link, base, result, by rw [empty, UInt32.toNat_zero, forward, same]⟩
+    have range : Range 0x40000 (regs 11) (regs 12) 0 (regs 13) 16 readable writable :=
+      ⟨valid.1, valid.2, fun pos _ below => access pos below⟩
+    have body : checkPairImage l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes 0x40000 0x40000 0 16 = true := by
+      decide +kernel
+    have more : 0 < regs 13 := by
+      have ne := mt UInt32.toNat_inj.mp empty
+      rw [UInt32.lt_iff_toNat_lt, UInt32.toNat_zero]; rw [UInt32.toNat_zero] at ne; omega
+    obtain ⟨out, ran, link, base, _, result, memory⟩ := copyKernel.loaded_pair_entry buf body loaded ptr initial
+      buf.size_eq range more
+    have allowed := (accepts_iff 65536 (regs 11) (regs 12) (regs 13)).mpr valid
+    unfold RV32RangeGuard.accepts at allowed
+    rw [ite_eq_right empty, Fast.copy, ite_eq_left allowed]
+    exact ⟨out, ran, link, base, result, memory⟩
+  · rw [ite_eq_right valid] at access
+    simp only [ite_eq_right valid]
+    obtain ⟨out, ran, link, frame, memory, result⟩ := linked_reject loaded buf initial ptr valid access readable
+    exact ⟨out, ran, link, by rw [State.read, frame]; exact ptr, result, memory⟩
+
+theorem overlap :
+    let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 12 then 1
+      else if reg = 13 then 3 else 0
+    let code := image l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes
+    (RV32Permissions.run code (fun _ => true) (fun _ => true) (pairFuel 3)
+      ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, fun address => if address = 0x40000 then 42 else 7⟩).map
+      (fun final => (final.cpu.pc, final.data 0x40001, final.data 0x40002, final.data 0x40003)) =
+        some (0, 42, 42, 42) := by decide +kernel
+
 theorem overflow_rejected :
     let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 11 then 0xffffffff
       else if reg = 13 then 2 else 0
