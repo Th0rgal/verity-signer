@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 232" width="880" height="232" role="img" aria-labelledby="lk-title">
-  <title id="lk-title">LeanKey: Formally Verified Lean 4 and RISC-V Machine Code on Optically Inspectable Baochip-1x Silicon</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 232" width="880" height="232" role="img" aria-labelledby="vs-title">
+  <title id="vs-title">verity-signer: Formally Verified Lean 4 and RISC-V Machine Code on Optically Inspectable Baochip-1x Silicon</title>
   <style>
     :root {
       --bg: #F5F6F8;
