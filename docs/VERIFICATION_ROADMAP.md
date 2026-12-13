@@ -116,6 +116,20 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   proofs also cover zero fill given their entry registers and stack permissions.
   `check_upstream.sh --rv32` specializes the dispatcher to the ELF fetch witness.
   This still trusts extraction, loading and the partial RV32 model.
+* [First lane stores](../verification/RV32WriteLane.lean): each of the eight
+  byte destinations follows from a prior stack spill. The 86 instructions
+  update exactly the bytes specified by `Fast.st`, leave the pointer words
+  intact and reach `0x60064760`. [Loop entry](../verification/RV32LoopEntry.lean)
+  then reaches `0x60064942` with one lane complete, 16 left, a 72-byte input,
+  final-block flag 1 and tag 31. The index, tag and pointers are derived,
+  not supplied by the caller.
+* [Source continuation](../verification/RV32LaneResume.lean): `snapshot` reads
+  the 65,536 arena bytes of a modeled memory, not the original Lean input.
+  `linkedDispatch` proves that on the authorized branch, running `resume` on
+  that snapshot produces `keygenF input`. `resume` starts with lane 1, then
+  finishes the sponge and key generation in Lean. `signing` connects this
+  construction after the stores to upstream keygen and signing. This does
+  **not** substitute a Lean continuation for a proof of native execution.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -186,8 +200,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen from `0x600646ba` through the eight
-   stores. Prove the spilled domain tag for later lanes. Cover alternate
+   the outer caller ABI. Continue keygen at `0x60064942` through the optimized
+   loop for lanes 1 to 16. Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`
    to its return. Cover

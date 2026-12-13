@@ -511,6 +511,38 @@ The validator rejected a changed instruction byte at each of the 61 packing
 sites. A separate targeted `bind_frame` run rejected all 25 mutations of the
 jump and the XOR block. Both sets are now part of the full mutation script.
 
+### Lane zero written, remaining work expressed as a Lean continuation
+
+`WriteLane.run` covers eight calls to the boxed-value helper, eight stack
+reloads, eight stores and six shifts, including the compressed shift by 24.
+`LanePointers.live` derives each pointer from the earlier spills. `WriteStep.one`
+shows that the write cannot corrupt the remaining pointers. `StoreValue.refines`
+connects both 32-bit halves to `Fast.st` at lane zero. The low and high halves
+are arbitrary in the byte-splitting proof. The first-lane dispatcher replay
+reached `0x60064760` and passed 341 audited roots with `LaneResume.signing`.
+
+`LoopEntry.advance` takes 14 more steps to `0x60064942`. The setup reuses
+`sp + 44` for the arena base after consuming that state byte. Stack words
+at 48, 52, 76 and 120 retain tag 31, flag 1, offset 0 and length 72.
+The signed relative counter starts at `0xfffffff0`. `LaneResume.recover`
+proves that reconstructing the arena from modeled memory loses no bytes.
+The mathematical continuation begins at lane 1. It is not executed by the
+fixture proof and is not part of the firmware.
+
+`bash scripts/check_upstream.sh --rv32` checked 348 roots through loop entry
+on the original pin. Six separately checked `RV32LoopMask` roots are now
+included for the next replay. These algebraic lemmas relate wrapping offset
+arithmetic to the domain and terminal bytes, not yet to loop instructions.
+All reported roots stayed within `propext` and `Quot.sound`.
+
+The full validator through packing rejected 369 mutations. Targeted runs of
+the same certificate checker rejected the next 25 jump/XOR, 54 write/shift
+and 14 loop gate/setup mutations. These sets are included in the script.
+No device operation was attempted. The fetched main revisions of the three
+upstreams still match `a6d1db6`, `b393177` and `c1fe38d` respectively for
+lean-sphincs, lean-native and turbo-lean. PR 232 had a passing triage check
+only, not a hosted proof audit. No reviewer approval is inferred.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

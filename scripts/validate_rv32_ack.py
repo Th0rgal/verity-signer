@@ -17,9 +17,11 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32SecondGate', 'RV32ThirdGate', 'RV32FourthGate', 'RV32FifthGate',
                   'RV32SixthGate', 'RV32SixthLoad', 'RV32SeventhGate',
                   'RV32SeventhLoad', 'RV32EighthGate', 'RV32EighthLoad', 'RV32PadHead',
-                  'RV32PackBlock', 'RV32LaneXor']
+                  'RV32PackBlock', 'RV32LaneXor', 'RV32LaneWrite', 'RV32WriteCode', 'RV32WriteShifts',
+                  'RV32LoopGate', 'RV32LoopSetup']
 
-TAIL_MODULES = ('SeventhGate', 'SeventhLoad', 'EighthGate', 'EighthLoad', 'PadHead', 'PackBlock', 'LaneXor')
+TAIL_MODULES = ('SeventhGate', 'SeventhLoad', 'EighthGate', 'EighthLoad', 'PadHead',
+                'PackBlock', 'LaneXor', 'WriteLane', 'WriteShifts', 'LoopGate', 'LoopSetup')
 
 
 def check_axioms(output, roots):
@@ -114,7 +116,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32XorValue\n'
+        imports += 'import verification.RV32LoopEntry\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -424,7 +426,8 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.run witness allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        XorValue.Computed regs data input final ∨
+        LoopEntry.Ready (LaneDispatch.sp regs) 1 (LoopEntry.first input) final ∧
+        LaneResume.resume (LaneResume.snapshot final.data) = keygenF input ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   obtain ⟨steps, mid, ran, decision⟩ := EightBytes.dispatch linkedFirstLane linked_laneSweep
@@ -435,10 +438,17 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
   rcases decision with ⟨authorized, read⟩ | denied
   · obtain ⟨prepared, next, ready⟩ := PadValue.advance linked_PadHead stack read
     obtain ⟨packed, packing, result⟩ := PackValue.advance linked_PackBlock stack ready
-    obtain ⟨final, xorStep, computed⟩ := XorValue.advance linked_LaneXor stack result
+    obtain ⟨combined, xorStep, computed⟩ := XorValue.advance linked_LaneXor stack result
+    obtain ⟨written, stores, stored⟩ := WriteLane.advance linked_WriteLane linked_WriteShifts
+      linkedFirstLane.block.clear.runtime permits stack computed
+    obtain ⟨final, setup, loopReady, resumeKey, _⟩ := LoopEntry.advance linked_LoopGate
+      linked_LoopSetup stack stored
     have preparedRun := (RV32Memory.run_append ran 8).trans next
     have operands := (RV32Memory.run_append preparedRun 61).trans packing
-    exact ⟨_, final, (RV32Memory.run_append operands 25).trans xorStep, .inl ⟨authorized, computed⟩⟩
+    have lane := (RV32Memory.run_append operands 25).trans xorStep
+    have writtenRun := (RV32Memory.run_append lane 86).trans stores
+    exact ⟨_, final, (RV32Memory.run_append writtenRun 14).trans setup,
+      .inl ⟨authorized, loopReady, resumeKey⟩⟩
   · exact ⟨steps, mid, ran, .inr denied⟩
 example (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) : EightBytes.Stack Frame.sampleRam regs :=
   EightBytes.stack_witness regs top
@@ -507,7 +517,7 @@ def main():
     if addr_digest != digest or sign_digest != digest:
         raise SystemExit('ELF changed while extracting address or signF')
     keygen_prefix = keygen_body[:0x60070dd8 - keygen_pc]
-    xor_prefix = xor_body[:0x600646ba - xor_pc]
+    xor_prefix = xor_body[:0x60064792 - xor_pc]
     keygen = dict(xor_pc=xor_pc, xor_code=xor_prefix,
                   keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,
                   address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc,
@@ -554,7 +564,16 @@ def main():
                                         (0x60064494, 0x600644ac, 'PadHead'),
                                         (0x600644ac, 0x60064554, 'PackBlock'),
                                         (0x60064554, 0x60064556, 'LaneXor'),
-                                        (0x60064686, 0x600646ba, 'LaneXor')]:
+                                        (0x60064686, 0x600646ba, 'LaneXor'),
+                                        (0x600646ba, 0x600646cc, 'WriteLane'),
+                                        (0x600646cc, 0x600646d4, 'WriteShifts'),
+                                        (0x600646d4, 0x600646e6, 'WriteLane'),
+                                        (0x600646e6, 0x600646ee, 'WriteShifts'),
+                                        (0x600646ee, 0x60064700, 'WriteLane'),
+                                        (0x60064700, 0x60064706, 'WriteShifts'),
+                                        (0x60064706, 0x60064760, 'WriteLane'),
+                                        (0x60064760, 0x6006476c, 'LoopGate'),
+                                        (0x60064772, 0x60064792, 'LoopSetup')]:
             instruction_pc = start
             while instruction_pc < end:
                 input_mutants.append((instruction_pc, certificate))
