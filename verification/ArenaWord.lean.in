@@ -12,10 +12,29 @@ theorem source (buf : Fast.Buf) {data : Bytes} {base : UInt32} (initial : Repres
       base (Fast.put32 buf offset word).data := by
   exact stores.stream_represents buf initial (RV32CheckedStores.bigEndian offset word)
 
-def observe (offset : UInt32) (fuel : Nat) (positions : List UInt32) :=
+open RV32StoreTrace RV32CheckedStores RV32CopyRange
+
+theorem checked : bigEndianPlan.check l_LeanKey_Fast_put32PC l_LeanKey_Fast_put32Bytes 0x40000 policy 16 = true := by
+  decide +kernel
+
+theorem linked_word {fetch : Fetch} (loaded : Loaded fetch l_LeanKey_Fast_put32PC l_LeanKey_Fast_put32Bytes)
+    (buf : Fast.Buf) {data : Bytes} (initial : Represents data 0x40000 buf.data)
+    {regs : Reg → UInt32} (ptr : regs 10 = 0x40000) (readable writable : Writable)
+    (access : ∀ request ∈ bigEndian (regs 11) (regs 12), writable (0x40000 + (policy.resolve request).1) = true) :
+    ∃ final : Machine, RV32Permissions.run fetch readable writable (bigEndianPlan.fuel regs policy)
+      ⟨⟨l_LeanKey_Fast_put32PC, regs⟩, data⟩ = some final ∧ final.cpu.pc = regs 1 &&& 0xfffffffe ∧
+      final.cpu.read 10 = 0x40000 ∧ (∀ reg, temporary reg = false → final.cpu.regs reg = regs reg) ∧
+      Represents final.data 0x40000 (Fast.put32 buf (regs 11) (regs 12)).data ∧
+      final.data = (bigEndian (regs 11) (regs 12)).foldl (policy.apply 0x40000) data ∧
+      (CodeBacked fetch writable data → CodeBacked fetch writable final.data) := by
+  obtain ⟨out, ran, base, frame⟩ := Quad.loaded checked loaded ptr readable data access
+  exact ⟨_, ran, rfl, base, frame, source buf initial _ _, rfl, fun backed => RV32Permissions.code_preserved backed ran⟩
+
+def observe (offset : UInt32) (fuel : Nat) (positions : List UInt32)
+    (bytes : List UInt8 := l_LeanKey_Fast_put32Bytes) :=
   let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 11 then offset
     else if reg = 12 then 0x12345678 else if reg = 1 then 0x101 else 0
-  let code := image l_LeanKey_Fast_put32PC l_LeanKey_Fast_put32Bytes
+  let code := image l_LeanKey_Fast_put32PC bytes
   (RV32Permissions.run code (fun _ => false) (fun _ => true) fuel
     ⟨⟨l_LeanKey_Fast_put32PC, regs⟩, fun _ => 0⟩).map fun final =>
       (final.cpu.pc, final.cpu.read 10, positions.map fun pos => final.data (0x40000 + pos))
@@ -28,3 +47,6 @@ theorem partial_write : observe 65534 31 [65534, 65535, 646, 0] =
 
 theorem wrapped : observe 0xffffffff 33 [646, 0, 1, 2] =
     some (0x100, 0x40000, [1, 0x34, 0x56, 0x78]) := by decide +kernel
+
+theorem shift_required : observe 723 34 [723] (l_LeanKey_Fast_put32Bytes.modify 126 (· ^^^ 16)) =
+    some (0x100, 0x40000, [9]) := by decide +kernel

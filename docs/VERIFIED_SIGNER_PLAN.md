@@ -333,8 +333,15 @@ for all offsets and words. This operation is not atomic. An invalid byte
 sets the flag but does not stop later writes, and offsets wrap as UInt32.
 The separate ELF `d4905392594c1892cc41c8c53531134fc1016efd087851c97090abf0a6155dbd`
 has three kernel-reduced execution witnesses at offsets 723, 65534 and
-0xffffffff. These are not a universal linked theorem. Next connect checked
-word stores to machine execution and validate paired-register index windows. The
+0xffffffff. At `6c0e19f`, `LeanKey.CheckedWord.linked_word` also proves the
+loaded execution for all words and offsets under the ABI pointer, represented
+arena and resolved-target permissions. `RV32StoreTrace.Quad.loaded` checks
+all 16 outcomes, recovers the ordered writes and preserves non-temporaries.
+Code backing is preserved if established initially. The replay rejects 17
+mutations, including an altered shift whose wrong output is kernel-checked.
+The upstream `--packet --mutations` suite reuses the scanner on unrelated
+two-field encoders, rejecting 12 mutations. Neither ELF is the live signer.
+Next validate paired-register index windows and compose additional callers. The
 standalone helper review also calls for explicit denied-access outcomes,
 source rejection traces, and code-backing and control-flow evidence.
 No proof here covers the firmware's own link, loader or hardware behavior.
