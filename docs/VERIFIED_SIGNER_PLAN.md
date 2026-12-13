@@ -360,8 +360,16 @@ return with the source recurrence. Replay now checks all four ordinary
 and reduced entries through return for every in-bounds count, with 228
 targeted mutations and a separate XOR-to-OR counterexample. This test ELF
 allocates its own arena and does not identify any live signer call site.
-Next: probe actual SHA-256 and Keccak word operations, and extend the
-validator using the first observed unsupported schedules. The
+`f8f6f3a` validates curried `UInt32` leaves taking one through eight
+arguments. Seven linked functions include SHA-256 choice, majority and
+big sigma 1, plus Keccak word chi and parity. Replay with
+`python3 -B scripts/check_rv32_crypto_words.py` in lean-native. These are
+primitive operations, not a hash proof. Next: compose a round with memory,
+test independent rotate/shift schedules and prove the lane representation.
+`8e93cb1` adds width and first-exit control to standalone arena access.
+For `Fast.copy`, require destination separation from marker 646 before
+claiming sticky failure. Establish the discipline for all actual callers,
+including stores and sponge writes, before signing release acceptance. The
 standalone helper review led to `91b0976`: valid-input permission failure
 is characterized exactly, distinct from guard rejection. The runtime replay
 now checks a represented 65,536-byte array at its final byte, a denied store

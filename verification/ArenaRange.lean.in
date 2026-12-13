@@ -97,6 +97,49 @@ theorem linked_all (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast_c
     exact ⟨out, ran, link, by rw [State.read, frame]; exact ptr, frame ▸ exit_frame regs (some 1),
       fun backed => RV32Permissions.code_preserved backed ran, result, memory⟩
 
+theorem linked_flag (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
+    (buf : Fast.Buf) (initial : Represents data 0x40000 buf.data) (ptr : regs 10 = 0x40000)
+    (readable writable : Writable)
+    (access : if Fits 65536 (regs 11) (regs 12) (regs 13) then
+        ∀ pos : UInt32, pos < regs 13 → readable (0x40000 + (regs 11 + pos)) = true ∧
+          writable (0x40000 + (regs 12 + pos)) = true
+      else writable (0x40000 + 646) = true)
+    (separate : Fits 65536 (regs 11) (regs 12) (regs 13) →
+      (regs 12).toNat + (regs 13).toNat ≤ 646 ∨ 646 < (regs 12).toNat ∨ regs 13 = 0) :
+    let valid := Fits 65536 (regs 11) (regs 12) (regs 13)
+    let count := if valid then (if regs 13 = 0 then 11 else pairFuel (regs 13))
+      else steps 65536 (regs 11) (regs 12) (regs 13) + 6
+    ∃ final : Machine, RV32Permissions.run fetch readable writable count
+      ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, data⟩ = some final ∧
+      final.data (0x40000 + 646) = if valid then data (0x40000 + 646) else 1 := by
+  obtain ⟨out, ran, _, _, _, _, _, memory⟩ := linked_all loaded buf initial ptr readable writable access
+  refine ⟨out, ran, ?_⟩
+  rw [memory]
+  split
+  · rename_i valid
+    apply forward_frame
+    intro offset below equal
+    rw [UInt32.zero_add, UInt32.add_right_inj] at equal
+    have same := congrArg UInt32.toNat equal
+    rw [UInt32.toNat_add, UInt32.toNat_ofNat'] at same
+    have bound : (regs 12).toNat + (regs 13).toNat ≤ 65536 := valid.2
+    change 646 = _ at same
+    rcases separate valid with before | after | empty
+    · omega
+    · omega
+    · rw [empty, UInt32.toNat_zero] at below; omega
+  · simp [put]
+
+theorem flag_alias :
+    let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 12 then 646
+      else if reg = 13 then 1 else 0
+    let code := image l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes
+    let marked := put (fun _ => 0) (0x40000 + 646) 1
+    marked (0x40000 + 646) = 1 ∧
+      (RV32Permissions.run code (fun _ => true) (fun _ => true) (pairFuel 1)
+        ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, marked⟩).map
+        (fun final => (final.cpu.pc, final.data (0x40000 + 646))) = some (0, 0) := by decide +kernel
+
 theorem overlap :
     let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 12 then 1
       else if reg = 13 then 3 else 0

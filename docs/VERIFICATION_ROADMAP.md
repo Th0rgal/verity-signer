@@ -1,5 +1,29 @@
 # Verification roadmap
 
+Word ABI (`f8f6f3a`): `rv32_words` checks one to eight curried register
+arguments. Seven RV32IM leaves reach an aligned external link with unchanged
+data and preserved non-temporaries. The independent eight-input sum rejects
+a duplicated `a6` in place of `a7` by an execution counterexample. ELF
+`c4cfc074c5b89669b00869cc7fbacf62c4d1fec840af9f73c016a41bba11a4b9`
+is a separate offline fixture. No full SHA-256 or Keccak claim.
+
+Standalone runtime (`8e93cb1`): `scripts/check_arena_runtime.py` now derives
+RV32IM widths for both symbols. Given an external masked link, authorized
+access exits first at step 11. Rejection stays inside at offset 44. Initial
+code backing is preserved on success. These claims do not transfer to LTO
+callers: empty copies and out-of-range loads can bypass the pointer check.
+The standalone index uses two words, unlike the inlined `UInt32` offset.
+
+Carbon review of `51b33d5` also flagged marker aliasing. `linked_flag`
+specializes the linked copy result: rejected ranges set byte 646 to one;
+accepted copies preserve it if the destination excludes that byte. In
+`flag_alias`, copying one zero byte to 646 clears a previously set marker.
+`linked_store_flag` also gives the exact marker after `Fast.store`: one for
+invalid offsets, the supplied low byte at 646, unchanged everywhere else.
+Run `python3 -B scripts/check_arena_copy.py` and
+`python3 -B scripts/check_arena_lookup.py`. This is a caller obligation,
+not evidence of a reachable signer failure or a change to the live image.
+
 Carbon review follow-up (`4a15f8b` in lean-native): `reject_denied` and
 `reject_wrong_base` distinguish the invalid-range flag permission failure
 from reaching byte offset 236 without executing it. `linked_all` preserves

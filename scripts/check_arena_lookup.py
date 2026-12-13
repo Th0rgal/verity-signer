@@ -68,7 +68,7 @@ def replay(elf):
         proof.append(f'example : RV32ForwardBytes.checkImage {LOOP}PC '
                      f'({LOOP}Bytes.modify {offset} (· ^^^ 1)) 0x40000 0x40000 0 16 = '
                      f'{expected} := by decide +kernel')
-    roots = ['linked_load', 'fallback_required', 'linked_store', 'flag_position_required',
+    roots = ['linked_load', 'fallback_required', 'linked_store', 'linked_store_flag', 'flag_position_required',
              'copy_source', 'overlap_reads_prior_write', 'linked_copy', 'copy_operand_required', 'linked_overlap']
     proof.extend(['end LeanKey.CheckedLookup', axiom_guard(['LeanKey.CheckedLookup.' + name for name in roots])])
     check_work(elf, proof, ['load', 'store', 'copyLoop'])

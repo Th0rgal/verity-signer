@@ -14,6 +14,31 @@ theorem linked_store {fetch : Fetch} (loaded : Loaded fetch l_LeanKey_Fast_store
   simp only [← show buf.data.size = 65536 from buf.size_eq] at access ⊢
   exact update_correct checked loaded initial buf.size_eq (by rw [buf.size_eq]; decide) ptr readable writable access
 
+theorem linked_store_flag {fetch : Fetch} (loaded : Loaded fetch l_LeanKey_Fast_storePC l_LeanKey_Fast_storeBytes)
+    (buf : Fast.Buf) {data : Bytes} (initial : Represents data 0x40000 buf.data)
+    {regs : Reg → UInt32} (ptr : regs 10 = 0x40000) (readable writable : Writable)
+    (access : writable (0x40000 + (if (regs 11).toNat < 65536 then regs 11 else 646)) = true) :
+    ∃ final : Machine, RV32Permissions.run fetch readable writable 10 ⟨⟨l_LeanKey_Fast_storePC, regs⟩, data⟩ = some final ∧
+      final.data (0x40000 + 646) = if (regs 11).toNat < 65536 then
+        (if regs 11 = 646 then (regs 12).toUInt8 else data (0x40000 + 646)) else 1 := by
+  obtain ⟨out, ran, _, _, represented, frame, _⟩ := linked_store loaded buf initial ptr readable writable access
+  refine ⟨out, ran, ?_⟩
+  have flag := represented.byte 646 (by rw [Fast.Buf.size_eq]; decide)
+  rw [store_eq, update] at flag
+  by_cases inside : (regs 11).toNat < 65536
+  · rw [ite_eq_left inside] at frame ⊢
+    split
+    · rename_i same
+      rw [dite_eq_left (by rw [buf.size_eq]; exact inside), ByteArray.data_set, Array.getElem?_set] at flag
+      have index : (regs 11).toNat = 646 := by rw [same]; rfl
+      simp only [index, ↓reduceIte] at flag
+      exact (Option.some.inj flag).symm
+    · rename_i different
+      exact frame _ (fun eq => different ((UInt32.add_right_inj _).mp eq.symm))
+  · rw [ite_eq_right inside]
+    rw [dite_eq_right (by rw [buf.size_eq]; exact inside), ByteArray.data_set, Array.getElem?_set] at flag
+    exact (Option.some.inj flag).symm
+
 theorem flag_position_required :
     let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 11 then 65536 else 0
     let run := fun bytes =>
