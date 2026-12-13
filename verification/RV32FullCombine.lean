@@ -21,7 +21,7 @@ structure Input (block : Fin 5) (lane : UInt32) (buf : Buf) (regs : Frame.Regs) 
   live : FullPack.Live regs (FullBounds.byte block lane buf)
   saved : FullPack.Slots (FullPack.word regs data) (FullBounds.byte block lane buf)
 
-structure Output (block : Fin 5) (lane : UInt32) (buf : Buf) (regs : Frame.Regs) (data : RV32Memory.Bytes) : Prop where
+structure Output (block : Phase) (lane : UInt32) (buf : Buf) (regs : Frame.Regs) (data : RV32Memory.Bytes) : Prop where
   stack : regs 2 = top
   ptr : regs 18 = Wipe.base + (LeafFinal.src.off + FullEntry.position block lane)
   last : regs 19 = LoopWindow.lastAddr lane
@@ -29,7 +29,7 @@ structure Output (block : Fin 5) (lane : UInt32) (buf : Buf) (regs : Frame.Regs)
   remaining : regs 20 = 120 - 8 * (lane - 1)
   delta : regs 27 = FullEntry.position block lane - LeafFinal.src.len
   state : LoopXorValue.StateBytes regs (FullPack.word regs data) buf lane
-  joined : LoopXorValue.joined regs = lw buf LeafFinal.src 1 false (WholeRead.offset block) lane
+  joined : LoopXorValue.joined regs = lw buf LeafFinal.src 1 block.finalBlock block.offset lane
 
 theorem pack {fetch : Fetch} (code : FullPack.Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
     {block : Fin 5} {lane : UInt32} (active : lane < 17) {buf : Buf} {regs : Frame.Regs} {data : RV32Memory.Bytes}

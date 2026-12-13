@@ -977,6 +977,17 @@ then executes the permutation and resumes the caller. `FullBlocks.first`
 preserves bytes outside `LeafSeed.inner` relative to the cleared frame.
 The remaining eight bytes, padding and digest return are not executed here.
 
+### 2026-12-13: first leaf digest returned
+
+Fresh `bash scripts/check_upstream.sh --rv32`: 958 printed axiom reports,
+2,353 instruction mutations refuted. Same RAM-only layout and pins.
+`FullLoop.iterate` shares the 16-lane induction across full and final blocks.
+The final XOR takes 488 + 14 + 16 × 299 + 17 = 5,303 modeled instructions.
+`ResidualMask` rejects a SHAKE tag and a missing terminal bit for every
+input. The slice proof uses cancellation, not classical choice. The linked
+dispatcher reaches `0x6006a814` with the exact arena after the leaf sponge,
+including `[28648,28666)`. This is not a complete keygen or silicon result.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

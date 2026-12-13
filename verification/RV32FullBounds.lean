@@ -13,7 +13,7 @@ def byte (block : Fin 5) (lane : UInt32) (buf : Buf) (idx : Fin 8) :=
 
 theorem index (block : Fin 5) (lane offset : UInt32) :
     FullEntry.position block lane + (8 + offset) = WholeRead.offset block + (8 * lane + offset) := by
-  rw [FullEntry.position, UInt32.add_assoc, LoopRegion.index]
+  rw [FullEntry.position, FullEntry.Phase.offset, UInt32.add_assoc, LoopRegion.index]
 
 theorem inside (block : Fin 5) {lane : UInt32} (active : lane < 17) (idx : Fin 8) :
     FullEntry.position block lane + (8 + idx.val.toUInt32) < LeafFinal.src.len := by

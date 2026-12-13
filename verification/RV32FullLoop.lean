@@ -63,12 +63,19 @@ theorem step {fetch : Fetch} (code : Code fetch) {block : Fin 5} {lane : UInt32}
   have body := (RV32Memory.run_append combined 100).trans stores
   exact ⟨final, (RV32Memory.run_append body 11).trans tail, by rw [same]; exact LoopFrame.trans kept preserved, branch⟩
 
-theorem refines {fetch : Fetch} (code : Code fetch) {block : Fin 5} {lane : UInt32} (active : lane < 17)
-    {buf : Buf} {mid : Machine} (ready : Ready block lane buf mid) :
-    ∃ final, RV32Memory.run fetch LeafSeed.inner (369 * (17 - lane.toNat)) mid = some final ∧
-      Loop.Exit top (xorLanes LeafFinal.src 1 false (WholeRead.offset block) buf lane) final ∧
+def Iteration (fetch : Fetch) (phase : Phase) (cost : Nat) :=
+  ∀ {lane : UInt32} (active : lane < 17), 0 < lane → ∀ {buf : Buf} {mid : Machine}, Ready phase lane buf mid →
+    let updated := FullWrite.updated phase lane buf active
+    ∃ final, RV32Memory.run fetch LeafSeed.inner cost mid = some final ∧ LoopFrame.Kept top mid.data final.data ∧
+      (if lane < 16 then Ready phase (lane + 1) updated final else lane = 16 ∧ FullNext.Done updated final)
+
+theorem iterate {fetch : Fetch} {phase : Phase} {cost : Nat} (body : Iteration fetch phase cost)
+    {lane : UInt32} (active : lane < 17) (positive : 0 < lane)
+    {buf : Buf} {mid : Machine} (ready : Ready phase lane buf mid) :
+    ∃ final, RV32Memory.run fetch LeafSeed.inner (cost * (17 - lane.toNat)) mid = some final ∧
+      Loop.Exit top (xorLanes LeafFinal.src 1 phase.finalBlock phase.offset buf lane) final ∧
       LoopFrame.Kept top mid.data final.data := by
-  obtain ⟨next, ran, kept, branch⟩ := step code active ready
+  obtain ⟨next, ran, kept, branch⟩ := body active positive ready
   rw [xorLanes, dite_eq_left active]
   by_cases more : lane < 16
   · rw [ite_eq_left more] at branch
@@ -77,18 +84,28 @@ theorem refines {fetch : Fetch} (code : Code fetch) {block : Fin 5} {lane : UInt
       rw [UInt32.toNat_add]; change (lane.toNat + 1) % 4294967296 = _
       exact Nat.mod_eq_of_lt (by omega)
     have valid : lane + 1 < 17 := by change (lane + 1).toNat < 17; omega
-    obtain ⟨final, rest, exit, tailKept⟩ := refines code valid branch
-    rw [show 369 * (17 - lane.toNat) = 369 + 369 * (17 - (lane + 1).toNat) by omega]
+    have pos : 0 < lane + 1 := by change 0 < (lane + 1).toNat; omega
+    obtain ⟨final, rest, exit, tailKept⟩ := iterate body valid pos branch
+    rw [show 17 - lane.toNat = 1 + (17 - (lane + 1).toNat) by omega, Nat.mul_add, Nat.mul_one]
     exact ⟨final, (RV32Memory.run_append ran _).trans rest, exit, LoopFrame.trans kept tailKept⟩
   · rw [ite_eq_right more] at branch
     obtain ⟨rfl, exit⟩ := branch
-    rw [xorLanes, dite_eq_right (by decide)]
+    rw [xorLanes, dite_eq_right (by decide), show 17 - (16 : UInt32).toNat = 1 by decide, Nat.mul_one]
     exact ⟨next, ran, exit, kept⟩
 termination_by 17 - lane.toNat
 decreasing_by omega
+
+theorem refines {fetch : Fetch} (code : Code fetch) {block : Fin 5} {lane : UInt32} (active : lane < 17)
+    (positive : 0 < lane)
+    {buf : Buf} {mid : Machine} (ready : Ready block lane buf mid) :
+    ∃ final, RV32Memory.run fetch LeafSeed.inner (369 * (17 - lane.toNat)) mid = some final ∧
+      Loop.Exit top (xorLanes LeafFinal.src 1 false (WholeRead.offset block) buf lane) final ∧
+      LoopFrame.Kept top mid.data final.data := by
+  exact iterate (cost := 369) (fun valid _ => step code valid) active positive ready
 
 end LeanKey.Machine.FullLoop
 
 #print axioms LeanKey.Machine.FullLoop.read
 #print axioms LeanKey.Machine.FullLoop.step
+#print axioms LeanKey.Machine.FullLoop.iterate
 #print axioms LeanKey.Machine.FullLoop.refines

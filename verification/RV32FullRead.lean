@@ -7,10 +7,11 @@ namespace LeanKey.Machine.FullRead
 
 open LeanNative LeanNative.RV32Leaf LeanNative.RV32Memory LeanKey.Fast FullEntry
 
-def result (block : Fin 5) (lane : UInt32) (buf : Buf) (mid : Machine) : Machine :=
+def result (block : Phase) (lane : UInt32) (buf : Buf) (mid : Machine) : Machine :=
   let regs := LoopReadRegs.before lane buf mid
   let data := LoopReadSlots.before top lane buf mid
-  ⟨⟨0x60064ad4, LoopReadGate.registers regs data⟩, RV32Word.store data (top + 116) (FullEntry.position block lane)⟩
+  ⟨⟨if block.flag = 0 then 0x60064ad4 else 0x600649e8, LoopReadGate.registers regs data⟩,
+    RV32Word.store data (top + 116) (FullEntry.position block lane)⟩
 
 theorem access : LoopSweep.Access LeafSeed.inner top := by
   have valid : ∀ idx : Fin 8, (LoopByte.site idx).slot.all
@@ -20,14 +21,14 @@ theorem access : LoopSweep.Access LeafSeed.inner top := by
   rw [show (LoopByte.site idx).slot = some slot from member] at valid
   exact valid
 
-theorem flag {block : Fin 5} {lane : UInt32} {buf : Buf} {mid : Machine} (ready : Ready block lane buf mid) :
-    RV32Word.load (LoopReadSlots.before top lane buf mid) (top + 52) = 0 := by
+theorem flag {block : Phase} {lane : UInt32} {buf : Buf} {mid : Machine} (ready : Ready block lane buf mid) :
+    RV32Word.load (LoopReadSlots.before top lane buf mid) (top + 52) = block.flag := by
   simp (disch := decide +kernel) only [LoopReadSlots.before_eq, LoopReadStart.saved, ready.stack,
     XorFrame.load_other, ready.flag]
 
 theorem run {fetch : Fetch} (header : LoopReadStart.Code fetch) (loads : LoopByte.Layout fetch)
     (gate : LoopReadGate.Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
-    {block : Fin 5} {lane : UInt32} (active : lane < 17) {buf : Buf} {mid : Machine}
+    {block : Phase} {lane : UInt32} (active : lane < 17) {buf : Buf} {mid : Machine}
     (ready : Ready block lane buf mid) :
     let final := result block lane buf mid
     RV32Memory.run fetch LeafSeed.inner 88 mid = some final ∧ Frame.Represents final.data buf := by
@@ -42,8 +43,8 @@ theorem run {fetch : Fetch} (header : LoopReadStart.Code fetch) (loads : LoopByt
   have prior : before 25 = FullEntry.position block lane := ready.pos
   have branch := LoopReadGate.run gate LeafSeed.inner before data
     (by rw [stackEq]; unfold LoopReadGate.Access; decide +kernel)
-  have zero : RV32Word.load data (top + 52) = 0 := flag ready
-  rw [stackEq, zero, ite_eq_left rfl, LoopReadGate.saved, stackEq, prior] at branch
+  have mode : RV32Word.load data (top + 52) = block.flag := flag ready
+  rw [stackEq, mode, LoopReadGate.saved, stackEq, prior] at branch
   have through := (RV32Memory.run_append start 69).trans sweep
   refine ⟨(RV32Memory.run_append through 5).trans branch, ?_⟩
   intro pos fits

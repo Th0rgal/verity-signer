@@ -7,11 +7,11 @@ namespace LeanKey.Machine.FullWrite
 
 open LeanNative LeanNative.RV32Leaf LeanNative.RV32Memory LeanKey.Fast FullEntry
 
-def updated (block : Fin 5) (lane : UInt32) (buf : Buf) (active : lane < 17) :=
+def updated (block : Phase) (lane : UInt32) (buf : Buf) (active : lane < 17) :=
   let bound := UInt32.lt_trans active (by decide : (17 : UInt32) < 50)
-  st buf lane (ld buf lane bound ^^^ lw buf LeafFinal.src 1 false (WholeRead.offset block) lane) bound
+  st buf lane (ld buf lane bound ^^^ lw buf LeafFinal.src 1 block.finalBlock block.offset lane) bound
 
-structure Ready (block : Fin 5) (lane : UInt32) (buf : Buf) (mid : Machine) : Prop where
+structure Ready (block : Phase) (lane : UInt32) (buf : Buf) (mid : Machine) : Prop where
   pc : mid.cpu.pc = 0x60064928
   rep : Frame.Represents mid.data buf
   stack : mid.cpu.regs 2 = top
@@ -21,14 +21,15 @@ structure Ready (block : Fin 5) (lane : UInt32) (buf : Buf) (mid : Machine) : Pr
   remaining : mid.cpu.regs 20 = 120 - 8 * (lane - 1)
   delta : mid.cpu.regs 27 = FullEntry.position block lane - LeafFinal.src.len
   base : RV32Word.load mid.data (top + 44) = Wipe.base
-  flag : RV32Word.load mid.data (top + 52) = 0
+  tag : RV32Word.load mid.data (top + 48) = 1
+  flag : RV32Word.load mid.data (top + 52) = block.flag
   start : RV32Word.load mid.data (top + 76) = 0
   size : RV32Word.load mid.data (top + 120) = LeafFinal.src.len
   last : RV32Word.load mid.data (top + 100) = LoopWindow.lastAddr lane
   pos : RV32Word.load mid.data (top + 116) = FullEntry.position block lane
 
 theorem advance {fetch : Fetch} (xorCode : LoopXor.Code fetch) (code : LoopStores.Code fetch)
-    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {block : Fin 5} {lane : UInt32} (active : lane < 17)
+    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {block : Phase} {lane : UInt32} (active : lane < 17)
     {buf : Buf} {regs : Frame.Regs} {data : RV32Memory.Bytes} (rep : Frame.Represents data buf)
     (slots : FullLive.Slots block lane buf data) (out : FullCombine.Output block lane buf regs data) :
     ∃ final, RV32Memory.run fetch LeafSeed.inner 100 ⟨⟨0x6006485c, regs⟩, data⟩ = some final ∧
@@ -52,7 +53,7 @@ theorem advance {fetch : Fetch} (xorCode : LoopXor.Code fetch) (code : LoopStore
   rw [value] at represented
   refine ⟨_, (RV32Memory.run_append step 78).trans ran, ?_, fun slot _ hi => same slot hi⟩
   refine ⟨rfl, represented, sp.trans out.stack, count, out.ptr, out.src, out.remaining, out.delta,
-    ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp (disch := decide) only [same, slots.base, slots.flag, slots.start,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp (disch := decide) only [same, slots.base, slots.tag, slots.flag, slots.start,
       slots.len, slots.last, slots.pos]
 
 end LeanKey.Machine.FullWrite

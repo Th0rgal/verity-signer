@@ -48,7 +48,7 @@ theorem advance {fetch : Fetch} (gate : LoopGate.Code fetch) (setup : LoopSetup.
     ∃ final, RV32Memory.run fetch LeafSeed.inner 5935 mid = some final ∧
       Returned origin (xorLanes LeafFinal.src 1 false (WholeRead.offset block) buf 0) final := by
   obtain ⟨start, enter, ready, memory⟩ := FullEntry.advance gate setup args stack stored
-  obtain ⟨exit, loopRun, ⟨pc, rep, sp, base⟩, saved⟩ := FullLoop.refines code (by decide) ready
+  obtain ⟨exit, loopRun, ⟨pc, rep, sp, base⟩, saved⟩ := FullLoop.refines code (by decide) (by decide) ready
   rw [memory] at saved
   have preserve := LoopFrame.trans (kept args stack stored) saved
   have frame := XorFrame.saved_intact origin.cpu.regs origin.data

@@ -212,7 +212,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32WotsComplete\nimport verification.RV32FullBlocks\n'
+        imports += 'import verification.RV32WotsComplete\nimport verification.RV32LeafDigest\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -722,7 +722,7 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM Frame.sampleRam steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        FullBlocks.Reached regs input final ∨
+        LeafDigest.Returned regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   obtain ⟨layout, outside⟩ := SpongeScope.witness regs top
@@ -800,8 +800,19 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     obtain ⟨count, partialEntry, blocks, result⟩ := FullBlocks.first ⟨block, linked_WholeRoundsCode,
       linkedSqueeze.restart, linked_WholeBackCode, linked_WholeInvoke, linked_WholeFinalCode⟩ second atXor
     have hashing := (RV32Memory.mapped_append completed (1303 + 2456)).trans (RV32Memory.lift_mapped whole linkedROM)
-    exact ⟨_, partialEntry, (RV32Memory.mapped_append hashing count).trans
-      (RV32Memory.mappedRun_widen widen protectedBytes blocks), .inl ⟨authorized, result⟩⟩
+    have through := (RV32Memory.mapped_append hashing count).trans
+      (RV32Memory.mappedRun_widen widen protectedBytes blocks)
+    have residual : ResidualReturn.Code witness := ⟨⟨⟨block.state,
+      ⟨linked_inputGate, linked_inputLoad, linked_second.1, linked_third.1, linked_third.2.2.1,
+        linked_fourth.1, linked_fifth.1⟩,
+      ⟨linked_sixthGate, linked_sixthLoad, linked_sixthRestore, linked_SeventhGate, linked_SeventhLoad,
+        linked_EighthGate, linked_EighthLoad⟩, linked_PadHead, linked_PackBlock, loop.runtime⟩,
+      linked_LaneXor, block.write, block.shifts⟩, block.gate, block.setup,
+      ⟨loop.header, loop.loads, loop.gate, ⟨linked_LoopInFirst, linked_LoopInMiddle, linked_LoopInLast,
+        linked_LoopZero, linked_LoopPack, loop.xorBlock, loop.runtime⟩, loop.stores, loop.back⟩, block.ret⟩
+    obtain ⟨remaining, final, digest, returned⟩ := LeafDigest.advance residual linked_roundsCall
+      linkedSqueeze linked_SpongeReturn second protectedBytes top result
+    exact ⟨_, final, (RV32Memory.mapped_append through remaining).trans digest, .inl ⟨authorized, returned⟩⟩
   · exact ⟨steps, mid, ran, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {profile : ShortAbsorb.Profile} {allowed : RV32Memory.Writable} {regs : Frame.Regs}
