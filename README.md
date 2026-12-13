@@ -1,6 +1,6 @@
 # LeanKey
 
-LeanKey targets the standard profile of ethereum/lean-sphincs on the Baochip-1x Dabao. The signer accepts a 36-byte message and emits a 5,646-byte signature. The repository contains the Lean port of the scheme (matching the pinned upstream vectors byte for byte), its contract and proofs, and the board bring-up of an earlier design.
+LeanKey targets the standard profile of ethereum/lean-sphincs on the Baochip-1x Dabao. The physical KAX62A ran Lean-generated RV32 `signF` on a fixed public 36-byte test message. The [5,646-byte capture and independent Python verification](receipts/silicon/README.md) match. This benchmark uses a precomputed test tree and does not exercise user confirmation, the persistent budget or an end-to-end machine proof.
 
 ## What to read
 
