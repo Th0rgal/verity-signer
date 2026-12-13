@@ -716,6 +716,20 @@ The separate targeted mutation run rejected 524 distinct changed instruction
 starts from `0x60062f74` to `0x600635d6` (exclusive), using the matching
 isolated validator. This is not a full replay of earlier mutations.
 
+### Lane-one theta, offline continuation
+
+At validator `93993d5`, a fresh `bash scripts/check_upstream.sh --rv32`
+passed through `0x60063900`. The 26-step destination and range check uses
+the original bound 8167 from the frame. The subsequent 246 instructions
+assemble the 88 bytes and produce the exact two halves of `theta` for lane
+one. `PiIndex.piDst` covers all 25 indices given its operand hypotheses.
+Only lane one is linked here. The first simplification attempt pulled in
+`Classical.choice` via order instances. Specializing each stack lookup and
+restricting the rewrite set removed that dependency. Targeted mutations
+flipping bit zero at the 268 distinct instruction starts in
+`[0x60063660,0x60063900)` all failed their corresponding byte certificate.
+These are checks of the RAM layout fixture, not evidence of physical execution.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

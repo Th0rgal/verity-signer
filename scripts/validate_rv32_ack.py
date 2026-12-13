@@ -26,7 +26,8 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32PackedWord', 'RV32RoundsWord', 'RV32RoundsByte', 'RV32RoundsTailRead',
                   'RV32ThetaBlock', 'RV32ThetaFinish', 'RV32ThetaXor', 'RV32ThetaStores', 'RV32RhoStart',
                   'RV32RhoSwitch', 'RV32RhoCases', 'RV32RhoDefault', 'RV32RhoTable', 'RV32RhoByte',
-                  'RV32RhoAdjust', 'RV32RhoFetch', 'RV32RhoLayout']
+                  'RV32RhoAdjust', 'RV32RhoFetch', 'RV32RhoLayout', 'RV32PiIndex', 'RV32PiGate',
+                  'RV32PiBlock']
 
 ROUND_RANGES = [(0x6006244e, 0x6006248a, 'roundsFrame'),
                 (0x6006248e, 0x600624e4, 'roundsSetup'),
@@ -73,8 +74,10 @@ def rho_layout_ranges():
 
 
 RHO_LAYOUT_RANGES = rho_layout_ranges()
+PI_RANGES = [(0x60063660, 0x6006368a, 'PiIndex'), (0x6006368a, 0x600636a0, 'PiGate'),
+             (0x600636a0, 0x60063900, 'PiBlock')]
 PERMUTATION_RANGES = (ROUND_RANGES + COLUMN_RANGES + BYTE_RANGES + TAIL_RANGES + THETA_RANGES +
-                      RHO_RANGES + RHO_READ_RANGES + RHO_LAYOUT_RANGES + SWITCH_RANGES)
+                      RHO_RANGES + RHO_READ_RANGES + RHO_LAYOUT_RANGES + SWITCH_RANGES + PI_RANGES)
 
 
 def indexed_proof(namespace, ranges):
@@ -187,7 +190,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32RhoSelected\n'
+        imports += 'import verification.RV32PiReady\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -311,7 +314,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
         certificates['RhoFirst'] = ('RhoByte.First witness', 'decide +kernel')
         for site, (_, _, name) in enumerate(RHO_LAYOUT_RANGES, start=1):
             certificates[name] = (f'RhoLayout.Site witness {site}', 'decide +kernel')
-        for _, _, name in THETA_RANGES + RHO_RANGES + SWITCH_RANGES:
+        for _, _, name in THETA_RANGES + RHO_RANGES + SWITCH_RANGES + PI_RANGES:
             certificates[name] = (f'{name}.Code witness', 'decide +kernel')
         certificates['laneSweep'] = ('LaneSweep.Layout witness', '''simp only [LaneSweep.Layout,
     LaneSweep.check, LaneSweep.parts, LaneSweep.Part.next, LaneSweep.Part.loadPC,
@@ -391,7 +394,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             certificates[f'box{index}'] = (f'BoxSeries.Code witness {index}', 'decide +kernel')
         for name, (claim, proof) in certificates.items():
             if extended_mutant is None or name == extended_mutant:
-                if name.startswith(('rounds', 'Theta', 'Rho')) or name in (
+                if name.startswith(('rounds', 'Theta', 'Rho', 'Pi')) or name in (
                         'domain', 'laneSweep', 'inputGate', 'inputLoad', *TAIL_MODULES):
                     source += '\nset_option maxRecDepth 4096 in\nset_option maxHeartbeats 2000000 in\n'
                 source += f'\ntheorem linked_{name} : {claim} := by\n  {proof}\n'
@@ -530,7 +533,7 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        RhoSelected.Ready regs input final ∨
+        PiReady.Ready regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   have stack := layout.prior
@@ -585,10 +588,15 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     obtain ⟨firstByte, readByte, spilled⟩ := RhoRead.advance linked_RhoFirst
       linkedFirstLane.block.clear.runtime permits layout indices
     have firstRun := (RV32Memory.run_append entered 11).trans readByte
-    obtain ⟨final, sweepRun, selected⟩ := RhoSelected.advance linkedRhoLayout
+    obtain ⟨rotated, sweepRun, selected⟩ := RhoSelected.advance linkedRhoLayout
       linkedFirstLane.block.clear.runtime linked_RhoSwitch linked_RhoCases linked_RhoTable safe permits layout spilled
-    exact ⟨_, final, (RV32Memory.mapped_append (RV32Memory.lift_mapped firstRun linkedROM) 881).trans
-      sweepRun, .inl ⟨authorized, selected⟩⟩
+    have chosen := (RV32Memory.mapped_append (RV32Memory.lift_mapped firstRun linkedROM) 881).trans sweepRun
+    obtain ⟨checked, piRun, guarded⟩ := PiGuard.advance linked_PiIndex linked_PiGate
+      linkedFirstLane.block.clear.runtime layout selected
+    have passed := (RV32Memory.mapped_append chosen 26).trans (RV32Memory.lift_mapped piRun linkedROM)
+    obtain ⟨final, packed, computed⟩ := PiReady.advance linked_PiBlock layout guarded
+    exact ⟨_, final, (RV32Memory.mapped_append passed 246).trans (RV32Memory.lift_mapped packed linkedROM),
+      .inl ⟨authorized, computed⟩⟩
   · exact ⟨steps, mid, RV32Memory.lift_mapped ran linkedROM, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {allowed : RV32Memory.Writable} {regs : Frame.Regs}

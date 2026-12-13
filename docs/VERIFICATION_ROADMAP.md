@@ -172,6 +172,10 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   execution requires a nonwritable table; the sample RAM map satisfies this.
   Separately, the switch proof covers all 22 table targets and both fallback
   lanes. The loop backedge has not yet established their entry conditions.
+* [Lane-one theta](../verification/RV32PiReady.lean): `linkedDispatch` reaches
+  `0x60063900`. The destination is `piDst 1`, the rotation is `rhoF 1`, and
+  x11 and x12 jointly equal the source theta value. The proof recovers 84
+  stack words and four live bytes, including the two adjacent columns.
 * [Source continuation](../verification/RV32LaneResume.lean): `snapshot` reads
   the 65,536 arena bytes of a modeled memory, not the original Lean input.
   `linkedDispatch` proves that on the authorized branch, `ThetaWrite.resume`
@@ -249,7 +253,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen at `0x60063660` through the remaining
+   the outer caller ABI. Continue keygen at `0x60063900` through the remaining
    lanes of `trp` and body of `roundsF`. Bind the remaining read-only jump
    table at `0x600743ac` to the ELF.
    Cover alternate
