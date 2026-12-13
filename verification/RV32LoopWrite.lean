@@ -41,7 +41,7 @@ theorem advance {fetch : Fetch} (code : LoopStores.Code fetch)
     rw [ptr]; exact (LoopWindow.read permits rep active small).1)
   rw [← pc, ptr, addresses] at ran
   have same := LoopStoreValue.saved mid.data active (mid.cpu.regs 9) (mid.cpu.regs 8) apart
-  have updated := LoopStoreValue.refines rep active (mid.cpu.regs 9) (mid.cpu.regs 8)
+  have updated := LoopStoreValue.refines rep (UInt32.lt_trans active (by decide)) (mid.cpu.regs 9) (mid.cpu.regs 8)
   rw [value] at updated
   refine ⟨_, ran, ⟨rfl, updated, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, fun slot _ hi => same slot hi⟩
   · exact (kept 2 (by decide)).trans stack

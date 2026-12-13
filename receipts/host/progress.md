@@ -52,8 +52,9 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `486c851cfb7070046e8694ae0a157a6019ee13f2`
-([PR 234](https://github.com/Th0rgal/lean-native/pull/234), stacked on
+For validation use its proof-only extension `253149e1b1b79ef5b41c71848a4e0ffe8aa33f44`
+([PR 235](https://github.com/Th0rgal/lean-native/pull/235), stacked on
+[PR 234](https://github.com/Th0rgal/lean-native/pull/234),
 [PR 233](https://github.com/Th0rgal/lean-native/pull/233),
 [PR 232](https://github.com/Th0rgal/lean-native/pull/232) and
 [PR 231](https://github.com/Th0rgal/lean-native/pull/231)).
@@ -633,6 +634,27 @@ Separately, the combined mutation run launched against `fbe8480` before the
 frame extension finished with 846 rejections, including all three instructions
 of the call to `roundsF`. It did not cover the callee. The new column test
 is a separate run.
+
+### First theta scratch write, offline only
+
+At `253149e`, `bash scripts/check_upstream.sh --rv32` compiled the bridge
+in a fresh directory, checked 486 printed roots and bound `linkedDispatch`
+to the same RAM fixture. After `0x60062976` the next 270 steps spill 27
+bytes, 125 steps finish the operand reads and runtime call, 103 steps form
+the rotated parity of column one, and 103 steps combine both columns and
+write lane 25. At `0x60062e5a` the whole arena matches the first `trp`
+update. `ThetaWrite.source` proves that resuming at lane one on that arena
+preserves the keygen result. The generic store proof now covers all 50
+lanes including scratch, not just the 17 rate lanes.
+
+Separate targeted tests rejected 270 column word mutations, 235 byte
+spill, reload and call mutations, and 174 mutations in the arithmetic and
+scratch stores. The column run used the same `RV32Leaf`
+and `RV32Memory` definitions throughout; the unrelated block validator was
+rebuilt during that run. No claim of one clean mutation run at this pin.
+The next two jump tables sit in a separate read-only `PT_LOAD` at
+`0x600742d4` (file offset `0x14114`, length `0x130`), not in the executable
+fetch segment. This replay makes no assumption about their targets.
 
 ### Constructive verifier experiment, not part of acceptance
 

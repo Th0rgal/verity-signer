@@ -18,18 +18,18 @@ def written (data : RV32Memory.Bytes) (lane low high : UInt32) : RV32Memory.Byte
   let data := RV32Memory.put data (addr 6) (high >>> 16).toUInt8
   RV32Memory.put data (addr 7) (high >>> 24).toUInt8
 
-private theorem bound {lane : UInt32} (active : lane < 17) {k : Nat} (small : k < 8) :
+private theorem bound {lane : UInt32} (active : lane < 50) {k : Nat} (small : k < 8) :
     8 * lane.toNat + k < arena := by
-  change lane.toNat < 17 at active
+  change lane.toNat < 50 at active
   change _ < 65536
   omega
 
 private theorem put_byte {data : RV32Memory.Bytes} {input : Buf} (rep : Frame.Represents data input)
-    {lane : UInt32} (active : lane < 17) (k : UInt32) (small : k < 8) (v : UInt64) :
+    {lane : UInt32} (active : lane < 50) (k : UInt32) (small : k < 8) (v : UInt64) :
     Frame.Represents
       (RV32Memory.put data (Wipe.base + UInt32.ofNat (8 * lane.toNat + k.toNat))
         (v >>> (8 * k.toUInt64)).toUInt8)
-      (put input lane k v (UInt32.lt_trans active (by decide)) small) := by
+      (put input lane k v active small) := by
   have fits := bound active (UInt32.lt_iff_toNat_lt.mp small)
   have offset : UInt32.ofNat (8 * lane.toNat + k.toNat) = 8 * lane + k := by
     rw [UInt32.ofNat_add, UInt32.ofNat_mul, UInt32.ofNat_toNat, UInt32.ofNat_toNat]; rfl
@@ -41,9 +41,9 @@ private theorem put_byte {data : RV32Memory.Bytes} {input : Buf} (rep : Frame.Re
   simpa only [store, dite_eq_left (show 8 * lane + k < 65536 from range), setB, put] using step
 
 theorem refines {data : RV32Memory.Bytes} {input : Buf} {lane : UInt32}
-    (rep : Frame.Represents data input) (active : lane < 17) (low high : UInt32) :
+    (rep : Frame.Represents data input) (active : lane < 50) (low high : UInt32) :
     Frame.Represents (written data lane low high)
-      (st input lane (pair low high) (UInt32.lt_trans active (by decide))) := by
+      (st input lane (pair low high) active) := by
   obtain ⟨b0, b1, b2, b3, b4, b5, b6, b7⟩ := StoreValue.split_bytes low high
   dsimp only at b0 b1 b2 b3 b4 b5 b6 b7
   simp only [written, st, ← b0, ← b1, ← b2, ← b3, ← b4, ← b5, ← b6, ← b7]
@@ -63,7 +63,8 @@ theorem saved (data : RV32Memory.Bytes) {lane : UInt32} (active : lane < 17) (lo
   have keep (k : Nat) (hk : k < 8) (m : RV32Memory.Bytes) (b : UInt8) :
       RV32Word.load (RV32Memory.put m (Wipe.base + UInt32.ofNat (8 * lane.toNat + k)) b)
         (top + slot) = RV32Word.load m (top + slot) := by
-    have same := LaneSweep.apart_byte apart small (Frame.arena_bound _ (bound active hk))
+    have same := LaneSweep.apart_byte apart small
+      (Frame.arena_bound _ (bound (UInt32.lt_trans active (by decide)) hk))
     apply RV32Word.load_congr
     · have diff := Ne.symm (same 0 (by decide))
       rw [UInt32.add_zero] at diff

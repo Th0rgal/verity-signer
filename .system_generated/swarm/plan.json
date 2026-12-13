@@ -1,5 +1,10 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Dalton-rho": "verification/RV32RhoStart.lean",
+  "Dirac-rho": "verification/RV32RhoSaved.lean",
+  "Dalton-theta-xor": "verification/RV32ThetaXor.lean",
+  "Dirac-theta-stores": "verification/RV32ThetaStores.lean",
+  "Archimedes-theta": "verification/RV32ThetaFinish.lean",
   "Dalton-theta": "verification/RV32ThetaBlock.lean",
   "Dalton-byte": "verification/RV32RoundsByte.lean",
   "Dirac-pointer": "verification/RV32RoundsPointer.lean",
