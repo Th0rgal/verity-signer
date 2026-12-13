@@ -1,5 +1,8 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Dalton-rounds": "verification/RV32RoundsSetup.lean",
+  "Dirac-rounds": "verification/RV32RoundsGate.lean",
+  "Archimedes-rounds": "verification/RV32RoundsStack.lean",
   "Archimedes-loop-link": "verification/RV32LaneLink.lean (completed)",
   "Dirac-loop-return": "verification/RV32LoopReturn.lean (completed)",
   "Dalton-loop-read": "verification/RV32LoopReadStart.lean, RV32LoopReadSlots.lean (completed)",

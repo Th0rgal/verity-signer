@@ -18,7 +18,7 @@ echo "Checking $upstream at $pin"
 export LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-2}
 extra=()
 if [[ $# == 1 && $1 == --rv32 ]]; then
-    (cd ../lean-native && lake build LeanNative.Semantics.RV32Block)
+    (cd ../lean-native && lake build LeanNative.Semantics.RV32Block LeanNative.Semantics.RV32Spill)
     extra=(RV32Target AcknowledgeValue RV32Preserved RV32Acknowledge RV32Coherent RV32Wipe RV32Dispatch RV32Frame RV32Complete
            RV32FinishFrame RV32Admission RV32CheckedAdmission RV32BoxCall RV32Ticket
            RV32MessageBlock RV32Message RV32Authorized RV32Clear RV32FinishReturn
@@ -49,7 +49,7 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32LoopInFirst RV32LoopInMiddle RV32LoopInLast RV32LoopInside RV32LoopLive
            RV32LoopPack RV32LoopPackValue RV32LoopFrame RV32LoopCombined RV32LoopBack
            RV32LoopNext RV32LoopStores RV32LoopStoreValue RV32LoopWrite RV32Loop
-           RV32LoopReturn RV32LaneLink RV32Absorbed)
+           RV32LoopReturn RV32LaneLink RV32RoundsCall RV32Absorbed RV32RoundsFrame RV32RoundsEntry)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2

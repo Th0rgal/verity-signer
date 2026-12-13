@@ -52,8 +52,9 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `cc402dabab7ce32561a536d105d023ca2d374a4b`
-([draft PR 232](https://github.com/Th0rgal/lean-native/pull/232), stacked on
+For validation use its proof-only extension `fbe84807e62d43e44ca6daa378b14381a2dc1ac2`
+([PR 233](https://github.com/Th0rgal/lean-native/pull/233), stacked on
+[PR 232](https://github.com/Th0rgal/lean-native/pull/232) and
 [PR 231](https://github.com/Th0rgal/lean-native/pull/231)).
 Turbo baseline `c37b8c79c55054006e176c42d434d62c739fd94c`; refresh to
 `5e011cb94f8d051714e749b9a64e27e961015297` changed benchmarks only.
@@ -594,6 +595,17 @@ in-range blocks, 79 in packing and loop control, and 63 in the stores and
 epilogue. These counts describe separate runs, not a single combined replay.
 They are not proof of ISA fidelity, silicon performance or physical erasure.
 No device operations or persistent writes were performed.
+
+### First permutation frame, offline only
+
+At validator `fbe8480`, `bash scripts/check_upstream.sh --rv32` passed with
+430 printed roots. The linked call sets the return address to `0x600657ea`.
+`RoundsEntry.advance` takes the round-zero branch to `0x6006248e` and
+preserves the complete absorbed arena and source continuation. The 432-byte
+frame's top 13 words coincide with the previous 176-byte frame's saves;
+this does not grant access to the rest of the larger frame. A separate
+replay rejected a changed byte at each of the 16 executed frame instructions.
+This checks neither a Keccak round nor a physical boot.
 
 ### Constructive verifier experiment, not part of acceptance
 

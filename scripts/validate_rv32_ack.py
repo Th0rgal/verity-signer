@@ -21,7 +21,7 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32LoopGate', 'RV32LoopSetup', 'RV32LoopReadStart', 'RV32LoopByte',
                   'RV32LoopReadGate', 'RV32LoopZero', 'RV32LoopXor',
                   'RV32LoopInFirst', 'RV32LoopInMiddle', 'RV32LoopInLast', 'RV32LoopPack', 'RV32LoopBack',
-                  'RV32LoopStores', 'RV32LoopReturn']
+                  'RV32LoopStores', 'RV32LoopReturn', 'RV32RoundsCall', 'RV32RoundsFrame']
 
 TAIL_MODULES = ('SeventhGate', 'SeventhLoad', 'EighthGate', 'EighthLoad', 'PadHead',
                 'PackBlock', 'LaneXor', 'WriteLane', 'WriteShifts', 'LoopGate', 'LoopSetup',
@@ -107,7 +107,7 @@ theorem linkedWipe : entry = {pc} ∧ image = {list(code)} := by decide +kernel
 def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=False,
                extended_mutant=None, *, keygen_pc, keygen_code, address_pc, address_code, seal_pc,
                seal_code, sign_pc, sponge_pc, sponge_code, memset_pc, memset_code,
-               xor_pc, xor_code, bridge=False):
+               xor_pc, xor_code, rounds_pc, rounds_code, bridge=False):
     extended = not mutant or extended_mutant is not None
     imports = ('import verification.RV32KeygenFrame\nimport verification.RV32KeygenInit\n'
                'import verification.RV32CryptoReject\nimport verification.RV32Reject\n'
@@ -121,7 +121,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32Absorbed\n'
+        imports += 'import verification.RV32RoundsEntry\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -134,6 +134,7 @@ def linkedAddress : List (List UInt8) := {chunks(address_code)}
 def linkedKeygen : List (List UInt8) := {chunks(keygen_code)}
 def linkedSponge : List (List UInt8) := {chunks(sponge_code)}
 def linkedXor : List (List UInt8) := {chunks(xor_code)}
+def linkedRounds : List (List UInt8) := {chunks(rounds_code)}
 def witness : Fetch := fun addr =>
   if {finish_pc} ≤ addr ∧ addr < {finish_pc + len(finish_code)} then
     let offset := (addr - {finish_pc}).toNat
@@ -152,6 +153,9 @@ def witness : Fetch := fun addr =>
   else if {xor_pc} ≤ addr ∧ addr < {xor_pc + len(xor_code)} then
     let offset := (addr - {xor_pc}).toNat
     (linkedXor[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
+  else if {rounds_pc} ≤ addr ∧ addr < {rounds_pc + len(rounds_code)} then
+    let offset := (addr - {rounds_pc}).toNat
+    (linkedRounds[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
   else if {memset_pc} ≤ addr ∧ addr < {memset_pc + len(memset_code)} then
     ({list(memset_code)} : List UInt8)[(addr - {memset_pc}).toNat]?
   else if addr < {base} then ({list(box_code)} : List UInt8)[(addr - {box_pc}).toNat]?
@@ -213,6 +217,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             ('memset', 'Memset.entry', 'Memset.image'),
             ('blockTest', 'AbsorbCall.entry', 'AbsorbCall.test'),
             ('shortBlock', 'AbsorbCall.short', 'AbsorbCall.image'),
+            ('roundsCall', 'RoundsCall.entry', 'RoundsCall.image'),
             ('xorFrame', 'XorFrame.entry', 'XorFrame.header'),
             ('xorSetup', 'XorSetup.entry', 'XorSetup.image'),
             ('xorIndex', 'XorIndex.entry', 'XorIndex.image'),
@@ -223,6 +228,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
                 f'simp only [Loaded, {", ".join(definitions)}, UInt32.reduceAdd]\n'
                 "  repeat' apply And.intro\n  all_goals decide +kernel")
         certificates['xorLoads'] = ('LaneLoad.Layout witness', 'decide +kernel')
+        certificates['roundsFrame'] = ('RoundsFrame.Code witness', 'decide +kernel')
         certificates['laneSweep'] = ('LaneSweep.Layout witness', '''simp only [LaneSweep.Layout,
     LaneSweep.check, LaneSweep.parts, LaneSweep.Part.next, LaneSweep.Part.loadPC,
     LaneSweep.Part.addPC, Option.isSome, Bool.false_eq_true, ↓reduceIte, UInt32.reduceAdd,
@@ -301,7 +307,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             certificates[f'box{index}'] = (f'BoxSeries.Code witness {index}', 'decide +kernel')
         for name, (claim, proof) in certificates.items():
             if extended_mutant is None or name == extended_mutant:
-                if name in ('domain', 'laneSweep', 'inputGate', 'inputLoad', *TAIL_MODULES):
+                if name in ('domain', 'laneSweep', 'inputGate', 'inputLoad', 'roundsFrame', *TAIL_MODULES):
                     source += '\nset_option maxRecDepth 4096 in\nset_option maxHeartbeats 2000000 in\n'
                 source += f'\ntheorem linked_{name} : {claim} := by\n  {proof}\n'
     if not mutant:
@@ -432,7 +438,7 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.run witness allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        Absorbed.Returned regs input final ∨
+        RoundsEntry.Ready regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   obtain ⟨steps, mid, ran, decision⟩ := EightBytes.dispatch linkedFirstLane linked_laneSweep
@@ -455,7 +461,11 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
         linked_LoopXor, linkedFirstLane.block.clear.runtime⟩, linked_LoopStores, linked_LoopBack⟩
     obtain ⟨done, absorbed, returned⟩ := Absorbed.advance linked_LoopGate linked_LoopSetup loopCode
       linked_LoopReturn permits stack stored
-    exact ⟨_, done, (RV32Memory.run_append writtenRun 5847).trans absorbed, .inl ⟨authorized, returned⟩⟩
+    have through := (RV32Memory.run_append writtenRun 5847).trans absorbed
+    obtain ⟨rounds, call, args⟩ := Absorbed.call linked_roundsCall allowed returned
+    have called := (RV32Memory.run_append through 3).trans call
+    obtain ⟨entered, frame, ready⟩ := RoundsEntry.advance linked_roundsFrame stack args
+    exact ⟨_, entered, (RV32Memory.run_append called 16).trans frame, .inl ⟨authorized, ready⟩⟩
   · exact ⟨steps, mid, ran, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {allowed : RV32Memory.Writable} {regs : Frame.Regs}
@@ -517,7 +527,10 @@ def main():
     sponge_digest, sponge_pc, _, sponge_body = extract(args.elf, 'l_LeanKey_Fast_sponge', 0xba0, binding='LOCAL')
     if sponge_digest != digest or sponge_pc != 0x60064dd6:
         raise SystemExit('unexpected sponge mapping or ELF changed between extractions')
-    sponge_prefix = sponge_body[:0x600657e0 - sponge_pc]
+    sponge_prefix = sponge_body[:0x600657ea - sponge_pc]
+    rounds_digest, rounds_pc, _, rounds_body = extract(args.elf, 'l_LeanKey_Fast_roundsF', 0x1ca0, binding='LOCAL')
+    if rounds_digest != digest or rounds_pc != 0x6006244e:
+        raise SystemExit('unexpected roundsF mapping or ELF changed between extractions')
     xor_digest, xor_pc, _, xor_body = extract(args.elf, 'l_LeanKey_Fast_xorLanes', 0xce8, binding='LOCAL')
     if xor_digest != digest or xor_pc != 0x600640ee:
         raise SystemExit('unexpected xorLanes mapping or ELF changed between extractions')
@@ -536,7 +549,8 @@ def main():
         raise SystemExit('ELF changed while extracting address or signF')
     keygen_prefix = keygen_body[:0x60070dd8 - keygen_pc]
     xor_prefix = xor_body[:0x60064dd4 - xor_pc]
-    keygen = dict(xor_pc=xor_pc, xor_code=xor_prefix,
+    rounds_prefix = rounds_body[:0x6006248a - rounds_pc]
+    keygen = dict(xor_pc=xor_pc, xor_code=xor_prefix, rounds_pc=rounds_pc, rounds_code=rounds_prefix,
                   keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,
                   address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc,
                   sponge_pc=sponge_pc, sponge_code=sponge_prefix, memset_pc=memset_pc, memset_code=memset_code)
@@ -548,7 +562,8 @@ def main():
         bind_frame(os.environ.copy(), base, body, box_pc, box_code, finish_pc, finish_code,
                    bridge=True, **keygen)
         return
-    for repo, module in [(native, 'LeanNative.Semantics.RV32Block'), (ROOT, 'Spec.Fast.Journal')]:
+    for repo, module in [(native, 'LeanNative.Semantics.RV32Block'), (native, 'LeanNative.Semantics.RV32Spill'),
+                         (ROOT, 'Spec.Fast.Journal')]:
         subprocess.run(['lake', 'build', module], cwd=repo, check=True,
                        env=dict(os.environ, LEAN_NUM_THREADS='2'))
     with TemporaryDirectory() as tmp:
@@ -568,6 +583,12 @@ def main():
         bind_coherent(env, coherent_pc, coherent_code)
         bind_wipe(env, box_pc, box_code, wipe_pc, wipe_code)
         bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, **keygen)
+        for index in [0, *range(2, 54, 4), 54, 56]:
+            altered = bytearray(rounds_prefix)
+            altered[index] ^= 1
+            bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=True,
+                       extended_mutant='roundsFrame', **(keygen | dict(rounds_code=altered)))
+            print(f'PASS rejected changed roundsFrame byte at {rounds_pc + index:#x}')
         input_mutants = []
         for start, end, certificate in [(0x60064212, 0x60064224, 'inputGate'),
                                         (0x60064224, 0x6006424a, 'inputLoad'),
@@ -652,6 +673,7 @@ def main():
             (0x60064290, 'fifth'),
             (0x6006577c, 'blockTest'), (0x60065780, 'blockTest'),
             (0x600657ca, 'shortBlock'), (0x600657d6, 'shortBlock'), (0x600657df, 'shortBlock'),
+            (0x600657e0, 'roundsCall'), (0x600657e2, 'roundsCall'), (0x600657e6, 'roundsCall'),
             (0x60064dd6, 'spongeFrame'), (0x60064df0, 'spongeFrame'),
             (0x60064df4, 'spongeSetup'), (0x60064e12, 'spongeSetup'),
             (0x60064e16, 'box0'), (0x60064e16 + 12 * 99 + 6, 'box99'),

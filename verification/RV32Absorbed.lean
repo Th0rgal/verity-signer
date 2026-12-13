@@ -1,6 +1,7 @@
 import verification.RV32Loop
 import verification.RV32LaneLink
 import verification.RV32LoopReturn
+import verification.RV32RoundsCall
 
 set_option autoImplicit false
 
@@ -44,7 +45,23 @@ theorem advance {fetch : Fetch} (gate : LoopGate.Code fetch) (setup : LoopSetup.
   · rw [LaneResume.recover ready.2.1] at keygen
     exact (congrArg LaneResume.afterAbsorb (LaneResume.recover rep)).trans keygen
 
+def AtRounds (regs : Frame.Regs) (input : Buf) (final : RV32Memory.Machine) :=
+  final.cpu.pc = RoundsCall.target ∧ final.cpu.regs 1 = 0x600657ea ∧
+    final.cpu.regs 2 = sp regs + 176 ∧ final.cpu.regs 10 = Wipe.base ∧ final.cpu.regs 11 = 0 ∧
+    Frame.Represents final.data (xorLanes KeygenSponge.src 31 true 0 (state input) 0) ∧
+    LaneResume.afterAbsorb (LaneResume.snapshot final.data) = keygenF input
+
+theorem call {fetch : Fetch} (loaded : Loaded fetch RoundsCall.entry RoundsCall.image)
+    (allowed : RV32Memory.Writable) {regs : Frame.Regs} {input : Buf} {mid : RV32Memory.Machine}
+    (returned : Returned regs input mid) :
+    ∃ final, RV32Memory.run fetch allowed 3 mid = some final ∧ AtRounds regs input final := by
+  obtain ⟨pc, _, top, ptr, rep, keygen⟩ := returned
+  have ran := RV32Memory.lift_run (RoundsCall.run loaded mid.cpu.regs) allowed mid.data
+  rw [RoundsCall.entry, ← pc] at ran
+  exact ⟨_, ran, rfl, rfl, top, ptr, rfl, rep, keygen⟩
+
 end LeanKey.Machine.Absorbed
 
 #print axioms LeanKey.Machine.Absorbed.access
 #print axioms LeanKey.Machine.Absorbed.advance
+#print axioms LeanKey.Machine.Absorbed.call
