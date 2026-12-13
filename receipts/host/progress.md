@@ -52,8 +52,9 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `7940e71b7ef9ff9881049856e8b8bbc199cabf7d`
-([PR 238](https://github.com/Th0rgal/lean-native/pull/238), stacked on
+For validation use its proof-only extension `01220da308c81afe0b9fd3bd966168ef15cb1413`
+([PR 239](https://github.com/Th0rgal/lean-native/pull/239), stacked on
+[PR 238](https://github.com/Th0rgal/lean-native/pull/238),
 [PR 237](https://github.com/Th0rgal/lean-native/pull/237),
 [PR 236](https://github.com/Th0rgal/lean-native/pull/236),
 [PR 235](https://github.com/Th0rgal/lean-native/pull/235),

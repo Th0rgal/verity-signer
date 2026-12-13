@@ -20,13 +20,23 @@ namespace Functions
 open ExecutionResult instruction rop iop sop regidx Register
 ''')
 source = raw.decode()
-for name in ['RTYPE', 'JAL', 'JALR', 'C_JR', 'C_MV', 'C_AND', 'C_OR', 'C_XOR', 'C_ADDI',
+for name in ['RTYPE', 'BTYPE', 'JAL', 'JALR', 'C_JR', 'C_MV', 'C_AND', 'C_OR', 'C_XOR', 'C_ADDI',
              'ITYPE', 'SHIFTIOP', 'C_SLLI', 'C_SRLI', 'C_ANDI', 'C_LW', 'MUL']:
     marker = f'\ndef execute_{name} '
     if source.count(marker) != 1:
         raise SystemExit('expected one ' + marker)
     start = source.index(marker)
     clause = source[start:source.index('\n\n', start)]
+    if name == 'BTYPE':
+        clause = clause.replace('def execute_BTYPE ', '''def branchWithHook
+    (jump_to : BitVec 32 → SailM ExecutionResult)
+    (equal unequal : BitVec 32 → BitVec 32 → Bool)
+    ''', 1)
+        for operator, hook in [('==', 'equal'), ('!=', 'unequal')]:
+            original = f'((← (rX_bits rs1)) {operator} (← (rX_bits rs2)))'
+            if clause.count(original) != 1:
+                raise SystemExit('unexpected BTYPE comparison')
+            clause = clause.replace(original, f'({hook} (← (rX_bits rs1)) (← (rX_bits rs2)))')
     if name == 'JAL':
         clause = clause.replace('def execute_JAL ', '''def jalWithHook
     (jump_to : BitVec 32 → SailM ExecutionResult)

@@ -228,6 +228,59 @@ theorem jal_effect (jump : BitVec 32 → LeanRV32D.SailM LeanRV32D.ExecutionResu
         pure (.Retire_Success ())
       | failure => pure failure) := by rfl
 
+theorem squeeze_fields :
+    decode32 0x007c6513 = some (.aluImm .or 10 24 7) ∧
+    decode32 0x00074563 = some (.signedBranch true 14 0 10) ∧
+    sailBranchField 0x00074563 = pure .BLT ∧
+    decode32 0x00075563 = some (.signedBranch false 14 0 10) ∧
+    sailBranchField 0x00075563 = pure .BGE := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+theorem ori_effect (src dst : LeanRV32D.regidx) (imm : BitVec 12) :
+    execute_ITYPE imm src dst .ORI = (do
+      let mask := UInt32.ofBitVec (sign_extend (m := 32) imm)
+      wX_bits dst (← do
+        let value ← rX_bits src
+        pure (Op.or.eval (UInt32.ofBitVec value) mask).toBitVec)
+      pure RETIRE_SUCCESS) := by rfl
+
+theorem signed_lt (left right : UInt32) :
+    zopz0zI_s left.toBitVec right.toBitVec = decide (left.toInt32 < right.toInt32) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [zopz0zI_s, decide_eq_true_eq, Int32.lt_iff_toInt_lt]
+  rfl
+
+theorem signed_ge (left right : UInt32) :
+    zopz0zKzJ_s left.toBitVec right.toBitVec = !decide (left.toInt32 < right.toInt32) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [zopz0zKzJ_s, ge_iff_le, decide_eq_true_eq, Bool.not_eq_true',
+    decide_eq_false_iff_not, Int32.lt_iff_toInt_lt, Int.not_lt]
+  rfl
+
+theorem signed_pc (state : State) (onLess : Bool) (src1 src2 : Reg) (offset : UInt32) :
+    let left := (state.read src1).toBitVec
+    let right := (state.read src2).toBitVec
+    let taken := if onLess then zopz0zI_s left right else zopz0zKzJ_s left right
+    (execute state (.signedBranch onLess src1 src2 offset)).pc =
+      state.pc + (if taken then offset else 4) := by
+  simp only [execute, signed_lt, signed_ge]
+  cases onLess <;> cases decide ((state.read src1).toInt32 < (state.read src2).toInt32) <;> rfl
+
+open Sail Sail.ArchSem LeanRV32D LeanRV32D.Register in
+theorem signed_effect (jump : BitVec 32 → LeanRV32D.SailM LeanRV32D.ExecutionResult)
+    (equal unequal : BitVec 32 → BitVec 32 → Bool)
+    (imm : BitVec 13) (src1 src2 : LeanRV32D.regidx) (onLess : Bool) :
+    branchWithHook jump equal unequal imm src2 src1 (if onLess then .BLT else .BGE) = (do
+      let taken ← (do
+        let left ← rX_bits src1
+        let right ← rX_bits src2
+        let less := decide ((UInt32.ofBitVec left).toInt32 < (UInt32.ofBitVec right).toInt32)
+        pure (if onLess then less else !less) : LeanRV32D.SailM Bool)
+      if taken then jump ((← readReg PC) + sign_extend (m := 32) imm) else pure RETIRE_SUCCESS) := by
+  cases onLess
+  · simp only [Bool.false_eq_true, ↓reduceIte, ← signed_ge]; rfl
+  · simp only [↓reduceIte, ← signed_lt]; rfl
+
 theorem reversed_mutant :
     (Op.sltu.eval 4 7).toBitVec ≠ zero_extend (m := 32)
       (bool_to_bit (zopz0zI_u (7#32) (4#32))) := by decide +kernel
@@ -235,6 +288,12 @@ theorem reversed_mutant :
 end LeanKey.SailValues
 
 #print axioms LeanKey.SailValues.unsigned_lt
+#print axioms LeanKey.SailValues.squeeze_fields
+#print axioms LeanKey.SailValues.ori_effect
+#print axioms LeanKey.SailValues.signed_lt
+#print axioms LeanKey.SailValues.signed_ge
+#print axioms LeanKey.SailValues.signed_pc
+#print axioms LeanKey.SailValues.signed_effect
 #print axioms LeanKey.SailValues.jal_fields
 #print axioms LeanKey.SailValues.jal_effect
 #print axioms LeanKey.SailValues.branch_fields
