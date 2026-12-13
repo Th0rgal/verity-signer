@@ -19,6 +19,7 @@ def cost (profile : ShortAbsorb.Profile) (lane : UInt32) : Nat :=
     match profile with
     | .shake => 0
     | .chain => if lane ≤ 7 then 31 else 0
+    | .parent => if lane ≤ 9 then 62 else 0
 
 def stepCost (profile : ShortAbsorb.Profile) (lane : UInt32) :=
   88 + (LoopCombined.readSteps profile lane + 90) + 78 + 11

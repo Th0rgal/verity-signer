@@ -14,7 +14,7 @@ def check_block(base, image, name, ranges, predicate='Code', *, include_until=0)
         raise ValueError(f'{name} outside symbol')
     data = image[start - base:end - base]
     blocks = {'LeafCopy': (32, 32), 'LeafPublicCopy': (40, 32), 'WholeRead': (8, None),
-              'WotsLoad': (9, 40), 'WotsPointers': (7, 38),
+              'ParentCopy': (36, 32), 'WotsLoad': (9, 40), 'WotsPointers': (7, 38),
               'WotsBackSlots': (9, 34), 'WotsBackRegs': (7, 32), 'WotsGuard': (12, None)}
     indexed, stride = blocks.get(name, (None, None)) if predicate == 'Code' else (None, None)
     claim = f'∀ index : Fin {indexed}, {name}.Code bytesAt index' if indexed else f'{name}.{predicate} bytesAt'
@@ -89,6 +89,17 @@ if __name__ == '__main__':
     if levels_digest != digest:
         raise ValueError('ELF changed during levels extraction')
     check_block(base, image, 'LevelsFrame', [(0x600695ca, 0x600695f4)])
+    check_block(base, image, 'LevelsSetup', [(0x600695f4, 0x60069612)])
+    check_block(base, image, 'LevelsBack', [(0x60069612, 0x60069624)])
+    check_block(base, image, 'LevelsAddressCall', [(0x60069624, 0x6006963e)])
+    check_block(base, image, 'ParentSetup', [(0x6006963e, 0x60069664)])
+    check_block(base, image, 'ParentBack', [(0x60069676, 0x60069686)])
+    check_block(base, image, 'ParentIndex', [(0x60069686, 0x600696ea)])
+    check_block(base, image, 'ParentCopy', [(0x600696f8, 0x60069b6c)])
+    check_block(base, image, 'ParentHash', [(0x60069b6c, 0x60069b8c)])
+    check_block(base, image, 'ParentHash', [(0x60069b8c, 0x60069b90)], 'BackCode')
+    check_block(base, image, 'RootCopy', [(0x60069b90, 0x60069ba4), (0x60069bb8, 0x60069e02)])
+    check_block(base, image, 'LevelsPop', [(0x60069e02, 0x60069e20)])
     leaf_digest, base, _, image = extract(DEFAULT, 'l_LeanKey_Fast_leavesF', 0xa18, binding='LOCAL')
     if leaf_digest != digest:
         raise ValueError('ELF changed during leaves extraction')

@@ -1,5 +1,5 @@
 import verification.RV32LoopPackValue
-import verification.RV32ChainBoundary
+import verification.RV32ParentBoundary
 
 set_option autoImplicit false
 
@@ -17,7 +17,11 @@ structure Code (fetch : Fetch) : Prop where
   runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes
 
 def readSteps (profile : ShortAbsorb.Profile) (lane : UInt32) : Nat :=
-  if lane < LoopRegion.full profile then 161 else if 8 * lane < profile.src.len then 63 else 32
+  if lane < LoopRegion.full profile then 161 else if 8 * lane < profile.src.len then
+    match profile with
+    | .parent => 94
+    | _ => 63
+  else 32
 
 theorem read {profile : ShortAbsorb.Profile} {fetch : Fetch} (code : Code fetch) {allowed : RV32Memory.Writable}
     (permits : Wipe.Permits allowed) {regs : Frame.Regs} (stack : EightBytes.Stack allowed regs)
@@ -58,6 +62,19 @@ theorem read {profile : ShortAbsorb.Profile} {fetch : Fetch} (code : Code fetch)
           live.x8 live.x10 live.x18 live.x21 live.x22 live.x23 (top ▸ size)
         rw [← pc, top] at boundary
         exact ⟨_, boundary.1, boundary.2.1, ChainBoundary.live ready, boundary.2.2⟩
+      | parent =>
+        change ¬ lane.toNat < 9 at late
+        change (8 * lane).toNat < 76 at partialLane
+        have eq : lane = 9 := UInt32.toNat_inj.mp (by change lane.toNat = 9; omega)
+        subst lane
+        obtain ⟨pc, live, size⟩ := LoopRead.live ready
+        have rep : Frame.Represents mid.data input := by obtain ⟨_, _, _, h⟩ := ready; exact h
+        have boundary := ParentBoundary.read code.first code.middle code.zero code.runtime permits mid.cpu.regs
+          mid.data input rep (top ▸ LoopOutside.access stack)
+          (top ▸ stack.prior.prior.prior.prior.prior.first.inner.2.2.2.2.2)
+          live.x8 live.x10 live.x18 live.x21 live.x22 live.x23 (top ▸ size)
+        rw [← pc, top] at boundary
+        exact ⟨_, boundary.1, boundary.2.1, ParentBoundary.live ready, boundary.2.2⟩
     · rename_i noBytes
       obtain ⟨ran, raw⟩ := LoopOutside.run code.zero stack ready active (UInt32.not_lt.mp noBytes)
       exact ⟨_, ran, raw, LoopLive.outside ready, LoopFrame.outside top⟩

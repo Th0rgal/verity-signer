@@ -36,7 +36,7 @@ def secondCode (fetch : Fetch) : Prop :=
 
 instance (fetch : Fetch) : Decidable (secondCode fetch) := by unfold secondCode; infer_instance
 
-private def secondRegs (regs : Reg → UInt32) (r : Reg) : UInt32 :=
+def secondRegs (regs : Reg → UInt32) (r : Reg) : UInt32 :=
   if r = 10 then regs 23 + 11 else if r = 9 ∨ r = 11 then 0 else
   if r = 1 then 0x60064a3a else regs r
 
@@ -93,19 +93,19 @@ def thirdCode (fetch : Fetch) : Prop :=
 
 instance (fetch : Fetch) : Decidable (thirdCode fetch) := by unfold thirdCode; infer_instance
 
-private def thirdRegs (regs : Reg → UInt32) (data : Bytes) (r : Reg) : UInt32 :=
+def thirdRegs (regs : Reg → UInt32) (data : Bytes) (r : Reg) : UInt32 :=
   if r = 10 then regs 23 + 12 else if r = 9 ∨ r = 11 then 0 else
   if r = 1 then 0x60064c0a else if r = 25 then (data (regs 18 + 11)).toUInt32 else regs r
 
-private theorem third {fetch : Fetch} {len : UInt32} (code : thirdCode fetch)
+theorem third {fetch : Fetch} {len : UInt32} (code : thirdCode fetch)
     (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) (regs : Reg → UInt32)
     (data : Bytes) (allowed : Writable) (zero : regs 8 = 0) (limit : regs 22 = len)
-    (inside : regs 23 + 12 < len) (high : (regs 21 + 11) >>> 16 = 0)
+    (high : (regs 21 + 11) >>> 16 = 0)
     (readable : allowed (regs 18 + 11) = true)
     (slot64 : wordAllowed allowed (regs 2 + 64) = true)
     :
     RV32Memory.run fetch allowed 19 ⟨⟨0x60064bf4, regs⟩, data⟩ =
-      some ⟨⟨0x60064a60, thirdRegs regs data⟩,
+      some ⟨⟨if regs 23 + 12 < len then 0x60064a60 else 0x60064c24, thirdRegs regs data⟩,
         RV32Word.store data (regs 2 + 64) (data (regs 18 + 11)).toUInt32⟩ := by
   obtain ⟨head, restore, inc, spill, jump⟩ := code
   obtain ⟨add, copy, off, call, shift, guardPC, addr, nr, ns, nt, load⟩ := head
@@ -125,7 +125,9 @@ private theorem third {fetch : Fetch} {len : UInt32} (code : thirdCode fetch)
     stack_next ⟨true, 25, 64⟩ spill.1 spill.2.1 spill.2.2 (by exact slot64),
     reg_next _ jump]
   simp [RV32Memory.run, stackExec, StackOp.address, readByte, Load.address, execute, Op.eval,
-    State.read, State.write, limit, inside]
+    State.read, State.write, limit]
+  constructor
+  · by_cases inside : regs 23 + 12 < len <;> simp [inside]
   funext r
   by_cases h0 : r = 0
   · subst r; rfl
@@ -243,7 +245,8 @@ theorem run {fetch : Fetch} {len : UInt32} (code : Code fetch) (runtime : Loaded
   obtain ⟨s68, s64, s60, s56⟩ := access
   have a := second code.1 runtime regs data allowed zero limit in11 hi10 read10 s68
   have b := third code.2.1 runtime (secondRegs regs) (afterSecond regs data) allowed
-    zero limit in12 hi11 read11 s64
+    zero limit hi11 read11 s64
+  rw [ite_eq_left (show secondRegs regs 23 + 12 < len from in12)] at b
   let mid := thirdRegs (secondRegs regs) (afterSecond regs data)
   have c := fourth code.2.2 runtime mid (afterThird regs data) allowed
     zero limit in13 hi12 read12 s60 s56
@@ -261,6 +264,26 @@ theorem run {fetch : Fetch} {len : UInt32} (code : Code fetch) (runtime : Loaded
   rw [out] at all
   exact all
 
+def prefixFourRegs (regs : Reg → UInt32) (data : Bytes) :=
+  thirdRegs (secondRegs regs) (afterSecond regs data)
+
+theorem prefixFour {fetch : Fetch} (secondSite : secondCode fetch) (thirdSite : thirdCode fetch)
+    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) (regs : Reg → UInt32) (data : Bytes)
+    (allowed : Writable) (zero : regs 8 = 0) (limit : regs 22 = 76) (pos : regs 23 = 64)
+    (hi10 : (regs 21 + 10) >>> 16 = 0) (hi11 : (regs 21 + 11) >>> 16 = 0)
+    (read10 : allowed (regs 18 + 10) = true) (read11 : allowed (regs 18 + 11) = true)
+    (slot68 : wordAllowed allowed (regs 2 + 68) = true) (slot64 : wordAllowed allowed (regs 2 + 64) = true) :
+    RV32Memory.run fetch allowed 38 ⟨⟨0x60064a24, regs⟩, data⟩ =
+      some ⟨⟨0x60064c24, prefixFourRegs regs data⟩, afterThird regs data⟩ := by
+  have a := second secondSite runtime regs data allowed zero limit (by rw [pos]; decide) hi10 read10 slot68
+  have b := third thirdSite runtime (secondRegs regs) (afterSecond regs data) allowed
+    zero limit hi11 read11 slot64
+  have stop : ¬ secondRegs regs 23 + 12 < 76 := by change ¬ regs 23 + 12 < 76; rw [pos]; decide
+  rw [ite_eq_right stop] at b
+  exact (RV32Memory.run_append a 19).trans b
+
 end LeanKey.Machine.LoopInMiddle
 
 #print axioms LeanKey.Machine.LoopInMiddle.run
+#print axioms LeanKey.Machine.LoopInMiddle.third
+#print axioms LeanKey.Machine.LoopInMiddle.prefixFour

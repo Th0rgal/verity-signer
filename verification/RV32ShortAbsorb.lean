@@ -10,14 +10,17 @@ open LeanNative LeanNative.RV32Leaf LeanKey.Fast
 inductive Profile where
   | shake
   | chain
+  | parent
 
 def Profile.src : Profile → Region
   | .shake => KeygenSponge.src
   | .chain => inR wotsRegion (by decide)
+  | .parent => Region.mk' 700 76 (by decide) (by decide)
 
 def Profile.tag : Profile → UInt8
   | .shake => 31
   | .chain => 1
+  | .parent => 1
 
 theorem Profile.offset (profile : Profile) : profile.src.off = 700 := by cases profile <;> rfl
 

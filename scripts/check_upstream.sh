@@ -48,7 +48,8 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32LoopReadGate RV32LoopWindow RV32LoopSweep RV32LoopReadRegs RV32LoopReadSlots RV32LoopRead
            RV32LoopRegion RV32LoopZero RV32LoopOutside RV32LoopXor RV32LoopXorValue RV32LoopBounds
            RV32LoopInFirst RV32LoopInMiddle RV32LoopInLast RV32LoopInside RV32LoopLive
-           RV32LoopPack RV32LoopPackValue RV32LoopFrame RV32LoopPartial RV32ChainBoundary RV32LoopCombined RV32LoopBack
+           RV32LoopPack RV32LoopPackValue RV32LoopFrame RV32LoopPartial RV32ChainBoundary
+           RV32ParentPartial RV32ParentBoundary RV32LoopCombined RV32LoopBack
            RV32LoopNext RV32LoopStores RV32LoopStoreValue RV32LoopWrite RV32Loop
            RV32LoopReturn RV32LaneLink RV32RoundsCall RV32Absorbed RV32RoundsFrame RV32RoundsEntry
            RV32RoundsStack RV32RoundsSetup RV32RoundsGate RV32RoundKeep RV32RoundsSaves RV32RoundState
@@ -94,7 +95,10 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32ResidualZero RV32ResidualMask RV32ResidualCombine RV32ResidualLoop RV32ResidualReturn
            RV32LeafSqueeze RV32LeafDigest
            RV32LeavesBack RV32LeavesPop RV32LeafIndex RV32LeavesLoop RV32LeavesAll
-           RV32LeafAddress RV32LeafExpand RV32LeafValues RV32LeafBody RV32LevelsCall RV32LevelsFrame RV32LevelsEntry)
+           RV32LeafAddress RV32LeafExpand RV32LeafValues RV32LeafBody RV32LevelsCall RV32LevelsFrame RV32LevelsEntry
+           RV32LevelRange RV32LevelsSetup RV32LevelsAddressCall RV32LevelsInvoke RV32ParentSetup
+           RV32ParentIndex RV32ParentCopy RV32ParentBack RV32ParentHash RV32ParentSponge RV32ParentBody RV32ParentLoop
+           RV32LevelsBack RV32RootCopy RV32LevelsPop RV32LevelsFinish RV32LevelSlots RV32LevelStep RV32LevelsAll)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2

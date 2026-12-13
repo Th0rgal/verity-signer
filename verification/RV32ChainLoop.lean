@@ -11,7 +11,7 @@ def layoutRegs := Frame.sampleRegs 0x611fff00
 def inner := SqueezeSpace.window 0x611ffdd0
 
 theorem space : SqueezeEntry.Stack inner layoutRegs ∧ SpongeScope.Outside inner (SqueezeEntry.sp layoutRegs) :=
-  SpongeScope.layout layoutRegs _ rfl (.inr (.inr rfl))
+  SpongeScope.layout layoutRegs _ rfl (.inr (.inr (.inl rfl)))
 
 theorem region : Wipe.Permits inner ∧ RhoTable.Protected inner ∧ IotaTable.Protected inner ∧
     ∀ addr, inner addr = true → Frame.sampleRam addr = true := by

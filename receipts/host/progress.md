@@ -999,6 +999,17 @@ reaches `0x60070df0` after 1,024 leaves, then `0x600695f4` after the
 `leavesF` including `[28648,47080)`. No parent execution, silicon result
 or hardware timing is claimed by this checkpoint.
 
+### 2026-12-13: linked Merkle root
+
+Fresh `bash scripts/check_upstream.sh --rv32`: 1,034 printed axiom reports,
+3,047 instruction mutations refuted. Same RAM-only layout and pins. The
+increment of 648 mutations covers the level loop, parent calls, root copy
+and return. `LevelRange.step` and `bounds` justify all ten row transitions,
+including the final width of one. `ParentLoop.run` uses the real four-byte
+tail of the 76-byte hash, not the SHAKE or WOTS padding case. `LevelsAll.run`
+returns at `0x60070e06` with the exact `levelsF` arena, including the root
+at offset 610. This result stops before the eight root-extension hashes.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

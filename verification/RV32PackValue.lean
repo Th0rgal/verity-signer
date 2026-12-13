@@ -22,8 +22,13 @@ theorem pack {profile : ShortAbsorb.Profile} (word : UInt32 → UInt32) (regs : 
       (byte 2).toUInt32 (byte 3).toUInt32 (byte 4).toUInt32 (byte 5).toUInt32
       (byte 6).toUInt32 (byte 7).toUInt32 := by
   rw [← PackWords.join]
-  have sizes : regs 15 = 72 ∨ regs 15 = 58 := by cases profile <;> first | exact Or.inl len | exact Or.inr len
-  rcases sizes with size | size <;> simp [joined, block, lower, upper, last, update, value, Op.eval, size, off1, off2, off3, off4,
+  have sizes : regs 15 = 72 ∨ regs 15 = 58 ∨ regs 15 = 76 := by
+    cases profile
+    · exact .inl len
+    · exact .inr (.inl len)
+    · exact .inr (.inr len)
+  rcases sizes with size | size | size <;> simp [joined, block, lower, upper, last, update, value, Op.eval,
+    size, off1, off2, off3, off4,
     off5, off6, off7, end7, b0, b1, b2, b3, b4, b5, b6, b7, PadValue.low]
 
 theorem access {allowed : RV32Memory.Writable} {regs : Frame.Regs}

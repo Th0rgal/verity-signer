@@ -21,6 +21,7 @@ theorem inside_iff {lane offset : UInt32} (active : lane < 17) (small : offset <
 def full : ShortAbsorb.Profile → UInt32
   | .shake => 9
   | .chain => 7
+  | .parent => 9
 
 theorem full_le (profile : ShortAbsorb.Profile) : full profile ≤ 9 := by cases profile <;> decide
 
@@ -30,6 +31,7 @@ theorem inside (profile : ShortAbsorb.Profile) {lane offset : UInt32}
     UInt32.reduceToNat] at * <;> first
     | change lane.toNat < 9 at early; change _ < 72; omega
     | change lane.toNat < 7 at early; change _ < 58; omega
+    | change lane.toNat < 9 at early; change _ < 76; omega
 
 theorem beyond (profile : ShortAbsorb.Profile) {lane offset : UInt32} (_active : lane < 17)
     (late : profile.src.len ≤ 8 * lane) (small : offset < 8) :

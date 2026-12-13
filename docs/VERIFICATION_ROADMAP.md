@@ -282,8 +282,16 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   exclusive. The epilogue restores the caller at `0x60070df0`.
   [LevelsEntry.advance](../verification/RV32LevelsEntry.lean) takes 28
   instructions to `0x600695f4`, preserving the exact `leavesF` arena.
-  `LevelsEntry.Ready.source` evaluates the remaining levels and key
-  extension in Lean, not in the ISA model.
+* [Parent loop](../verification/RV32ParentLoop.lean): each iteration
+  stores the big-endian index, copies two children and hashes the 76-byte
+  input with domain 1. The four-byte partial lane uses the linked
+  [boundary path](../verification/RV32ParentBoundary.lean). The
+  [range proof](../verification/RV32LevelRange.lean) separates the unread
+  children from the next row and discharges both unsigned guards.
+* [Ten levels](../verification/RV32LevelsAll.lean): the linked dispatcher
+  now executes `levelsF`, including all 1,023 parents, copies `[65476,65494)`
+  to `[610,628)` and returns at `0x60070e06`. The remaining `after`
+  computation in Lean is not yet a machine proof of root extension.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -356,7 +364,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Execute all ten parent levels. Cover alternate
+   the outer caller ABI. Execute root extension and keygen return. Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`
    to its return. Cover

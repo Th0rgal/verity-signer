@@ -213,7 +213,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
         imports += 'import verification.RV32WotsComplete\nimport verification.RV32LeafBody\n'
-        imports += 'import verification.RV32LevelsEntry\n'
+        imports += 'import verification.RV32LevelsAll\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -359,6 +359,11 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
         certificates['leavesAddress'] = ('LeavesSetup.CallCode witness', 'decide +kernel')
         certificates['LevelsCall'] = ('LevelsCall.Code witness', 'decide +kernel')
         certificates['LevelsFrame'] = ('LevelsFrame.Code witness', 'decide +kernel')
+        for name in ('LevelsSetup', 'LevelsBack', 'LevelsAddressCall', 'ParentSetup', 'ParentBack',
+                     'ParentIndex', 'ParentHash', 'RootCopy', 'LevelsPop'):
+            certificates[name] = (f'{name}.Code witness', 'decide +kernel')
+        certificates['ParentCopies'] = ('∀ index : Fin 36, ParentCopy.Code witness index', 'decide +kernel')
+        certificates['ParentResume'] = ('ParentHash.BackCode witness', 'decide +kernel')
         certificates['LeafCopies'] = ('∀ index : Fin 32, LeafCopy.Code witness index', 'decide +kernel')
         certificates['LeafPublicCopies'] = ('∀ index : Fin 40, LeafPublicCopy.Code witness index', 'decide +kernel')
         certificates['WotsSave'] = ('WotsHead.SaveCode witness', 'decide +kernel')
@@ -729,7 +734,7 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM Frame.sampleRam steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        LevelsEntry.Ready regs input final ∨
+        LevelsAll.Returned regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   obtain ⟨layout, outside⟩ := SpongeScope.witness regs top
@@ -755,7 +760,7 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     have inner : ChainLoop.InnerRun witness linkedROM := by
       intro outer index caller origin ready
       obtain ⟨can, safeRho, safeIota, inc⟩ := ChainLoop.region
-      have third := linkedSpace ChainLoop.space.1 rfl (.inr (.inr rfl)) inc protectedBytes
+      have third := linkedSpace ChainLoop.space.1 rfl (.inr (.inr (.inl rfl))) inc protectedBytes
       exact linkedShortSponge third can safeRho safeIota (ChainLoop.project ready) (by decide)
     have fullCode : ChainLoop.Code witness := ⟨linkedFirstBlock, linked_ChainWord, linked_ChainCall,
       linked_ChainBack, linked_ChainReturn, linked_SpongeReturn⟩
@@ -794,8 +799,18 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     obtain ⟨cost, final, leaves, result⟩ := LeavesAll.run code linked_LeavesBack linked_LeavesPop body top returned
     obtain ⟨next, setup, ready⟩ := LevelsEntry.advance linked_LevelsCall linked_LevelsFrame top result
     have constructed := (RV32Memory.mapped_append ran cost).trans leaves
-    exact ⟨_, next, (RV32Memory.mapped_append constructed 28).trans (RV32Memory.lift_mapped setup linkedROM),
-      .inl ⟨authorized, ready⟩⟩
+    have entered := (RV32Memory.mapped_append constructed 28).trans (RV32Memory.lift_mapped setup linkedROM)
+    have parent : ParentHash.Short witness linkedROM := by
+      intro dst buf origin size entry
+      obtain ⟨can, safeRho, safeIota, widen⟩ := ParentHash.region
+      have fourth := linkedSpace ParentHash.space.1 rfl (.inr (.inr (.inr rfl))) widen protectedBytes
+      exact linkedShortSponge fourth can safeRho safeIota entry (by rw [size]; decide)
+    have levelCode : LevelStep.Code witness := ⟨linked_LevelsAddressCall, linkedFirstBlock.keygen.address,
+      linked_ParentSetup, ⟨linked_ParentIndex, linked_ParentCopies, linked_ParentHash, linkedFirstBlock,
+        linked_SpongeReturn, linked_ParentResume, linked_ParentBack⟩, linked_LevelsBack⟩
+    obtain ⟨extra, out, levels, finished⟩ := LevelsAll.run linked_LevelsSetup levelCode parent protectedBytes
+      linked_RootCopy linked_LevelsPop top ready
+    exact ⟨_, out, (RV32Memory.mapped_append entered extra).trans levels, .inl ⟨authorized, finished⟩⟩
   · exact ⟨steps, mid, ran, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {profile : ShortAbsorb.Profile} {allowed : RV32Memory.Writable} {regs : Frame.Regs}
