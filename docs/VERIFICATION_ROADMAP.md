@@ -36,6 +36,12 @@ and `32 + 11 * (length - 1)` for longer copies. These are not silicon timings.
 Permission faults and the live firmware link remain open. The older
 separated descending XOR validator still requires the
 supported load order; Carbon reproduced rejection of the unhoisted variant.
+At `046ff83`, `python3 -B scripts/check_arena_word.py` proves the source
+effect of `Fast.put32` and checks three concrete linked executions. Starting
+at 0xffffffff with word 0x12345678 sets byte 646 to one, then writes 0x34,
+0x56 and 0x78 to offsets zero through two on the zeroed fixture. This is
+not a claim that signer call sites use wrapping offsets. Prove the emitted
+word schedule generically and check actual caller bounds separately.
 The independent
 [host cost replay](../receipts/host/signature-cost.md) checks the public capture,
 not the authorization path or silicon clocks.

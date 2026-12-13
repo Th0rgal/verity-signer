@@ -326,7 +326,15 @@ including overlap, and the masked return. The replay rejects 164 bit-zero
 mutations in executed regions and kernel-checks a three-byte overlapping
 copy. Other bytes are pinned by the digest, not claimed executed. The
 two Work links share source equations in `verification/ArenaSource.lean.in`.
-Next validate paired-register index windows and broaden byte kernels. The
+Run `python3 -B scripts/check_arena_word.py` with `046ff83`. The generic
+`RV32CheckedStores.Kernel.stream_represents` handles arbitrary sequences of
+checked stores. `LeanKey.CheckedWord.source` specializes it to `Fast.put32`
+for all offsets and words. This operation is not atomic. An invalid byte
+sets the flag but does not stop later writes, and offsets wrap as UInt32.
+The separate ELF `d4905392594c1892cc41c8c53531134fc1016efd087851c97090abf0a6155dbd`
+has three kernel-reduced execution witnesses at offsets 723, 65534 and
+0xffffffff. These are not a universal linked theorem. Next connect checked
+word stores to machine execution and validate paired-register index windows. The
 standalone helper review also calls for explicit denied-access outcomes,
 source rejection traces, and code-backing and control-flow evidence.
 No proof here covers the firmware's own link, loader or hardware behavior.

@@ -13,10 +13,11 @@ NAME = 'l_LeanKey_Fast_load'
 STORE = 'l_LeanKey_Fast_store'
 LOOP = 'l_LeanKey_Fast_copyLoop'
 COPY = 'l_LeanKey_Fast_copy'
+PUT32 = 'l_LeanKey_Fast_put32'
 EXPECTED = '53d723ec33a487398220647bee21b9176a5067627d5067a37080596fdc32e07f'
 
 
-def build(out, *, outer=False):
+def build(out, *, entry=NAME):
     def run(*args, **kwargs):
         subprocess.run(args, cwd=out, check=True, **kwargs)
 
@@ -29,12 +30,12 @@ def build(out, *, outer=False):
     run(*clang, '-O3', '-std=c99', '-Wall', '-Wextra', '-Werror', '-emit-llvm',
         ROOT / 'plugins/bao1x/offline/arena.c', '-o', 'arena-rv.bc')
     run('llvm-link-18', 'arena-rv.bc', 'Work.bc', '-o', 'all.bc')
-    exports = [NAME, STORE, LOOP] + ([COPY] if outer else []) + ['arena']
+    exports = {NAME: [NAME, STORE, LOOP], COPY: [NAME, STORE, LOOP, COPY], PUT32: [PUT32]}[entry] + ['arena']
     run('opt-18', '-passes=internalize,globaldce',
         '-internalize-public-api-list=' + ','.join(exports),
         'all.bc', '-o', 'base.bc')
     run(*clang, '-O3', '-mllvm', '-unroll-threshold=3000', '-fstack-usage', 'base.bc', '-o', 'work.o')
-    run('ld.lld-18', '-e', COPY if outer else NAME, '-Ttext=0x20000', '--defsym=arena=0x40000', 'work.o', '-o', 'work.elf')
+    run('ld.lld-18', '-e', entry, '-Ttext=0x20000', '--defsym=arena=0x40000', 'work.o', '-o', 'work.elf')
     return out / 'work.elf'
 
 

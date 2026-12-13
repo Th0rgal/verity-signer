@@ -1,0 +1,30 @@
+def policy : RV32CheckedStores.Policy := ⟨65536, 646, 1, by decide⟩
+
+def stores : RV32CheckedStores.Kernel Fast.Buf policy where
+  view := Fast.Buf.data
+  store := Fast.store
+  extent := Fast.Buf.size_eq
+  byte := store_eq
+
+theorem source (buf : Fast.Buf) {data : Bytes} {base : UInt32} (initial : Represents data base buf.data)
+    (offset word : UInt32) :
+    Represents ((RV32CheckedStores.bigEndian offset word).foldl (policy.apply base) data)
+      base (Fast.put32 buf offset word).data := by
+  exact stores.stream_represents buf initial (RV32CheckedStores.bigEndian offset word)
+
+def observe (offset : UInt32) (fuel : Nat) (positions : List UInt32) :=
+  let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 11 then offset
+    else if reg = 12 then 0x12345678 else if reg = 1 then 0x101 else 0
+  let code := image l_LeanKey_Fast_put32PC l_LeanKey_Fast_put32Bytes
+  (RV32Permissions.run code (fun _ => false) (fun _ => true) fuel
+    ⟨⟨l_LeanKey_Fast_put32PC, regs⟩, fun _ => 0⟩).map fun final =>
+      (final.cpu.pc, final.cpu.read 10, positions.map fun pos => final.data (0x40000 + pos))
+
+theorem ordinary : observe 723 34 [723, 724, 725, 726, 646] =
+    some (0x100, 0x40000, [0x12, 0x34, 0x56, 0x78, 0]) := by decide +kernel
+
+theorem partial_write : observe 65534 31 [65534, 65535, 646, 0] =
+    some (0x100, 0x40000, [0x12, 0x34, 1, 0]) := by decide +kernel
+
+theorem wrapped : observe 0xffffffff 33 [646, 0, 1, 2] =
+    some (0x100, 0x40000, [1, 0x34, 0x56, 0x78]) := by decide +kernel

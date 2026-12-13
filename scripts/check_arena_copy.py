@@ -45,4 +45,4 @@ if __name__ == '__main__':
                     'lean-native'], cwd=NATIVE, check=True)
     subprocess.run(['lake', 'build', 'LeanKey.Fast.Work'], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory() as directory:
-        replay(build(Path(directory), outer=True))
+        replay(build(Path(directory), entry=COPY))
