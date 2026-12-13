@@ -345,8 +345,10 @@ At `e4b05f7`, `python3 -B scripts/check_rv32_pair_arena.py` in lean-native
 rebuilds independent `USize` copy and XOR kernels. The source proof now
 allows arbitrary overlap under sequential descending semantics. Separate
 machine proofs check both paired index windows of all four linked entries
-and reject 136 targeted mutations. Next compose entry, byte operations,
-loop edges and return with the source recurrence. This test ELF allocates
+and reject 136 targeted mutations. At `b1713a8`, prologue and return checks
+raise that total to 160. Zero count returns in three steps. Valid nonempty
+entry reaches the first memory setup in 22 steps. Next compose the byte
+operations, loop edges and return with the source recurrence. This test ELF allocates
 its own arena and does not identify any live signer call site. The
 standalone helper review led to `91b0976`: valid-input permission failure
 is characterized exactly, distinct from guard rejection. The runtime replay
