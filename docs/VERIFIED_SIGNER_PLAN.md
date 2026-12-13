@@ -278,7 +278,7 @@ contract. The caller, inlining, code loading and platform still need proofs.
 Carbon closed the direct and nested call findings at `9bbe025`, not this gate.
 
 Run `python3 -B scripts/check_arena_lookup.py` with sibling lean-native
-`b08f956` for the checked inlined read and write and copy source proof. This rebuilds `LeanKey.Fast.Work`
+`898b2b9` for the checked inlined read, write and ascending copy. This rebuilds `LeanKey.Fast.Work`
 through `emit-llvm`, links the real arena runtime with LLVM 18 for RV32IMAC
 and pins test ELF `53d723ec33a487398220647bee21b9176a5067627d5067a37080596fdc32e07f`.
 `LeanKey.CheckedLookup.linked_load`
@@ -296,8 +296,16 @@ the actual `Fast.copyLoop`, including overlapping ranges, arbitrary entry
 index and zero iterations, when both range ends fit the allocation. It relates
 the source to sequential flat memory, not to the loop instructions. The
 overlap witness distinguishes this from copying the original snapshot.
-Next validate the peeled first iteration and the reordered steady-state loop
-against that same memory recurrence.
+`LeanKey.CheckedLookup.linked_copy` now applies `RV32ForwardBytes.Kernel.loaded_entry`
+to the entire 206-byte `l_LeanKey_Fast_copyLoop` symbol. Under the bounded
+range and visited-byte permission requirements, execution from ABI entry
+establishes the shifted cursor, handles zero or one remaining byte, and
+returns the represented source result and exact sequential memory. The
+replay rejects 144 one-bit mutations and accepts 62 in regions skipped under
+these premises. It also executes an overlapping three-byte copy and refutes
+a wrong first-store operand. Strict axiom and executable-cone checks pass.
+Next validate the outer `Fast.copy` range policy including invalid inputs.
+No proof here covers the firmware's own link, loader or hardware behavior.
 
 From the sibling `lean-native` checkout with pinned Lean and LLVM 18, the
 following are offline baseline checks, not a complete firmware proof:

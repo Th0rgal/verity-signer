@@ -1,4 +1,4 @@
-"""Link the real Work module with the arena runtime and replay both checked accesses."""
+"""Replay linked checked accesses and the bounded ascending copy from Work."""
 
 from hashlib import sha256
 import os
@@ -11,6 +11,7 @@ from check_arena_runtime import NATIVE, ROOT, axiom_guard, extract_definitions
 
 NAME = 'l_LeanKey_Fast_load'
 STORE = 'l_LeanKey_Fast_store'
+LOOP = 'l_LeanKey_Fast_copyLoop'
 EXPECTED = '53d723ec33a487398220647bee21b9176a5067627d5067a37080596fdc32e07f'
 
 
@@ -40,9 +41,9 @@ def replay(elf):
     if digest != EXPECTED:
         raise ValueError(f'unexpected Work ELF: {digest}')
     proof = ['import LeanKey.Fast.Work', 'import LeanNative.Semantics.RV32ArenaLookup',
-             'import LeanNative.Semantics.RV32ArenaUpdate', 'import LeanNative.Semantics.RV32ForwardBytes',
+             'import LeanNative.Semantics.RV32ArenaUpdate', 'import LeanNative.Semantics.RV32ForwardEntry',
              'import LeanNative.Proofs.AxiomCone',
-             'namespace LeanKey.CheckedLookup', extract_definitions(elf, [NAME, STORE], None),
+             'namespace LeanKey.CheckedLookup', extract_definitions(elf, [NAME, STORE, LOOP], None),
              (ROOT / 'verification/ArenaLookup.lean.in').read_text(),
              (ROOT / 'verification/ArenaUpdate.lean.in').read_text(),
              (ROOT / 'verification/ArenaForward.lean.in').read_text()]
@@ -50,18 +51,25 @@ def replay(elf):
         for offset in range(length):
             proof.append(f'example : {checker} {symbol}PC ({symbol}Bytes.modify {offset} (· ^^^ 1)) '
                          f'0x40000 0x40000 0 16 {args} = false := by decide +kernel')
+    skipped = [(18, 38), (56, 78), (84, 88), (150, 160), (174, 178), (204, 206)]
+    for offset in range(206):
+        expected = 'true' if any(start <= offset < end for start, end in skipped) else 'false'
+        proof.append(f'example : RV32ForwardBytes.checkImage {LOOP}PC '
+                     f'({LOOP}Bytes.modify {offset} (· ^^^ 1)) 0x40000 0x40000 0 16 = '
+                     f'{expected} := by decide +kernel')
     roots = ['linked_load', 'fallback_required', 'linked_store', 'flag_position_required',
-             'copy_source', 'overlap_reads_prior_write']
+             'copy_source', 'overlap_reads_prior_write', 'linked_copy', 'copy_operand_required', 'linked_overlap']
     proof.extend(['end LeanKey.CheckedLookup', axiom_guard(['LeanKey.CheckedLookup.' + name for name in roots])])
     env = dict(os.environ, LEAN_PATH=os.pathsep.join(str(repo / '.lake/build/lib/lean') for repo in (ROOT, NATIVE)))
     subprocess.run(['lean', '-DwarningAsError=true', '--stdin'], cwd=ROOT, env=env,
                    input='\n'.join(proof), text=True, check=True)
     print(f'Work ELF {digest}: Fast.load and Fast.store, 96 rejected mutations')
+    print('Fast.copyLoop: 144 rejected mutations, 62 accepted off-path mutations')
 
 
 if __name__ == '__main__':
     subprocess.run(['lake', 'build', 'LeanNative.Semantics.RV32ArenaLookup', 'LeanNative.Semantics.RV32ArenaUpdate',
-                    'LeanNative.Semantics.RV32ForwardBytes', 'LeanNative.Proofs.AxiomCone',
+                    'LeanNative.Semantics.RV32ForwardEntry', 'LeanNative.Proofs.AxiomCone',
                     'lean-native'], cwd=NATIVE, check=True)
     subprocess.run(['lake', 'build', 'LeanKey.Fast.Work'], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory() as directory:
