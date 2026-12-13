@@ -1,5 +1,10 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Dirac-shifts": "verification/RV32WriteShifts.lean",
+  "Dalton-pointers": "verification/RV32LanePointers.lean",
+  "Archimedes-write": "verification/RV32LaneWrite.lean",
+  "Dalton-offsets": "verification/RV32PadOffsets.lean (completed)",
+  "Archimedes-pack": "verification/RV32PackWords.lean (completed)",
   "Dalton-padding": "verification/RV32PaddingIndex.lean (completed)",
   "Dalton-tail": "verification/RV32{Seventh,Eighth}Gate.lean (completed)",
   "Archimedes-tail": "verification/RV32{Seventh,Eighth}Load.lean (completed)",

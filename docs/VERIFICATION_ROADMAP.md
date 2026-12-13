@@ -92,7 +92,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   `sp + 8`, `sp + 12`, `s0`, `sp + 4`, `s1`, `a6` and `a0`.
   The three stack locations hold words. `EightBytes.operands` proves that
   the two little-endian reconstructions equal `Fast.ld` and `Fast.lw`.
-  This is a projection of machine state, not yet the machine's packing code.
+  This statement projects the operands from machine state before packing.
   The [offsets](../verification/RV32InputOffsets.lean) and [index and length](../verification/RV32PaddingIndex.lean)
   follow from earlier execution, not caller assertions.
   [The first padding step](../verification/RV32PadValue.lean) reaches `0x600644ac`
@@ -100,6 +100,13 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   domain mask here is zero regardless of the word at `sp + 48`.
   [Padding identities](../verification/RV32Padding.lean) separately cover
   arbitrary tags, domain positions and the terminal bit at position 135.
+  [Packing](../verification/RV32PackValue.lean) validates 61 assignments
+  against the linked instructions. [XOR](../verification/RV32XorValue.lean)
+  validates the jump and 24 further assignments. At `0x600646ba`, `s0` and
+  `s6` are the low and high halves of `Fast.ld ^^^ Fast.lw` for lane zero.
+  The arena is still unchanged. The block validator in lean-native checks
+  instruction widths, register operands and stack reads. The separate
+  LeanKey proofs connect its register fold to the source expression.
   From the lane index step with the sample stack, `linkedInputRead` covers
   every active lane, any represented arena and any final-block region.
   Its first two bytes match `Fast.rdz`, including zero at and beyond the region end.
@@ -179,8 +186,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen from `0x600644ac` through packing
-   and XOR. Prove the spilled domain tag for later lanes. Cover alternate
+   the outer caller ABI. Continue keygen from `0x600646ba` through the eight
+   stores. Prove the spilled domain tag for later lanes. Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`
    to its return. Cover

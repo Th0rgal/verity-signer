@@ -52,8 +52,9 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `8a91b5d081855254412d16153e0941545827ce8c`
-([draft PR 231](https://github.com/Th0rgal/lean-native/pull/231)).
+For validation use its proof-only extension `51b997fb3cf64f10d24ab5b443cd970d1047a813`
+([draft PR 232](https://github.com/Th0rgal/lean-native/pull/232), stacked on
+[PR 231](https://github.com/Th0rgal/lean-native/pull/231)).
 Turbo baseline `c37b8c79c55054006e176c42d434d62c739fd94c`; refresh to
 `5e011cb94f8d051714e749b9a64e27e961015297` changed benchmarks only.
 Further refresh `4d75175092df902b35288e98195058c221a2c3a3` changed documentation only.
@@ -486,6 +487,29 @@ passed five mapping tests. `python3 scripts/validate_rv32_ack.py` rejected
 sites. A separate targeted invocation of `bind_frame` rejected all eight
 additional padding instruction mutations at `0x60064494` through `0x600644a8`.
 The script now includes these sites. The ELF hash and compiler pin are unchanged.
+
+### First lane XOR in registers
+
+At the same ELF hash, `RV32Block.validate` connects immutable fetch to a
+straight-line assignment list. For permitted stack reloads the theorem
+produces the exact end PC, register fold and unchanged data. No stack pointer
+writes, calls, stores or branches are admitted by the block language.
+`PackBlock` and `LaneXor` instantiate it for 61 and 24 instructions with a
+separately decoded jump between them. `PadOffsets.live` recovers the byte
+indices from execution. `PackWords.join` and `LaneXor.pair_xor` establish
+the 32-to-64-bit arithmetic bridge. `XorValue.advance` ends at `0x600646ba`
+before the first write. The claim is for the first keygen lane, not the loop.
+
+`bash scripts/check_upstream.sh --rv32` passed 325 audited roots including
+the compiler block validator and the linked dispatcher. A draft of the
+validator pulled in `Classical.choice` through register inequality; the
+pinned head uses decidable propositions and passed the stricter audit.
+`lake build LeanNativeProofs` checked 964 pure roots and 16 existing LRAT
+roots. Compiler lint and `turbo-lean audit-spec` passed. These were local
+checks, not a hosted full CI result or a silicon test.
+The validator rejected a changed instruction byte at each of the 61 packing
+sites. A separate targeted `bind_frame` run rejected all 25 mutations of the
+jump and the XOR block. Both sets are now part of the full mutation script.
 
 ### Constructive verifier experiment, not part of acceptance
 

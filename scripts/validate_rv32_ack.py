@@ -16,9 +16,10 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32LaneAdvance', 'RV32LaneSweep', 'RV32InputGate', 'RV32RegionRead',
                   'RV32SecondGate', 'RV32ThirdGate', 'RV32FourthGate', 'RV32FifthGate',
                   'RV32SixthGate', 'RV32SixthLoad', 'RV32SeventhGate',
-                  'RV32SeventhLoad', 'RV32EighthGate', 'RV32EighthLoad', 'RV32PadHead']
+                  'RV32SeventhLoad', 'RV32EighthGate', 'RV32EighthLoad', 'RV32PadHead',
+                  'RV32PackBlock', 'RV32LaneXor']
 
-TAIL_MODULES = ('SeventhGate', 'SeventhLoad', 'EighthGate', 'EighthLoad', 'PadHead')
+TAIL_MODULES = ('SeventhGate', 'SeventhLoad', 'EighthGate', 'EighthLoad', 'PadHead', 'PackBlock', 'LaneXor')
 
 
 def check_axioms(output, roots):
@@ -113,7 +114,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32PadValue\n'
+        imports += 'import verification.RV32XorValue\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -423,7 +424,7 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.run witness allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        PadValue.Ready regs data input final ∨
+        XorValue.Computed regs data input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   obtain ⟨steps, mid, ran, decision⟩ := EightBytes.dispatch linkedFirstLane linked_laneSweep
@@ -432,8 +433,12 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     ⟨linked_sixthGate, linked_sixthLoad, linked_sixthRestore⟩ linked_SeventhGate linked_SeventhLoad
     linked_EighthGate linked_EighthLoad
   rcases decision with ⟨authorized, read⟩ | denied
-  · obtain ⟨final, next, ready⟩ := PadValue.advance linked_PadHead stack read
-    exact ⟨_, final, (RV32Memory.run_append ran 8).trans next, .inl ⟨authorized, ready⟩⟩
+  · obtain ⟨prepared, next, ready⟩ := PadValue.advance linked_PadHead stack read
+    obtain ⟨packed, packing, result⟩ := PackValue.advance linked_PackBlock stack ready
+    obtain ⟨final, xorStep, computed⟩ := XorValue.advance linked_LaneXor stack result
+    have preparedRun := (RV32Memory.run_append ran 8).trans next
+    have operands := (RV32Memory.run_append preparedRun 61).trans packing
+    exact ⟨_, final, (RV32Memory.run_append operands 25).trans xorStep, .inl ⟨authorized, computed⟩⟩
   · exact ⟨steps, mid, ran, .inr denied⟩
 example (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) : EightBytes.Stack Frame.sampleRam regs :=
   EightBytes.stack_witness regs top
@@ -502,7 +507,7 @@ def main():
     if addr_digest != digest or sign_digest != digest:
         raise SystemExit('ELF changed while extracting address or signF')
     keygen_prefix = keygen_body[:0x60070dd8 - keygen_pc]
-    xor_prefix = xor_body[:0x600644ac - xor_pc]
+    xor_prefix = xor_body[:0x600646ba - xor_pc]
     keygen = dict(xor_pc=xor_pc, xor_code=xor_prefix,
                   keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,
                   address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc,
@@ -515,7 +520,7 @@ def main():
         bind_frame(os.environ.copy(), base, body, box_pc, box_code, finish_pc, finish_code,
                    bridge=True, **keygen)
         return
-    for repo, module in [(native, 'LeanNative.Semantics.RV32Memory'), (ROOT, 'Spec.Fast.Journal')]:
+    for repo, module in [(native, 'LeanNative.Semantics.RV32Block'), (ROOT, 'Spec.Fast.Journal')]:
         subprocess.run(['lake', 'build', module], cwd=repo, check=True,
                        env=dict(os.environ, LEAN_NUM_THREADS='2'))
     with TemporaryDirectory() as tmp:
@@ -546,7 +551,10 @@ def main():
                                         (0x60064418, 0x60064448, 'SeventhLoad'),
                                         (0x6006444a, 0x60064456, 'EighthGate'),
                                         (0x60064456, 0x60064492, 'EighthLoad'),
-                                        (0x60064494, 0x600644ac, 'PadHead')]:
+                                        (0x60064494, 0x600644ac, 'PadHead'),
+                                        (0x600644ac, 0x60064554, 'PackBlock'),
+                                        (0x60064554, 0x60064556, 'LaneXor'),
+                                        (0x60064686, 0x600646ba, 'LaneXor')]:
             instruction_pc = start
             while instruction_pc < end:
                 input_mutants.append((instruction_pc, certificate))
