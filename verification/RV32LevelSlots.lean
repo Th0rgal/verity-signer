@@ -18,6 +18,15 @@ structure Saved (caller : Frame.Regs) (data : RV32Memory.Bytes) : Prop where
   layer : RV32Word.load data (top + 12) = 2
   height : RV32Word.load data (top + 8) = 10
 
+theorem above {before after : RV32Memory.Bytes} (high : ParentBody.Above before after) :
+    KeygenKeep.Above before after := fun addr bound => high addr (UInt32.le_trans (by decide) bound)
+
+theorem aboveStore (data : RV32Memory.Bytes) (value off : UInt32) (slot : off = 20 ∨ off = 24) :
+    KeygenKeep.Above data (RV32Word.store data (top + off) value) := by
+  intro addr high
+  rcases slot with rfl | rfl <;> apply RV32Word.store_other
+  all_goals exact Ne.symm (UInt32.ne_of_lt (UInt32.lt_of_lt_of_le (by decide) high))
+
 theorem word {before after : RV32Memory.Bytes} (high : ParentBody.Above before after)
     (addr : UInt32) (bounds : top ≤ addr ∧ top ≤ addr+1 ∧ top ≤ addr+2 ∧ top ≤ addr+3) :
     RV32Word.load after addr = RV32Word.load before addr :=

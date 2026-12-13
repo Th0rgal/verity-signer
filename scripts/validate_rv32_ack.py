@@ -213,7 +213,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
         imports += 'import verification.RV32WotsComplete\nimport verification.RV32LeafBody\n'
-        imports += 'import verification.RV32LevelsAll\n'
+        imports += 'import verification.RV32SignerEntry\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -223,7 +223,8 @@ import verification.RV32Admission
 def linkedBody : List UInt8 := {list(body)}
 def linkedFinish : List (List UInt8) := {chunks(finish_code)}
 def linkedAddress : List (List UInt8) := {chunks(address_code)}
-def linkedKeygen : List (List UInt8) := {chunks(keygen_code)}
+def linkedKeygenLo : List (List UInt8) := {chunks(keygen_code[:0x1800])}
+def linkedKeygenHi : List (List UInt8) := {chunks(keygen_code[0x1800:])}
 def linkedSponge : List (List UInt8) := {chunks(sponge_code)}
 def linkedLeaves : List (List UInt8) := {chunks(leaves_code)}
 def linkedLevels : List (List UInt8) := {chunks(levels_code)}
@@ -238,7 +239,9 @@ def witness : Fetch := fun addr =>
     (linkedFinish[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
   else if {keygen_pc} ≤ addr ∧ addr < {keygen_pc + len(keygen_code)} then
     let offset := (addr - {keygen_pc}).toNat
-    (linkedKeygen[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
+    let row := if offset < 0x1800 then linkedKeygenLo[offset / 32]?
+      else linkedKeygenHi[(offset - 0x1800) / 32]?
+    row.bind (fun chunk => chunk[offset % 32]?)
   else if {seal_pc} ≤ addr ∧ addr < {seal_pc + len(seal_code)} then
     ({list(seal_code)} : List UInt8)[(addr - {seal_pc}).toNat]?
   else if {address_pc} ≤ addr ∧ addr < {address_pc + len(address_code)} then
@@ -364,6 +367,13 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             certificates[name] = (f'{name}.Code witness', 'decide +kernel')
         certificates['ParentCopies'] = ('∀ index : Fin 36, ParentCopy.Code witness index', 'decide +kernel')
         certificates['ParentResume'] = ('ParentHash.BackCode witness', 'decide +kernel')
+        certificates['ExtendAddr'] = ('ExtendCall.AddressCode witness', 'decide +kernel')
+        certificates['ExtendSeed'] = ('∀ index : Fin 32, ExtendCall.ByteCode witness index', 'decide +kernel')
+        certificates['ExtendShake'] = ('ExtendCall.SpongeCode witness', 'decide +kernel')
+        certificates['ExtendAddress'] = ('∀ i : Fin 8, ExtendRound.AddrCode witness i', 'decide +kernel')
+        certificates['ExtendPairs'] = ('∀ i : Fin 8, ∀ right : Bool, ∀ j : Fin 18, ExtendPairs.Code witness i right j', 'decide +kernel')
+        certificates['ExtendHash'] = ('∀ i : Fin 8, ExtendRound.HashCode witness i', 'decide +kernel')
+        certificates['ExtendExit'] = ('ExtendExit.Code witness', 'decide +kernel')
         certificates['LeafCopies'] = ('∀ index : Fin 32, LeafCopy.Code witness index', 'decide +kernel')
         certificates['LeafPublicCopies'] = ('∀ index : Fin 40, LeafPublicCopy.Code witness index', 'decide +kernel')
         certificates['WotsSave'] = ('WotsHead.SaveCode witness', 'decide +kernel')
@@ -489,7 +499,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             certificates[f'box{index}'] = (f'BoxSeries.Code witness {index}', 'decide +kernel')
         for name, (claim, proof) in certificates.items():
             if extended_mutant is None or name == extended_mutant:
-                if name.startswith(('rounds', 'Theta', 'Rho', 'Pi', 'Chi', 'Iota', 'Squeeze', 'Leaves', 'Leaf', 'Wots')) or name in (
+                if name.startswith(('rounds', 'Theta', 'Rho', 'Pi', 'Chi', 'Iota', 'Squeeze', 'Leaves', 'Leaf', 'Wots', 'Extend')) or name in (
                         'domain', 'laneSweep', 'inputGate', 'inputLoad', *TAIL_MODULES):
                     source += '\nset_option maxRecDepth 4096 in\nset_option maxHeartbeats 2000000 in\n'
                 source += f'\ntheorem linked_{name} : {claim} := by\n  {proof}\n'
@@ -707,6 +717,7 @@ theorem linkedSpace {regs : Frame.Regs} {lane : UInt32}
 
 open LeanNative LeanKey.Fast LeanKey.Upstream _root_.Spec.Fast in
 theorem linkedScoped (allowed localRam : RV32Memory.Writable) (regs : Frame.Regs)
+    (layout : regs 2 = 0x611ffff0) (window : localRam = SpongeScope.inner)
     (outer : FirstBlock.Stack allowed regs) (outerPermits : Wipe.Permits allowed)
     {narrow : RV32Memory.Writable} (space : SqueezeRestart.Space linkedROM localRam narrow regs)
     (outside : SpongeScope.Outside localRam (SqueezeEntry.sp regs))
@@ -716,17 +727,19 @@ theorem linkedScoped (allowed localRam : RV32Memory.Writable) (regs : Frame.Regs
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        SpongeScope.Returned regs input final ∨
+        SpongeScope.Returned regs input final ∧ KeygenKeep.Saved regs data input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   obtain ⟨prefixSteps, origin, prefixRun, decision⟩ := FirstBlock.dispatch linkedFirstLane.block allowed
     outerPermits regs outer data input rep ptr
   rcases decision with ⟨authorized, entry⟩ | denied
   · obtain ⟨_, _, inner, result⟩ := linkedShortSponge space permits safe constants (FirstLane.initial entry) (by decide)
-    obtain ⟨out, full, resumed, _⟩ := SpongeScope.resume linked_SpongeReturn outer outside inc
+    obtain ⟨out, full, resumed, frame, middle, before, memory, entered, kept, cleared, high, abi⟩ :=
+      SpongeScope.resume linked_SpongeReturn outer outside inc
       protectedBytes entry inner result
+    rw [window] at frame
     exact ⟨_, out, (RV32Memory.mapped_append (RV32Memory.lift_mapped prefixRun linkedROM) _).trans full,
-      .inl ⟨authorized, resumed⟩⟩
+      .inl ⟨authorized, resumed, KeygenKeep.first (origin := origin) (final := out) layout entered kept cleared high abi frame⟩⟩
   · exact ⟨prefixSteps, origin, RV32Memory.lift_mapped prefixRun linkedROM, .inr denied⟩
 
 open LeanNative LeanKey.Fast LeanKey.Upstream _root_.Spec.Fast in
@@ -734,7 +747,7 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM Frame.sampleRam steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        LevelsAll.Returned regs input final ∨
+        SignerEntry.Ready regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   obtain ⟨layout, outside⟩ := SpongeScope.witness regs top
@@ -747,10 +760,10 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     simp [LaneDispatch.sp, XorFrame.sp, FirstLane.caller, SpongeFrame.pushed, SpongeFrame.sp,
       Address.caller, KeygenFrame.pushed, KeygenFrame.sp, FinishFrame.pushed, FinishFrame.sp, top]
   have first := linkedSpace layout position (.inl rfl) inc protectedBytes
-  obtain ⟨steps, mid, ran, decision⟩ := linkedScoped Frame.sampleRam SpongeScope.inner regs
+  obtain ⟨steps, mid, ran, decision⟩ := linkedScoped Frame.sampleRam SpongeScope.inner regs top rfl
     (FirstBlock.stack_witness regs top) Frame.stack_witness.2.2.1 first outside permits safe
     constants inc protectedBytes data input rep ptr
-  rcases decision with ⟨authorized, returned⟩ | denied
+  rcases decision with ⟨authorized, returned, saved⟩ | denied
   · have code : LeavesEntry.Code witness := ⟨linked_LeavesCall, linked_LeavesFrame, linked_LeavesSetup,
       linked_leavesAddress, linkedFirstBlock.keygen.address⟩
     obtain ⟨writable, rho, iota, widen⟩ := LeafSeed.region
@@ -796,8 +809,8 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
       ⟨linked_LeafCopies, linked_LeafSeedSponge, linkedFirstBlock⟩ short
       linked_SpongeReturn protectedBytes linked_LeafSecondAddress linked_LeafWotsChains top publicChains
       ⟨linked_LeafThirdAddress, linkedFirstBlock.keygen.address, linked_LeafPublicCopies, linked_LeafHashCall⟩ digest
-    obtain ⟨cost, final, leaves, result⟩ := LeavesAll.run code linked_LeavesBack linked_LeavesPop body top returned
-    obtain ⟨next, setup, ready⟩ := LevelsEntry.advance linked_LevelsCall linked_LevelsFrame top result
+    obtain ⟨cost, final, leaves, result, leafHigh, leafLive⟩ := LeavesAll.run code linked_LeavesBack linked_LeavesPop body top returned
+    obtain ⟨next, setup, ready, setupHigh⟩ := LevelsEntry.advance linked_LevelsCall linked_LevelsFrame top result
     have constructed := (RV32Memory.mapped_append ran cost).trans leaves
     have entered := (RV32Memory.mapped_append constructed 28).trans (RV32Memory.lift_mapped setup linkedROM)
     have parent : ParentHash.Short witness linkedROM := by
@@ -808,9 +821,22 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     have levelCode : LevelStep.Code witness := ⟨linked_LevelsAddressCall, linkedFirstBlock.keygen.address,
       linked_ParentSetup, ⟨linked_ParentIndex, linked_ParentCopies, linked_ParentHash, linkedFirstBlock,
         linked_SpongeReturn, linked_ParentResume, linked_ParentBack⟩, linked_LevelsBack⟩
-    obtain ⟨extra, out, levels, finished⟩ := LevelsAll.run linked_LevelsSetup levelCode parent protectedBytes
+    obtain ⟨extra, out, levels, finished, levelHigh, levelLive⟩ := LevelsAll.run linked_LevelsSetup levelCode parent protectedBytes
       linked_RootCopy linked_LevelsPop top ready
-    exact ⟨_, out, (RV32Memory.mapped_append entered extra).trans levels, .inl ⟨authorized, finished⟩⟩
+    have caller : KeygenKeep.Saved regs data input out :=
+      saved.next (leafHigh.trans (setupHigh.trans levelHigh)) (leafLive.trans levelLive)
+    have extendCode : ExtendStep.Code witness := ⟨⟨linked_ExtendAddr, linked_ExtendSeed, linked_ExtendShake,
+      linkedFirstBlock, linked_SpongeReturn⟩, linked_ExtendAddress, linked_ExtendPairs, linked_ExtendHash⟩
+    have expand : ExtendSponge.Short witness linkedROM := by
+      intro profile dst buf origin positive entry
+      have space := linkedSpace (SpongeScope.witness ExtendSponge.layout rfl).1 rfl (.inl rfl) inc protectedBytes
+      exact linkedShortSponge space permits safe constants entry positive
+    obtain ⟨fuel, complete, extension, done⟩ := ExtendAll.run extendCode expand protectedBytes linked_ExtendExit top finished caller
+    have root := (RV32Memory.mapped_append entered extra).trans levels
+    have keygen := (RV32Memory.mapped_append root fuel).trans extension
+    obtain ⟨start, call, signer⟩ := SignerEntry.advance linked_flag linkedFirstBlock.clear.runtime linked_sign.1 top done
+    exact ⟨_, start, (RV32Memory.mapped_append keygen 17).trans (RV32Memory.lift_mapped call linkedROM),
+      .inl ⟨authorized, signer⟩⟩
   · exact ⟨steps, mid, ran, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {profile : ShortAbsorb.Profile} {allowed : RV32Memory.Writable} {regs : Frame.Regs}
@@ -928,7 +954,6 @@ def main():
     levels_digest, levels_pc, _, levels_code = extract(args.elf, 'l_LeanKey_Fast_levelsF', 0x858, binding='LOCAL')
     if levels_digest != digest or levels_pc != 0x600695ca:
         raise SystemExit('unexpected levelsF mapping or ELF changed between extractions')
-    keygen_prefix = keygen_body[:0x60070e06 - keygen_pc]
     xor_prefix = xor_body[:0x60064dd4 - xor_pc]
     rounds_prefix = rounds_body[:PERMUTATION_RANGES[-1][1] - rounds_pc]
     rom_digest, rom_pc, rom_offset, round_tables = extract_readonly(args.elf, 0x60074354, 176)
@@ -940,7 +965,7 @@ def main():
                   levels_pc=levels_pc, levels_code=levels_code,
                   wots_pc=wots_pc, wots_code=wots_code,
                   chain_pc=chain_pc, chain_code=chain_code,
-                  keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,
+                  keygen_pc=keygen_pc, keygen_code=keygen_body, address_pc=address_pc,
                   address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc,
                   sponge_pc=sponge_pc, sponge_code=sponge_prefix, memset_pc=memset_pc, memset_code=memset_code)
     print(f'Finish PC={finish_pc:#x} file={finish_offset:#x} bytes={finish_code.hex()}')
@@ -1139,7 +1164,7 @@ def main():
                        extended_mutant=certificate, **(keygen | dict(seal_code=altered)))
             print(f'PASS rejected changed seal {label} byte at {address:#x}')
         for index in [1, 8, 10, 32, 42, 64]:
-            altered = bytearray(keygen_prefix)
+            altered = bytearray(keygen_body)
             altered[index] ^= 0x10
             bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=True,
                        extended_mutant='frame' if index < 10 else 'init', **(keygen | dict(keygen_code=altered)))
@@ -1158,7 +1183,7 @@ def main():
             ('SHAKE output length', 0x60070dcc, 'shake'),
             ('SHAKE call target', 0x60070dd7, 'shake'),
         ]:
-            altered = bytearray(keygen_prefix)
+            altered = bytearray(keygen_body)
             altered[changed_pc - keygen_pc] ^= 0x10
             bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=True,
                        extended_mutant=certificate, **(keygen | dict(keygen_code=altered)))

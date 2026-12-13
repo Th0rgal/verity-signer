@@ -30,7 +30,8 @@ def AddressEntry (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf)
   final.cpu.regs 2 = FinishFrame.sp regs + 0xfffffff0 ∧ Message.Kept regs final.cpu.regs ∧
   Frame.Represents final.data (store input 646 0) ∧
   ∃ middle, KeygenEntry regs data input middle ∧
-    final.data = RV32Memory.put (KeygenFrame.saved middle.cpu.regs middle.data) (Wipe.base + 646) 0
+    final.data = RV32Memory.put (KeygenFrame.saved middle.cpu.regs middle.data) (Wipe.base + 646) 0 ∧
+    Preserved (KeygenFrame.pushed middle.cpu.regs) final.cpu.regs
 
 theorem address_entry {fetch : Fetch} (code : Message.Layout fetch) (reject : Reject.Layout fetch)
     (call : Loaded fetch KeygenCall.entry KeygenCall.image)
@@ -71,7 +72,7 @@ theorem address_entry {fetch : Fetch} (code : Message.Layout fetch) (reject : Re
       (KeygenFrame.pushed current) arg (KeygenFrame.saved current memory) allowed permits
     have first := (RV32Memory.run_append ran 5).trans pushed
     refine ⟨steps + 5 + 22, _, (RV32Memory.run_append first 22).trans initialized,
-      .inl ⟨authorized, rfl, args, ?_, ?_, Frame.store_byte saved 646 0 (by decide), ⟨_, entry, rfl⟩⟩⟩
+      .inl ⟨authorized, rfl, args, ?_, ?_, Frame.store_byte saved 646 0 (by decide), ⟨_, entry, rfl, stable⟩⟩⟩
     · exact (stable 2 (.inl rfl)).trans (congrArg (· + (0xfffffff0 : UInt32)) stack)
     · apply Reject.kept_after _ stable
       intro reg member

@@ -1010,6 +1010,24 @@ tail of the 76-byte hash, not the SHAKE or WOTS padding case. `LevelsAll.run`
 returns at `0x60070e06` with the exact `levelsF` arena, including the root
 at offset 610. This result stops before the eight root-extension hashes.
 
+### 2026-12-13: linked key generation through signer entry
+
+Fresh `bash scripts/check_upstream.sh --rv32` exited zero: 1,063 printed
+axiom reports, 6,584 instruction mutations refuted. The 3,537 additional
+mutations cover root extension and return. RAM-only layout ELF SHA-256
+`32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`.
+Upstream main revisions rechecked: lean-sphincs `a6d1db60a25539857124079b45ddc0c08d9fca65`,
+lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`, turbo-lean
+`c1fe38dc82383c644da1af001b3819d4921bf844`. Build pins unchanged.
+
+The authorized branch of `linkedDispatch` runs the full linked `keygenF`
+body and reaches `signF` at `0x6006a83a`. `SignerEntry.advance` derives
+the success flag from the represented arena, not a hypothesis about a
+successful return. `KeygenKeep` tracks the caller's saved bytes across
+the tree and eight root-extension rounds. The proof does not yet track
+`gp` and `tp` across the full path, execute the signer or establish that
+the partial RV32 model matches silicon. No board operation was performed.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

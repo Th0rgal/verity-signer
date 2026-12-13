@@ -119,15 +119,20 @@ theorem resume {fetch rom : RV32Leaf.Fetch} (code : SpongeReturn.Code fetch) {al
     (entry : FirstBlock.AtXor regs data input origin) (ran : mappedRun fetch rom localRam cost origin = some last)
     (done : SqueezeLoop.Exit (sp regs) (sponge 31 KeygenSponge.src KeygenSponge.dst (KeygenSponge.prepared input)) last) :
     ∃ final, mappedRun fetch rom allowed (cost + 16) origin = some final ∧ Returned regs input final ∧
-      ∀ addr, localRam addr = false → final.data addr = origin.data addr := by
-  obtain ⟨_, _, _, middle, before, memory, entered, args, kept, _, cleared, _⟩ := entry
+      (∀ addr, localRam addr = false → final.data addr = origin.data addr) ∧
+      ∃ middle before memory, AddressEntry regs data input middle ∧ Preserved middle.cpu.regs before ∧
+        origin.data = SpongeClear.cleared before memory ∧
+        (∀ addr, Wipe.limit ≤ addr → memory addr = AddressFrame.saved middle.cpu.regs middle.data addr) ∧
+        SpongeReturn.Restored final.cpu.regs before := by
+  obtain ⟨_, _, _, middle, before, memory, entered, args, kept, _, cleared, high⟩ := entry
   have callerTop : before 2 = Address.caller regs 2 := by rw [kept 2 (by decide), entered.2.2.1]; rfl
   have same : sp regs = SpongeFrame.sp before := by rw [geometry, SpongeFrame.sp, SpongeFrame.sp, callerTop]
   have eq := (geometry regs).symm.trans same
   have apart : SpongeFrame.Separate before := by unfold SpongeFrame.Separate; rw [← eq]; exact outer.spongeApart
   have access : SpongeFrame.Accessible allowed before := by unfold SpongeFrame.Accessible; rw [← eq]; exact outer.sponge
   obtain ⟨final, full, pc, base, top, rep, abi, frame⟩ := restore code outside inc protectedBytes same apart access cleared ran done
-  refine ⟨final, full, ⟨?_, base, top.trans callerTop, rep, ?_, before, args, abi⟩, frame⟩
+  refine ⟨final, full, ⟨?_, base, top.trans callerTop, rep, ?_, before, args, abi⟩, frame,
+    middle, before, memory, entered, kept, cleared, high, abi⟩
   · rw [pc, args.1]; rfl
   · rw [LaneResume.recover rep, KeygenSponge.source]; rfl
 

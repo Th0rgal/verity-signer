@@ -7,7 +7,7 @@ from validate_rv32_ack import check_source
 from validate_rv32_target import DEFAULT, extract
 
 
-def check_block(base, image, name, ranges, predicate='Code', *, include_until=0):
+def check_block(base, image, name, ranges, predicate='Code', *, include_until=0, arguments=None):
     start = min(begin for begin, _ in ranges)
     end = max(include_until, max(stop for _, stop in ranges))
     if not base <= start < end <= base + len(image):
@@ -18,6 +18,8 @@ def check_block(base, image, name, ranges, predicate='Code', *, include_until=0)
               'WotsBackSlots': (9, 34), 'WotsBackRegs': (7, 32), 'WotsGuard': (12, None)}
     indexed, stride = blocks.get(name, (None, None)) if predicate == 'Code' else (None, None)
     claim = f'∀ index : Fin {indexed}, {name}.Code bytesAt index' if indexed else f'{name}.{predicate} bytesAt'
+    if arguments is not None and (len(arguments) != len(ranges) or indexed):
+        raise ValueError(f'bad site arguments for {name}')
     source = f'''import verification.RV32{name}
 open LeanKey.Machine LeanNative.RV32Leaf
 set_option maxHeartbeats 3000000
@@ -25,14 +27,20 @@ def image : List (List UInt8) := {[list(data[i:i+32]) for i in range(0, len(data
 def bytesAt : Fetch := fun addr =>
   let index := (addr - {start}).toNat
   (image[index / 32]?).bind (fun chunk => chunk[index % 32]?)
-theorem original : {claim} := by decide +kernel
 '''
+    if arguments is None:
+        source += f'theorem original : {claim} := by decide +kernel\n'
+    else:
+        for site, args in enumerate(arguments):
+            source += f'theorem original{site} : {claim} {args} := by decide +kernel\n'
     count = 0
     for block, (pc, stop) in enumerate(ranges):
         while pc < stop:
             byte = data[pc - start]
             index = min((pc - start) // stride, indexed - 1) if stride else block
             suffix = f' {index}' if indexed else ''
+            if arguments is not None:
+                suffix = f' {arguments[block]}'
             source += f'''theorem flip{pc} : ¬ {name}.{predicate}
     (fun addr => if addr = {pc} then some {byte ^ 1} else bytesAt addr){suffix} := by decide +kernel
 '''
@@ -42,6 +50,30 @@ theorem original : {claim} := by decide +kernel
             raise ValueError(f'bad boundary in {name}')
     check_source(os.environ.copy(), source, False)
     print(f'{name}.{predicate}: original accepted, {count} mutations refuted', flush=True)
+
+
+def check_extension(base, image):
+    check_block(base, image, 'ExtendCall', [(0x60070e06, 0x60070e1a)], 'AddressCode')
+    check_block(base, image, 'ExtendCall', [(pc, pc + 32) for pc in range(0x60070e1a, 0x6007121a, 32)],
+                'ByteCode', arguments=range(32))
+    check_block(base, image, 'ExtendCall', [(0x6007121a, 0x60071238)], 'SpongeCode')
+    pc = 0x60071238
+    for index in range(8):
+        check_block(base, image, 'ExtendRound', [(pc, pc + 20)], 'AddrCode', arguments=[index])
+        pc += 20
+        ranges, arguments = [], []
+        for side in ('false', 'true'):
+            for pos in range(18):
+                end = pc + (36 if index == 0 and side == 'true' and pos == 0 else 32)
+                ranges.append((pc, end))
+                arguments.append(f'{index} {side} {pos}')
+                pc = end
+        check_block(base, image, 'ExtendPairs', ranges, arguments=arguments)
+        check_block(base, image, 'ExtendRound', [(pc, pc + 26)], 'HashCode', arguments=[index])
+        pc += 26
+    if pc != 0x600737ac:
+        raise ValueError('bad extension end')
+    check_block(base, image, 'ExtendExit', [(pc, 0x60073a08)])
 
 
 if __name__ == '__main__':
@@ -85,6 +117,7 @@ if __name__ == '__main__':
         raise ValueError('ELF changed during keygen extraction')
     check_block(base, image, 'LeavesCall', [(0x60070dd8, 0x60070df0)])
     check_block(base, image, 'LevelsCall', [(0x60070df0, 0x60070e06)])
+    check_extension(base, image)
     levels_digest, base, _, image = extract(DEFAULT, 'l_LeanKey_Fast_levelsF', 0x858, binding='LOCAL')
     if levels_digest != digest:
         raise ValueError('ELF changed during levels extraction')

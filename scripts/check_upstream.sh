@@ -94,11 +94,13 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32ResidualHead RV32ResidualTail RV32ResidualPack RV32ResidualRead RV32ResidualStore RV32ResidualEntry
            RV32ResidualZero RV32ResidualMask RV32ResidualCombine RV32ResidualLoop RV32ResidualReturn
            RV32LeafSqueeze RV32LeafDigest
-           RV32LeavesBack RV32LeavesPop RV32LeafIndex RV32LeavesLoop RV32LeavesAll
-           RV32LeafAddress RV32LeafExpand RV32LeafValues RV32LeafBody RV32LevelsCall RV32LevelsFrame RV32LevelsEntry
+           RV32LeavesBack RV32LeavesPop RV32LeafIndex RV32LeavesLoop RV32LevelsFrame RV32KeygenKeep RV32LeavesAll
+           RV32LeafAddress RV32LeafExpand RV32LeafValues RV32LeafBody RV32LevelsCall RV32LevelsEntry
            RV32LevelRange RV32LevelsSetup RV32LevelsAddressCall RV32LevelsInvoke RV32ParentSetup
            RV32ParentIndex RV32ParentCopy RV32ParentBack RV32ParentHash RV32ParentSponge RV32ParentBody RV32ParentLoop
-           RV32LevelsBack RV32RootCopy RV32LevelsPop RV32LevelsFinish RV32LevelSlots RV32LevelStep RV32LevelsAll)
+           RV32LevelsBack RV32RootCopy RV32LevelsPop RV32LevelsFinish RV32LevelSlots RV32LevelStep RV32LevelsAll
+           RV32ExtendCall RV32ExtendRound RV32ExtendPairsBlock RV32ExtendPairs RV32ExtendExit
+           RV32ExtendSponge RV32ExtendSeed RV32ExtendStep RV32ExtendAll RV32SignerEntry)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2

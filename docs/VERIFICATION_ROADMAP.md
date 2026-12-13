@@ -290,14 +290,22 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   children from the next row and discharges both unsigned guards.
 * [Ten levels](../verification/RV32LevelsAll.lean): the linked dispatcher
   now executes `levelsF`, including all 1,023 parents, copies `[65476,65494)`
-  to `[610,628)` and returns at `0x60070e06`. The remaining `after`
-  computation in Lean is not yet a machine proof of root extension.
+  to `[610,628)` and returns at `0x60070e06`.
+* [Root extension](../verification/RV32ExtendAll.lean): starting there,
+  the model expands 32 seed bytes into 144 bytes, executes eight indexed
+  pair hashes, copies the extended root to offset 482 and returns at
+  `0x60073ed6`. [Signer entry](../verification/RV32SignerEntry.lean) uses
+  `keygen_spec` to discharge the success guard at offset 646. After 17 more
+  instructions `linkedDispatch` reaches `0x6006a83a` with the exact
+  `keygenF input` arena, link `0x60073fec`, saved finish frame, arena
+  pointers and registers x20 through x27. This path does not yet establish
+  preservation of `gp` and `tp` required by the general return contract.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
   exact `refuseDemo` arena. A zero flag transfers to `signF` or, after the
-  stack pop, `sealReply`. The keygen and signing bodies have not been
-  proved to reach those return states.
+  stack pop, `sealReply`. The signing body has not been proved to reach
+  its return state.
 * [Linked release](../verification/RV32Release.lean): `release` takes the
   represented `signF` output and live frame at `0x60073fec` to the masked
   caller return address. On success the [scrubber](../verification/RV32Seal.lean)
@@ -364,7 +372,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Execute root extension and keygen return. Cover alternate
+   the outer caller ABI, including `gp` and `tp` preservation. Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`
    to its return. Cover

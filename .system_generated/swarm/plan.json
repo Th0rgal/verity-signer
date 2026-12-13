@@ -1,5 +1,7 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "James-signer": "levels-profile SignerFrame and SignerCopies proofs",
+  "Herschel-signer": "levels-profile SignerPop, shared partial-lane prototype and SelectFrame proofs",
   "James-levels": "levels-profile ParentCopy, RootCopy, LevelsInvoke, ExtendCall, ExtendPairs and SignerFrame proofs",
   "Herschel-levels": "levels-profile ParentIndex, LevelsBack, LevelsPop, LevelsFinish, ExtendRound, ExtendExit and SignerPop proofs",
   "James-indexed": "tree-profile Wots and Chain proofs; LevelsCall; levels-profile LevelsSetup and LevelsAddressCall; parent-profile LoopInMiddle",
