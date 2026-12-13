@@ -623,6 +623,17 @@ Two targeted runs rejected 37 and 49 changed instruction encodings. Five
 ELF mapping tests passed. The generated Sail comparison checked all 512
 C.ANDI operand combinations, not the complete decoder or processor.
 
+### Round-zero column four, offline only
+
+With the same isolated `486c851` sources the fresh `--rv32` replay passed
+453 printed roots. The byte-bound proof reaches `0x60062976` after another
+430 modeled instructions. Ten ordered spills reconstruct the five `Fast.ld`
+values at indices 4, 9, 14, 19 and 24. This is not yet a column parity proof.
+Separately, the combined mutation run launched against `fbe8480` before the
+frame extension finished with 846 rejections, including all three instructions
+of the call to `roundsF`. It did not cover the callee. The new column test
+is a separate run.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

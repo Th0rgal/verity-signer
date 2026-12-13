@@ -1,5 +1,9 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Dalton-theta": "verification/RV32ThetaBlock.lean",
+  "Dalton-byte": "verification/RV32RoundsByte.lean",
+  "Dirac-pointer": "verification/RV32RoundsPointer.lean",
+  "Archimedes-tail": "verification/RV32RoundsTailRead.lean",
   "Dalton-column": "verification/RV32RoundsWord.lean",
   "Archimedes-column": "verification/RV32RoundsColumnValue.lean",
   "Dalton-rounds": "verification/RV32RoundsSetup.lean and RV32RoundsRead.lean",

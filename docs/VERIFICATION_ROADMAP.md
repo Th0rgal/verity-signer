@@ -148,6 +148,10 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   pointer check, runtime calls and eight byte loads reach `0x60062642`.
   Stack offsets 368 and 364 contain the low and high halves of `Fast.ld`
   for lane zero. The low spill cannot alias the final byte load.
+* [Column four](../verification/RV32RoundsColumn.lean): a 43-step word
+  proof applied ten times establishes that stack pairs recover lanes 4, 9,
+  14, 19 and 24 at `0x60062976`. The proof checks that a later store cannot
+  change an earlier word. The column XOR has not yet been established.
 * [Source continuation](../verification/RV32LaneResume.lean): `snapshot` reads
   the 65,536 arena bytes of a modeled memory, not the original Lean input.
   `linkedDispatch` proves that on the authorized branch, running `afterAbsorb`
@@ -223,8 +227,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen at `0x60062642` through the column
-   loads and body of `roundsF`. Cover alternate
+   the outer caller ABI. Continue keygen at `0x60062976` through the column
+   one byte loads and body of `roundsF`. Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`
    to its return. Cover

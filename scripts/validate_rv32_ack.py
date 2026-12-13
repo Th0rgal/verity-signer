@@ -22,7 +22,8 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32LoopReadGate', 'RV32LoopZero', 'RV32LoopXor',
                   'RV32LoopInFirst', 'RV32LoopInMiddle', 'RV32LoopInLast', 'RV32LoopPack', 'RV32LoopBack',
                   'RV32LoopStores', 'RV32LoopReturn', 'RV32RoundsCall', 'RV32RoundsFrame',
-                  'RV32RoundsSetup', 'RV32RoundsGate', 'RV32RoundsRead', 'RV32RoundsPack']
+                  'RV32RoundsSetup', 'RV32RoundsGate', 'RV32RoundsRead', 'RV32RoundsPack',
+                  'RV32PackedWord', 'RV32RoundsWord']
 
 ROUND_RANGES = [(0x6006244e, 0x6006248a, 'roundsFrame'),
                 (0x6006248e, 0x600624e4, 'roundsSetup'),
@@ -30,6 +31,9 @@ ROUND_RANGES = [(0x6006244e, 0x6006248a, 'roundsFrame'),
                 (0x600625a4, 0x600625ac, 'roundsGate'),
                 (0x600625ac, 0x60062618, 'roundsRead'),
                 (0x60062618, 0x60062642, 'roundsPack')]
+
+COLUMN_RANGES = [(0x60062642 + 82 * index, 0x60062642 + 82 * (index + 1), f'roundsWord{index}')
+                 for index in range(10)]
 
 TAIL_MODULES = ('SeventhGate', 'SeventhLoad', 'EighthGate', 'EighthLoad', 'PadHead',
                 'PackBlock', 'LaneXor', 'WriteLane', 'WriteShifts', 'LoopGate', 'LoopSetup',
@@ -129,7 +133,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32RoundsLane\n'
+        imports += 'import verification.RV32RoundsColumn\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -238,6 +242,9 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
         certificates['xorLoads'] = ('LaneLoad.Layout witness', 'decide +kernel')
         for _, _, name in ROUND_RANGES:
             certificates[name] = (f'{name[0].upper()}{name[1:]}.Code witness', 'decide +kernel')
+        for index, (start, _, name) in enumerate(COLUMN_RANGES):
+            offset = 32 + 40 * (index // 2) + 4 * (index % 2)
+            certificates[name] = (f'RoundsWord.Code witness {start} {offset} {360 - 4 * index}', 'decide +kernel')
         certificates['laneSweep'] = ('LaneSweep.Layout witness', '''simp only [LaneSweep.Layout,
     LaneSweep.check, LaneSweep.parts, LaneSweep.Part.next, LaneSweep.Part.loadPC,
     LaneSweep.Part.addPC, Option.isSome, Bool.false_eq_true, ↓reduceIte, UInt32.reduceAdd,
@@ -447,7 +454,7 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.run witness allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        RoundsLane.Ready regs input final ∨
+        RoundsColumn.Ready regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   have stack := layout.prior
@@ -481,7 +488,25 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     have guarded := (RV32Memory.run_append pushed 41).trans init
     obtain ⟨spilled, spill, laneReady⟩ := RoundsLane.advance linked_roundsRead linked_roundsPack
       linkedFirstLane.block.clear.runtime permits layout loaded
-    exact ⟨_, spilled, (RV32Memory.run_append guarded 77).trans spill, .inl ⟨authorized, laneReady⟩⟩
+    have packedLane := (RV32Memory.run_append guarded 77).trans spill
+    have column : RoundsColumn.Code witness := by
+      intro index
+      have cases : ∀ i : Fin 10, i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨
+        i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 := by decide +kernel
+      rcases cases index with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      · exact linked_roundsWord0
+      · exact linked_roundsWord1
+      · exact linked_roundsWord2
+      · exact linked_roundsWord3
+      · exact linked_roundsWord4
+      · exact linked_roundsWord5
+      · exact linked_roundsWord6
+      · exact linked_roundsWord7
+      · exact linked_roundsWord8
+      · exact linked_roundsWord9
+    obtain ⟨final, sweep, columnReady⟩ := RoundsColumn.advance column
+      linkedFirstLane.block.clear.runtime permits layout laneReady
+    exact ⟨_, final, (RV32Memory.run_append packedLane 430).trans sweep, .inl ⟨authorized, columnReady⟩⟩
   · exact ⟨steps, mid, ran, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {allowed : RV32Memory.Writable} {regs : Frame.Regs}
@@ -565,7 +590,7 @@ def main():
         raise SystemExit('ELF changed while extracting address or signF')
     keygen_prefix = keygen_body[:0x60070dd8 - keygen_pc]
     xor_prefix = xor_body[:0x60064dd4 - xor_pc]
-    rounds_prefix = rounds_body[:ROUND_RANGES[-1][1] - rounds_pc]
+    rounds_prefix = rounds_body[:COLUMN_RANGES[-1][1] - rounds_pc]
     keygen = dict(xor_pc=xor_pc, xor_code=xor_prefix, rounds_pc=rounds_pc, rounds_code=rounds_prefix,
                   keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,
                   address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc,
@@ -599,7 +624,7 @@ def main():
         bind_coherent(env, coherent_pc, coherent_code)
         bind_wipe(env, box_pc, box_code, wipe_pc, wipe_code)
         bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, **keygen)
-        for begin, end, certificate in ROUND_RANGES:
+        for begin, end, certificate in ROUND_RANGES + COLUMN_RANGES:
             cursor = begin
             while cursor < end:
                 index = cursor - rounds_pc
