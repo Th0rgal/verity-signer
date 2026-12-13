@@ -23,7 +23,7 @@ supported feature must need no new handwritten machine-execution proof.
 
 - **Sources:** ethereum/lean-sphincs `a6d1db60a25539857124079b45ddc0c08d9fca65`,
   LeanKey `9a79bae4d39b8462c16683da9de406e50d9e88b4`, lean-native
-  `d279ff226002138f4db1ba36478d248672681054` (PR #258, not assumed merged).
+  `47647e18e12310ee19d13b41a000f38032cbf8ef` (PR #258, not assumed merged).
   Reconcile dirty files, active missions, PR heads and checkouts before editing.
   The reviewed verity-signer snapshot `6dea82f` shares selected files, not a
   demonstrated identical repository history. Do not fork the implementation.
@@ -237,8 +237,11 @@ the read prefix and projects fold failure. At `d279ff2`, all four dynamic
 copy and XOR entries in ELF `d84032e91bc7acd9cc57f22cee10eac8c61c1c921986b5275329b8bd6e252adf`
 have loaded execution proofs for all in-bounds counts and disjoint represented
 buffers. The replay rejected 56 mutations. A semantic refutation distinguishes
-copy from XOR at the last RV32 address. Open: partial-write traces, loop
-dispatch, replay cone audit, device ABI correspondence and independent review.
+copy from XOR at the last RV32 address. `bbe109f` screens executable replay
+dependencies, including a partial helper hidden behind an opaque declaration.
+`47647e1` proves exact permission failure and intermediate writes. A two-byte
+XOR can change byte 1 before denial at byte 0. No trap or rollback guarantee
+follows. Open: loop dispatch, device ABI correspondence and independent review.
 Pi returned no models; Antigravity Carbon review is not the final quorum.
 
 From the sibling `lean-native` checkout with pinned Lean and LLVM 18, the
