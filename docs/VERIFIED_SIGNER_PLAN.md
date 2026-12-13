@@ -23,7 +23,7 @@ supported feature must need no new handwritten machine-execution proof.
 
 - **Sources:** ethereum/lean-sphincs `a6d1db60a25539857124079b45ddc0c08d9fca65`,
   LeanKey `9a79bae4d39b8462c16683da9de406e50d9e88b4`, lean-native
-  `7908a32587837170cca9a9aa1423fa5fe7b99f81` (PR #258, not assumed merged).
+  `d279ff226002138f4db1ba36478d248672681054` (PR #258, not assumed merged).
   Reconcile dirty files, active missions, PR heads and checkouts before editing.
   The reviewed verity-signer snapshot `6dea82f` shares selected files, not a
   demonstrated identical repository history. Do not fork the implementation.
@@ -31,7 +31,8 @@ supported feature must need no new handwritten machine-execution proof.
   under release and forward-oracle assumptions. The compiler stack separately
   checks selected linked scalar, branching, counted-loop, buffer and direct-call
   fragments. `RV32FoldBytes.source_correct` and `fold_failure` cover a read-only
-  descending fold, not arbitrary memory loops. Flat adapters are not a Lean heap.
+  descending fold. `RV32WriteLoop.source_correct` covers separated dynamic
+  copy and XOR. Flat adapters are not a Lean heap or the installed firmware ABI.
 - **RTL-checked:** configuration and transfer-direction inspection at Baochip
   `750f0e844bfd0a1bb238aa40c99ee1949e3f7ed5`, not full RTL equivalence.
 - **Silicon-checked:** the public `00..1f` benchmark produced an independently
@@ -231,9 +232,13 @@ captured bytes and rejected the wrong message. See the [cost receipt](../receipt
 Compiler PR #258 at `41a03d72559bc12da2d9f69f3bd56baae6c965c9` includes
 `aa8dc06` (nested section shape, entry and exact spill byte permissions) and
 the RV32M LTO fix. The fold replay now covers sum, reversed operands, XOR and
-multiplication at eight entries. Copy and XOR dynamic write loops have linked
-in a probe; that is not yet a machine correctness proof. Review follow-ups:
-prefix representation, failure projection, loop dispatch and replay cone audit.
+multiplication at eight entries. `f688674` reduces mapping requirements to
+the read prefix and projects fold failure. At `d279ff2`, all four dynamic
+copy and XOR entries in ELF `d84032e91bc7acd9cc57f22cee10eac8c61c1c921986b5275329b8bd6e252adf`
+have loaded execution proofs for all in-bounds counts and disjoint represented
+buffers. The replay rejected 56 mutations. A semantic refutation distinguishes
+copy from XOR at the last RV32 address. Open: partial-write traces, loop
+dispatch, replay cone audit, device ABI correspondence and independent review.
 Pi returned no models; Antigravity Carbon review is not the final quorum.
 
 From the sibling `lean-native` checkout with pinned Lean and LLVM 18, the
@@ -244,6 +249,7 @@ turbo-lean --no-daemon --no-telemetry build LeanNative.Semantics.RV32FoldBytes
 lake build LeanNative.Proofs.AxiomAudit lean-native
 .lake/build/bin/lean-native lint
 python3 -B scripts/check_rv32_buffers.py --no-build --fold --mutations
+python3 -B scripts/check_rv32_buffers.py --no-build --write-loop --mutations
 python3 -B scripts/check_rv32_buffers.py --no-build --xor --mutations
 python3 -B scripts/check_rv32_calls.py --no-build --mutations
 python3 -B scripts/check_rv32_calls.py --no-build --nested --mutations

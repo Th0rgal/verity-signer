@@ -2,8 +2,10 @@
 
 Follow the [verified signer execution plan](VERIFIED_SIGNER_PLAN.md) for new
 work. Preserve the software-only PC-level results below as historical evidence.
-The next compiler obligation is a shared loaded-byte proof for dynamic copy
-and XOR, not another signer-specific instruction traversal. The independent
+Compiler PR #258 at `d279ff2` proves `RV32WriteLoop.source_correct` for
+dynamic descending copy and XOR on separated flat buffers. The next obligations
+are partial-write failure traces and extending beyond the test adapter to
+the signer ABI, not another signer-specific instruction traversal. The independent
 [host cost replay](../receipts/host/signature-cost.md) checks the public capture,
 not the authorization path or silicon clocks.
 
