@@ -23,7 +23,7 @@ supported feature must need no new handwritten machine-execution proof.
 
 - **Sources:** ethereum/lean-sphincs `a6d1db60a25539857124079b45ddc0c08d9fca65`,
   LeanKey `9a79bae4d39b8462c16683da9de406e50d9e88b4`, lean-native
-  `47647e18e12310ee19d13b41a000f38032cbf8ef` (PR #258, not assumed merged).
+  `4b5090fdfbbf888c32a06f3da55fad5805e083f5` (PR #258, not assumed merged).
   Reconcile dirty files, active missions, PR heads and checkouts before editing.
   The reviewed verity-signer snapshot `6dea82f` shares selected files, not a
   demonstrated identical repository history. Do not fork the implementation.
@@ -241,8 +241,25 @@ copy from XOR at the last RV32 address. `bbe109f` screens executable replay
 dependencies, including a partial helper hidden behind an opaque declaration.
 `47647e1` proves exact permission failure and intermediate writes. A two-byte
 XOR can change byte 1 before denial at byte 0. No trap or rollback guarantee
-follows. Open: loop dispatch, device ABI correspondence and independent review.
-Pi returned no models; Antigravity Carbon review is not the final quorum.
+follows. `caf52c1` separates the expected operation and budget from decoding,
+pins the whole test ELF and demonstrates inconsistent results for overlapping
+views of one memory. `9bbe025` enforces nested caller extents and refutes a
+modified outer result at the public contract.
+
+At `4b5090f`, `Placed.prefix_execution` proves the unsliced source result on
+disjoint count-byte mappings, including a one-byte write at `0xffffffff`.
+The six-entry test ELF `a7d68f30975e962fb3c2dfc3473a644056e5a80d701f1705a6c546647b2c4521`
+adds commuted source XOR and relocates copy. All six entries replayed and
+100 instruction mutations were rejected. Reversed machine XOR is a separate
+synthetic fixture. Loop dispatch now handles nested wrappers and fixed helper
+arguments against existing images. These are not new deployed symbols.
+
+Astra independently replayed `caf52c1` and confirmed the overlap and digest
+fixes. Its remaining `partial_xor` choice dependency was removed; registered
+dynamic write roots now enforce the two-axiom and executable dependency checks.
+Carbon closed the fold findings at `f688674`. Pi returned no models;
+Antigravity Carbon is a substitute, not final quorum. Open: exact-head review,
+single-arena views, runtime bounds and device ABI correspondence.
 
 From the sibling `lean-native` checkout with pinned Lean and LLVM 18, the
 following are offline baseline checks, not a complete firmware proof:

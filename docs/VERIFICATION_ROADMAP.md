@@ -2,8 +2,12 @@
 
 Follow the [verified signer execution plan](VERIFIED_SIGNER_PLAN.md) for new
 work. Preserve the software-only PC-level results below as historical evidence.
-Compiler PR #258 at `47647e1` proves `RV32WriteLoop.source_correct` for
-dynamic descending copy and XOR on separated flat buffers. `write_failure`
+Compiler PR #258 at `4b5090f` proves `RV32WriteLoop.source_correct` for
+dynamic descending copy and XOR. `Placed.prefix_execution` needs only the
+count-byte prefixes mapped and disjoint, retains the frame and relates
+the result to the original unsliced Lean call. The six linked entries
+include two source operand orders, not two observed machine XOR orders.
+`write_failure`
 characterizes denied permissions and `partial_run` gives the memory after each
 permitted iteration. This is not transactional rollback. The next obligation
 is extending beyond the test adapter to the signer ABI, not another
