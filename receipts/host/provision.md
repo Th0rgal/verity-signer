@@ -49,3 +49,33 @@ only a staging acknowledgement. This is not a physical reset or power-cut test.
 ```text
 PASS live entry: five exact signatures, interruption lockout, slot rollover, final ticket and exhaustion
 ```
+
+## Installed payload emulation
+
+After `provision.sh` and `live.sh`, run `plugins/bao1x/build/venv/bin/python -B
+plugins/bao1x/offline/live_rv32.py` with Unicorn 2.1.4, libnettle.so.8 and LLVM 18.
+The test pins the [deployed image](../silicon/README.md#combined-image-refusal-and-cancellation),
+ELF symbols, Python oracle source and input fixture by SHA-256. It starts at
+`0x60060300`, executes the RV32 code through the reset-register write and checks
+that the 64 KiB arena is zero. Fresh CPU instances share only simulated durable
+media. Both signatures match the full fixture and verify with `evm/sphincs.py`.
+
+USB functions and PC13 are intercepted. The model skips nine Baochip cache
+flush instructions and supplies a synthetic length header, immediate SCE completion
+using Nettle Keccak-f, a counter and journal pages. The counter model covers only
+the first user slot. `lost` supplies `X` instead of `G` after reconnection. `cut`
+drops the journal commit after the increment, then allows readback to fail. The
+stack result is a changed-byte watermark, not a bound. This is neither a proof nor
+evidence of physical USB reconnection, media durability or power interruption.
+
+```text
+wrong 0x600603ac counter 0 output lengths [] SCE 0
+cancel 0x600603ac counter 0 output lengths [1] SCE 277
+sign 0x600603ac counter 1 output lengths [1, 5646] SCE 77310
+observed changed stack span 748
+lost 0x600603ac counter 2 output lengths [1] SCE 77310
+sign 0x600603ac counter 3 output lengths [1, 5646] SCE 77310
+observed changed stack span 748
+cut 0x600603ac counter 4 output lengths [1] SCE 277
+locked 0x600603ac counter 4 output lengths [] SCE 0
+```

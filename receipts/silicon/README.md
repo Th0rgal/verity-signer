@@ -181,3 +181,19 @@ factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
 Neither run demonstrates a physical counter increment, signature retrieval after
 SW2, power-cut safety or storage endurance. The 17 host transport tests and the
 offline USB fixture exercise simulated failures, not physical button behavior.
+
+After the cancellation and reset, `python3 scripts/provision_demo.py` (no flags)
+sent only `V` to this same application. It validated the stored key and journal
+again. The response checks counter agreement, not the numerical counter value.
+
+```text
+ttyACM0 LeanKey PQ Wallet USB device 35 after 1.334s
+V started
+56 after 0.036863s
+PASS pinned public key, digest and journal agreement 44912ee3d24337b15f6a4a72f5a7660a52498f47d487be44cb276ae40de787f98b48a2d3
+ttyACM0 Baochip-1x USB device 37 after 3.951s
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+```
+
+The [RV32 replay](../host/provision.md#installed-payload-emulation) exercises the
+same payload bytes with simulated peripherals, not the physical switch.
