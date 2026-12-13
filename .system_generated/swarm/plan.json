@@ -1,5 +1,10 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "James-whole-early": "long-profile/verification/RV32WholeEarly*.lean",
+  "Herschel-whole-late": "long-profile/verification/RV32WholeLate*.lean",
+  "James-whole": "reuse-profile/verification/RV32WholeState*.lean",
+  "Herschel-whole": "reuse-profile/verification/RV32WholeResume*.lean",
+  "James-leaf-final": "reuse-profile/verification/RV32LeafFinal.lean",
   "James-guard": "link-profile/verification/RV32WotsGuardHead*.lean, reuse-profile/verification/RV32WotsGuardStep.lean",
   "Herschel-guard": "link-profile/verification/RV32WotsGuardTail*.lean, RV32WotsPut*.lean",
   "James-next": "link-profile/verification/RV32WotsNext*.lean",

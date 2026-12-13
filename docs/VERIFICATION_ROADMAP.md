@@ -253,6 +253,16 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   caller's keygen continuation. After the first call, 340 instructions
   transfer the 18 bytes to `[3240,3258)` using the preserved pointers.
   The resulting arena at `0x600666f8` resumes `wotsChains` at index 1.
+* [Remaining public chains](../verification/RV32WotsComplete.lean): induction
+  on the remaining chain count covers the guarded input reads, 15 hashes
+  per chain and guarded copy-back. `WotsComplete.run` supplies the copy-back
+  proof and `linkedDispatch` supplies the linked chain execution. The first
+  leaf caller resumes at `0x6006a2e2` with all 36 results. Signing chains
+  with message-dependent lengths are outside this result.
+* [Leaf hash input](../verification/RV32LeafFinal.lean): the next address
+  and 40-byte copy complete the 688-byte region at offset 3200.
+  [WholeCall.enter](../verification/RV32WholeCall.lean) clears the sponge
+  state and reaches `0x600640ee` with offset zero and final flag clear.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -325,8 +335,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Complete WOTS chains 1 through 35.
-   Cover alternate
+   the outer caller ABI. Complete the five full blocks and final eight bytes
+   of the first leaf hash. Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`
    to its return. Cover

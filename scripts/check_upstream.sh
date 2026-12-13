@@ -81,7 +81,11 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32WotsLoad RV32WotsPointers RV32WotsInvoke RV32WotsSpills RV32WotsWindow
            RV32ChainFrame RV32ChainSetup RV32ChainEntry RV32ChainCall RV32ChainWord RV32ChainHash
            RV32ChainAbsorb RV32ChainResume RV32ChainLoop
-           RV32WotsBackHead RV32WotsBackSlots RV32WotsBackRegs RV32WotsBack)
+           RV32WotsBackHead RV32WotsBackSlots RV32WotsBackRegs RV32WotsBack
+           RV32WotsNext RV32WotsExit RV32WotsRepeat RV32WotsGuardHeadCall RV32WotsGuardHead
+           RV32WotsGuard RV32WotsGuardStep RV32WotsGuardMemory RV32WotsGuardLoop
+           RV32WotsGuardTailCode RV32WotsGuardTail RV32WotsGuardCall
+           RV32WotsPutBlock RV32WotsPutEnds RV32WotsPut RV32LeafFinal RV32WotsCycle RV32WotsComplete RV32WholeCall)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2

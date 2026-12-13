@@ -944,6 +944,18 @@ composes 22, 171 and 147 steps, including all 18 stores and the branch to
 is no deferred source-level copy. The remaining 35 chains use a different
 guarded loop. This is a RAM fixture proof, not a physical signing result.
 
+### 2026-12-13: first leaf public chains to full-block hash entry
+
+Fresh `bash scripts/check_upstream.sh --rv32`: 853 printed axiom reports,
+2,067 instruction mutations refuted. Same RAM-only layout ELF, compiler and
+upstream pins. `linkedDispatch` now supplies the linked chain execution to
+`WotsComplete.run` for all 35 remaining public-key chains. The guarded
+copy-back takes 358 instructions per chain. The loop exits to `0x6006a2e2`
+with all 36 chains complete, each with 15 hashes. `LeafFinal.advance` takes
+1,303 steps to the 688-byte hash call, then `WholeCall.enter` takes 2,456
+steps through clearing and the first nonfinal call to `0x600640ee`.
+This does not prove a leaf digest, key generation, signing or silicon execution.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

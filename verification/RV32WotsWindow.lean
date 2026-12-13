@@ -107,7 +107,7 @@ theorem invoke {fetch : Fetch} (spills : ∀ idx : Fin 9, WotsLoad.Code fetch id
   let live := finalRegisters prior.cpu.regs (load (LaneResume.snapshot prior.data) 3257)
   let data := RV32Memory.put prior.data (Wipe.base + 757) (load (LaneResume.snapshot prior.data) 3257)
   have stack : live 2 = 0x611fff00 := top
-  have finalCall := WotsInvoke.run call Frame.sampleRam live data (by rw [stack]; decide)
+  have finalCall := WotsInvoke.call call (.inl ⟨rfl, rfl⟩) Frame.sampleRam live data (by rw [stack]; decide)
   have intact (addr : UInt32) (above : Wipe.limit ≤ addr) : data addr = start.data addr := by
     unfold data
     rw [RV32Memory.put, ite_eq_right (Ne.symm (UInt32.ne_of_lt

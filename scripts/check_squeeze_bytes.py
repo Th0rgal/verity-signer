@@ -15,7 +15,7 @@ def check_block(base, image, name, ranges, predicate='Code'):
     data = image[start - base:end - base]
     blocks = {'LeafCopy': (32, 32), 'LeafPublicCopy': (40, 32),
               'WotsLoad': (9, 40), 'WotsPointers': (7, 38),
-              'WotsBackSlots': (9, 34), 'WotsBackRegs': (7, 32)}
+              'WotsBackSlots': (9, 34), 'WotsBackRegs': (7, 32), 'WotsGuard': (12, None)}
     indexed, stride = blocks.get(name, (None, None)) if predicate == 'Code' else (None, None)
     claim = f'∀ index : Fin {indexed}, {name}.Code bytesAt index' if indexed else f'{name}.{predicate} bytesAt'
     source = f'''import verification.RV32{name}
@@ -28,10 +28,11 @@ def bytesAt : Fetch := fun addr =>
 theorem original : {claim} := by decide +kernel
 '''
     count = 0
-    for pc, stop in ranges:
+    for block, (pc, stop) in enumerate(ranges):
         while pc < stop:
             byte = data[pc - start]
-            suffix = f' {min((pc - start) // stride, indexed - 1)}' if indexed else ''
+            index = min((pc - start) // stride, indexed - 1) if stride else block
+            suffix = f' {index}' if indexed else ''
             source += f'''theorem flip{pc} : ¬ {name}.{predicate}
     (fun addr => if addr = {pc} then some {byte ^ 1} else bytesAt addr){suffix} := by decide +kernel
 '''
@@ -46,6 +47,8 @@ theorem original : {claim} := by decide +kernel
 if __name__ == '__main__':
     digest, base, _, image = extract(DEFAULT, 'l_LeanKey_Fast_sponge', 0xba0, binding='LOCAL')
     print(f'ELF SHA256 {digest}', flush=True)
+    check_block(base, image, 'WholeCall', [(0x6006577a, 0x60065796)])
+    check_block(base, image, 'WholeCall', [(0x60065796, 0x600657ae)], 'Invoke')
     check_block(base, image, 'SqueezeSetup', [(0x600657ea, 0x60065820)])
     check_block(base, image, 'SqueezeRead', [(0x6006583e, 0x600658d4)])
     check_block(base, image, 'SqueezeLast', [(0x600658d4, 0x600658f4)])
@@ -88,6 +91,22 @@ if __name__ == '__main__':
     check_block(base, image, 'WotsBackSlots', [(0x6006649a, 0x600665cc)])
     check_block(base, image, 'WotsBackRegs', [(0x600665cc, 0x600666ac)])
     check_block(base, image, 'WotsBackRegs', [(0x600666ac, 0x600666d8)], 'LastCode')
+    check_block(base, image, 'WotsExit', [(0x600666d8, 0x600666f8)], 'ReturnCode')
+    check_block(base, image, 'WotsNext', [(0x600666f8, 0x60066710)], 'SetupCode')
+    check_block(base, image, 'WotsExit', [(0x60066718, 0x60066726)])
+    check_block(base, image, 'WotsNext', [(0x60066726, 0x6006672a), (0x60066752, 0x60066756),
+                                         (0x60066758, 0x600667b0)])
+    check_block(base, image, 'WotsGuardHead', [(0x600667b0, 0x600667e0)])
+    guards = [0x600667e0 + 42 * index - (2 if index > 6 else 0) for index in range(13)]
+    check_block(base, image, 'WotsGuard', list(zip(guards, guards[1:])))
+    check_block(base, image, 'WotsGuardTail', [(0x600669d6, 0x60066a9e)])
+    check_block(base, image, 'WotsInvoke', [(0x60066a9e, 0x60066ab4)], 'NextCode')
+    stores = [(0x60066ab4, 0x60066afa), (0x60066b08, 0x60066b10)]
+    for index in range(15):
+        start = 0x60066b10 + 46 * index
+        stores.extend([(start, start + 32), (start + 42, start + 46)])
+    stores.append((0x60066dc2, 0x60066de8))
+    check_block(base, image, 'WotsPut', stores)
     chain_digest, base, _, image = extract(DEFAULT, 'l_LeanKey_Fast_chainF___redArg', 0xf6)
     if chain_digest != digest:
         raise ValueError('ELF changed during chainF extraction')
