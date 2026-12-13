@@ -1,0 +1,60 @@
+"""Link the real Work module with the arena runtime and replay the compressed lookup."""
+
+from hashlib import sha256
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+from check_arena_runtime import NATIVE, ROOT, axiom_guard, extract_definitions
+
+
+NAME = 'l_LeanKey_Fast_load'
+EXPECTED = '53d723ec33a487398220647bee21b9176a5067627d5067a37080596fdc32e07f'
+
+
+def build(out):
+    def run(*args, **kwargs):
+        subprocess.run(args, cwd=out, check=True, **kwargs)
+
+    subprocess.run(['lake', 'env', NATIVE / '.lake/build/bin/lean-native', 'emit-llvm',
+                    'LeanKey/Fast/Work.lean', '-o', out / 'Work.ll'], cwd=ROOT, check=True)
+    ir = (out / 'Work.ll').read_text().replace('@lp_leankey_LeanKey_Fast_', '@l_LeanKey_Fast_')
+    ir = ''.join(line for line in ir.splitlines(True) if not line.startswith(('target datalayout', 'target triple')))
+    clang = ['clang-18', '--target=riscv32-unknown-none-elf', '-march=rv32imac', '-mabi=ilp32', '-ffreestanding', '-c']
+    run(*clang, '-Wno-override-module', '-x', 'ir', '-', '-emit-llvm', '-o', 'Work.bc', input=ir, text=True)
+    run(*clang, '-O3', '-std=c99', '-Wall', '-Wextra', '-Werror', '-emit-llvm',
+        ROOT / 'plugins/bao1x/offline/arena.c', '-o', 'arena-rv.bc')
+    run('llvm-link-18', 'arena-rv.bc', 'Work.bc', '-o', 'all.bc')
+    run('opt-18', '-passes=internalize,globaldce',
+        '-internalize-public-api-list=' + NAME + ',l_LeanKey_Fast_store,l_LeanKey_Fast_copyLoop,arena',
+        'all.bc', '-o', 'base.bc')
+    run(*clang, '-O3', '-mllvm', '-unroll-threshold=3000', '-fstack-usage', 'base.bc', '-o', 'work.o')
+    run('ld.lld-18', '-e', NAME, '-Ttext=0x20000', '--defsym=arena=0x40000', 'work.o', '-o', 'work.elf')
+    return out / 'work.elf'
+
+
+def replay(elf):
+    digest = sha256(elf.read_bytes()).hexdigest()
+    if digest != EXPECTED:
+        raise ValueError(f'unexpected Work ELF: {digest}')
+    proof = ['import LeanKey.Fast.Work', 'import LeanNative.Semantics.RV32ArenaLookup',
+             'import LeanNative.Proofs.AxiomCone', 'namespace LeanKey.CheckedLookup',
+             extract_definitions(elf, [NAME], None), (ROOT / 'verification/ArenaLookup.lean.in').read_text()]
+    for offset in range(32):
+        proof.append(f'example : checkLookup {NAME}PC ({NAME}Bytes.modify {offset} (· ^^^ 1)) '
+                     '0x40000 0x40000 0 16 0 = false := by decide +kernel')
+    proof.extend(['end LeanKey.CheckedLookup', axiom_guard(['LeanKey.CheckedLookup.linked_load',
+                                                           'LeanKey.CheckedLookup.fallback_required'])])
+    env = dict(os.environ, LEAN_PATH=os.pathsep.join(str(repo / '.lake/build/lib/lean') for repo in (ROOT, NATIVE)))
+    subprocess.run(['lean', '-DwarningAsError=true', '--stdin'], cwd=ROOT, env=env,
+                   input='\n'.join(proof), text=True, check=True)
+    print(f'Work ELF {digest}: Fast.load only, 32 rejected mutations')
+
+
+if __name__ == '__main__':
+    subprocess.run(['lake', 'build', 'LeanNative.Semantics.RV32ArenaLookup', 'LeanNative.Proofs.AxiomCone',
+                    'lean-native'], cwd=NATIVE, check=True)
+    subprocess.run(['lake', 'build', 'LeanKey.Fast.Work'], cwd=ROOT, check=True)
+    with tempfile.TemporaryDirectory() as directory:
+        replay(build(Path(directory)))

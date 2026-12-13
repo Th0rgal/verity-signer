@@ -13,8 +13,11 @@ permitted iteration. This is not transactional rollback. At `75619d3`,
 `Placed.arena_execution` proves a whole-array update for interior pointers.
 At `aef36c5`, `RV32ArenaGuard.Placed.uget` and `.uset` cover the standalone
 checked helper schedules replayed by `python3 -B scripts/check_arena_runtime.py`.
-Neither proof substitutes for validating the actual inlined caller with
-one base and two offsets. That is the next compiler obligation. The independent
+At `d1ce9f8`, `python3 -B scripts/check_arena_lookup.py` checks the linked
+`Fast.load` definition with the runtime inlined, including out-of-range
+fallback and an unchanged memory frame. This separate test link does not
+cover `Fast.store`, the ascending two-offset copy loop or live firmware.
+The independent
 [host cost replay](../receipts/host/signature-cost.md) checks the public capture,
 not the authorization path or silicon clocks.
 

@@ -1,0 +1,35 @@
+open LeanNative RV32Leaf RV32Scalar RV32Memory RV32Buffers RV32ArenaGuard
+
+theorem load_eq (buf : LeanKey.Fast.Buf) (index : UInt32) :
+    LeanKey.Fast.load buf index = lookup buf.data index 0 := by
+  unfold LeanKey.Fast.load lookup
+  have iff : index < 65536 ↔ index.toNat < buf.data.size := by
+    rw [buf.size_eq, UInt32.lt_iff_toNat_lt]; rfl
+  by_cases inside : index < 65536
+  · rw [dite_eq_left inside, dite_eq_left (iff.mp inside)]
+    simp only [ByteArray.uget]
+    rfl
+  · rw [dite_eq_right inside, dite_eq_right (mt iff.mpr inside)]
+
+theorem linked_load {fetch : Fetch} (loaded : Loaded fetch l_LeanKey_Fast_loadPC l_LeanKey_Fast_loadBytes)
+    (buf : LeanKey.Fast.Buf) {data : Bytes} (initial : Represents data 0x40000 buf.data)
+    {regs : Reg → UInt32} (ptr : regs 10 = 0x40000) (readable writable : Writable)
+    (access : (regs 11).toNat < 65536 → readable (0x40000 + regs 11) = true) :
+    ∃ final : Machine, RV32Permissions.run fetch readable writable
+        (if (regs 11).toNat < 65536 then 8 else 4) ⟨⟨l_LeanKey_Fast_loadPC, regs⟩, data⟩ = some final ∧
+      final.cpu.pc = regs 1 &&& 0xfffffffe ∧
+      final.cpu.read 10 = (LeanKey.Fast.load buf (regs 11)).toUInt32 ∧ final.data = data ∧
+      ∀ reg, reg ≠ 10 → reg ≠ 11 → reg ≠ 12 → final.cpu.read reg = (State.mk l_LeanKey_Fast_loadPC regs).read reg := by
+  have checked : checkLookup l_LeanKey_Fast_loadPC l_LeanKey_Fast_loadBytes 0x40000 0x40000 0 16 0 = true := by
+    decide +kernel
+  simp only [load_eq, ← show buf.data.size = 65536 from buf.size_eq] at access ⊢
+  exact lookup_correct checked loaded initial buf.size_eq ptr readable writable access
+
+theorem fallback_required :
+    let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 11 then 65536 else 0
+    let run := fun bytes =>
+      (RV32Permissions.run (image l_LeanKey_Fast_loadPC bytes) (fun _ => false) (fun _ => false)
+        4 ⟨⟨l_LeanKey_Fast_loadPC, regs⟩, fun _ => 0⟩).map (fun final => final.cpu.read 10)
+    run l_LeanKey_Fast_loadBytes = some 0 ∧
+      run (l_LeanKey_Fast_loadBytes.modify 6 (· ^^^ 4)) = some 1 := by
+  decide +kernel
