@@ -278,7 +278,7 @@ contract. The caller, inlining, code loading and platform still need proofs.
 Carbon closed the direct and nested call findings at `9bbe025`, not this gate.
 
 Run `python3 -B scripts/check_arena_lookup.py` with sibling lean-native
-`72ae3ea` for the checked inlined read and write. This rebuilds `LeanKey.Fast.Work`
+`b08f956` for the checked inlined read and write and copy source proof. This rebuilds `LeanKey.Fast.Work`
 through `emit-llvm`, links the real arena runtime with LLVM 18 for RV32IMAC
 and pins test ELF `53d723ec33a487398220647bee21b9176a5067627d5067a37080596fdc32e07f`.
 `LeanKey.CheckedLookup.linked_load`
@@ -291,7 +291,13 @@ offset 65536 and that redirecting the flag writes byte 647 instead. All four
 roots use only `propext` and `Quot.sound`.
 Independent review is pending. The separate link, symbol extraction, loaded
 mapping, ABI entry state and ISA model do not attest the installed image.
-Next validate the ascending loop, where LLVM peels and reorders the accesses.
+`copy_source` instantiates `RV32ForwardBytes.Kernel.forward_represents` for
+the actual `Fast.copyLoop`, including overlapping ranges, arbitrary entry
+index and zero iterations, when both range ends fit the allocation. It relates
+the source to sequential flat memory, not to the loop instructions. The
+overlap witness distinguishes this from copying the original snapshot.
+Next validate the peeled first iteration and the reordered steady-state loop
+against that same memory recurrence.
 
 From the sibling `lean-native` checkout with pinned Lean and LLVM 18, the
 following are offline baseline checks, not a complete firmware proof:

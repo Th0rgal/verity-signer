@@ -40,15 +40,18 @@ def replay(elf):
     if digest != EXPECTED:
         raise ValueError(f'unexpected Work ELF: {digest}')
     proof = ['import LeanKey.Fast.Work', 'import LeanNative.Semantics.RV32ArenaLookup',
-             'import LeanNative.Semantics.RV32ArenaUpdate', 'import LeanNative.Proofs.AxiomCone',
+             'import LeanNative.Semantics.RV32ArenaUpdate', 'import LeanNative.Semantics.RV32ForwardBytes',
+             'import LeanNative.Proofs.AxiomCone',
              'namespace LeanKey.CheckedLookup', extract_definitions(elf, [NAME, STORE], None),
              (ROOT / 'verification/ArenaLookup.lean.in').read_text(),
-             (ROOT / 'verification/ArenaUpdate.lean.in').read_text()]
+             (ROOT / 'verification/ArenaUpdate.lean.in').read_text(),
+             (ROOT / 'verification/ArenaForward.lean.in').read_text()]
     for symbol, checker, length, args in [(NAME, 'checkLookup', 32, '0'), (STORE, 'checkUpdate', 64, '646 1')]:
         for offset in range(length):
             proof.append(f'example : {checker} {symbol}PC ({symbol}Bytes.modify {offset} (· ^^^ 1)) '
                          f'0x40000 0x40000 0 16 {args} = false := by decide +kernel')
-    roots = ['linked_load', 'fallback_required', 'linked_store', 'flag_position_required']
+    roots = ['linked_load', 'fallback_required', 'linked_store', 'flag_position_required',
+             'copy_source', 'overlap_reads_prior_write']
     proof.extend(['end LeanKey.CheckedLookup', axiom_guard(['LeanKey.CheckedLookup.' + name for name in roots])])
     env = dict(os.environ, LEAN_PATH=os.pathsep.join(str(repo / '.lake/build/lib/lean') for repo in (ROOT, NATIVE)))
     subprocess.run(['lean', '-DwarningAsError=true', '--stdin'], cwd=ROOT, env=env,
@@ -58,7 +61,7 @@ def replay(elf):
 
 if __name__ == '__main__':
     subprocess.run(['lake', 'build', 'LeanNative.Semantics.RV32ArenaLookup', 'LeanNative.Semantics.RV32ArenaUpdate',
-                    'LeanNative.Proofs.AxiomCone',
+                    'LeanNative.Semantics.RV32ForwardBytes', 'LeanNative.Proofs.AxiomCone',
                     'lean-native'], cwd=NATIVE, check=True)
     subprocess.run(['lake', 'build', 'LeanKey.Fast.Work'], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory() as directory:

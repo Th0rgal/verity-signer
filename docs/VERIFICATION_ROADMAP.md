@@ -19,7 +19,9 @@ fallback and an unchanged memory frame. At `72ae3ea`, the same replay checks
 `Fast.store` for all offsets, including error-flag placement and the exact
 single-byte frame. A valid store can itself target byte 646; no sticky-flag
 policy follows. This separate test link does not yet certify the ascending
-two-offset copy loop or live firmware.
+two-offset copy loop or live firmware. At `b08f956`, `copy_source` links
+`Fast.copyLoop` to a flat-memory recurrence with forward aliasing semantics.
+Matching the optimized machine loop to that recurrence is still open.
 The independent
 [host cost replay](../receipts/host/signature-cost.md) checks the public capture,
 not the authorization path or silicon clocks.
