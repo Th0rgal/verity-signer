@@ -690,6 +690,17 @@ tests. The validator's Lake build passed 487 jobs, including its 983 pure
 and 16 LRAT audit roots. All six new validator roots used at most `propext`
 and `Quot.sound`.
 
+### First lane-one byte, offline continuation
+
+Using the same validator in an isolated build, the three new modules passed
+Lean with warnings as errors and eight audited roots. `validate_rv32_ack.py
+--bridge` rechecked `linkedDispatch` through another 11 modeled instructions
+to `0x60062f74`. Word 368 contains byte 8 of the represented arena. The stack
+table pointer at offset 20 survived setup, the intervening spills, scratch
+write and new byte spill. The continuation still recovers `keygenF input`.
+Seven instruction mutations were rejected separately. This incremental
+check is not another clean replay of all dependencies.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

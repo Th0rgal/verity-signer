@@ -25,7 +25,7 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32RoundsSetup', 'RV32RoundsGate', 'RV32RoundsRead', 'RV32RoundsPack',
                   'RV32PackedWord', 'RV32RoundsWord', 'RV32RoundsByte', 'RV32RoundsTailRead',
                   'RV32ThetaBlock', 'RV32ThetaFinish', 'RV32ThetaXor', 'RV32ThetaStores', 'RV32RhoStart',
-                  'RV32RhoSwitch', 'RV32RhoCases', 'RV32RhoDefault', 'RV32RhoTable']
+                  'RV32RhoSwitch', 'RV32RhoCases', 'RV32RhoDefault', 'RV32RhoTable', 'RV32RhoByte']
 
 ROUND_RANGES = [(0x6006244e, 0x6006248a, 'roundsFrame'),
                 (0x6006248e, 0x600624e4, 'roundsSetup'),
@@ -50,7 +50,9 @@ THETA_RANGES = [(0x60062c6e, 0x60062d4c, 'ThetaBlock'), (0x60062d4c, 0x60062d74,
 RHO_RANGES = [(0x60062e5a, 0x60062e64, 'RhoStart'), (0x60062f34, 0x60062f5c, 'RhoStart')]
 SWITCH_RANGES = [(0x600635d6, 0x600635ec, 'RhoSwitch'), (0x600635ec, 0x6006364e, 'RhoCases'),
                  (0x6006364e, 0x6006365e, 'RhoDefault'), (0x6006365e, 0x60063660, 'RhoCases')]
-PERMUTATION_RANGES = ROUND_RANGES + COLUMN_RANGES + BYTE_RANGES + TAIL_RANGES + THETA_RANGES + RHO_RANGES + SWITCH_RANGES
+RHO_READ_RANGES = [(0x60062f5c, 0x60062f74, 'RhoFirst')]
+PERMUTATION_RANGES = (ROUND_RANGES + COLUMN_RANGES + BYTE_RANGES + TAIL_RANGES + THETA_RANGES +
+                      RHO_RANGES + RHO_READ_RANGES + SWITCH_RANGES)
 
 
 def indexed_proof(namespace, ranges):
@@ -163,7 +165,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32RhoEntry\n'
+        imports += 'import verification.RV32RhoRead\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -284,6 +286,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
         certificates['roundsTailRead'] = ('RoundsTailRead.Code witness', 'decide +kernel')
         certificates['roundsBox'] = ('CopyBlock.Call witness 0x60062c62', 'decide +kernel')
         certificates['RhoTable'] = ('RhoTable.Table linkedROM', 'decide +kernel')
+        certificates['RhoFirst'] = ('RhoByte.First witness', 'decide +kernel')
         for _, _, name in THETA_RANGES + RHO_RANGES + SWITCH_RANGES:
             certificates[name] = (f'{name}.Code witness', 'decide +kernel')
         certificates['laneSweep'] = ('LaneSweep.Layout witness', '''simp only [LaneSweep.Layout,
@@ -498,7 +501,7 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.run witness allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        RhoEntry.Ready regs input final ∨
+        RhoRead.Ready regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   have stack := layout.prior
@@ -548,8 +551,11 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     obtain ⟨updated, write, scratch⟩ := ThetaWrite.advance linked_ThetaXor linked_ThetaStores
       linkedFirstLane.block.clear.runtime permits layout parity
     have written := (RV32Memory.run_append mixed 103).trans write
-    obtain ⟨final, loopStart, indices⟩ := RhoEntry.advance linked_RhoStart layout scratch
-    exact ⟨_, final, (RV32Memory.run_append written 16).trans loopStart, .inl ⟨authorized, indices⟩⟩
+    obtain ⟨indexed, loopStart, indices⟩ := RhoEntry.advance linked_RhoStart layout scratch
+    have entered := (RV32Memory.run_append written 16).trans loopStart
+    obtain ⟨final, readByte, spilled⟩ := RhoRead.advance linked_RhoFirst
+      linkedFirstLane.block.clear.runtime permits layout indices
+    exact ⟨_, final, (RV32Memory.run_append entered 11).trans readByte, .inl ⟨authorized, spilled⟩⟩
   · exact ⟨steps, mid, ran, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {allowed : RV32Memory.Writable} {regs : Frame.Regs}
