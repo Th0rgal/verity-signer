@@ -52,8 +52,9 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `93993d599477f231bf1a540a0cee646e41a4b4f5`
-([PR 237](https://github.com/Th0rgal/lean-native/pull/237), stacked on
+For validation use its proof-only extension `7940e71b7ef9ff9881049856e8b8bbc199cabf7d`
+([PR 238](https://github.com/Th0rgal/lean-native/pull/238), stacked on
+[PR 237](https://github.com/Th0rgal/lean-native/pull/237),
 [PR 236](https://github.com/Th0rgal/lean-native/pull/236),
 [PR 235](https://github.com/Th0rgal/lean-native/pull/235),
 [PR 234](https://github.com/Th0rgal/lean-native/pull/234),
@@ -719,7 +720,7 @@ isolated validator. This is not a full replay of earlier mutations.
 ### Lane-one theta, offline continuation
 
 At validator `93993d5`, a fresh `bash scripts/check_upstream.sh --rv32`
-passed through `0x60063900`. The 26-step destination and range check uses
+passed through `0x60063900` with 554 printed roots. The 26-step destination and range check uses
 the original bound 8167 from the frame. The subsequent 246 instructions
 assemble the 88 bytes and produce the exact two halves of `theta` for lane
 one. `PiIndex.piDst` covers all 25 indices given its operand hypotheses.
@@ -729,6 +730,25 @@ restricting the rewrite set removed that dependency. Targeted mutations
 flipping bit zero at the 268 distinct instruction starts in
 `[0x60063660,0x60063900)` all failed their corresponding byte certificate.
 These are checks of the RAM layout fixture, not evidence of physical execution.
+
+### Lane-one rotation and scratch write, offline continuation
+
+With validator `7940e71b7ef9ff9881049856e8b8bbc199cabf7d`, a fresh
+`bash scripts/check_upstream.sh --rv32` passed with 568 printed roots.
+The approved path reaches `0x60062f18` after six selection instructions,
+18 rotation and address instructions, and 64 modeled steps for eight byte
+stores and seven runtime calls. `PiPointer.saved` traces the reloaded arena
+pointer through the intervening stack spills. `PiWrite.advance` identifies
+the entire updated arena, not just its eight changed positions. The source
+continuation now starts at lane two. No remaining loop iterations, round
+completion or board execution are implied by this checkpoint.
+
+The targeted low-bit mutation run rejected six selection, 18 rotation and
+36 store-site instruction changes. These are individual byte certificates.
+The Sail replay passed 26 printed roots including the backward jump action
+with an abstract jump hook. The JAL compiler extension was checked separately
+from the firmware generator. Its repository-wide turbo-lean audit reported
+3,448 audited declarations, zero vacuous or trivial, and 451 warnings.
 
 ### Constructive verifier experiment, not part of acceptance
 

@@ -1,4 +1,4 @@
-"""Extract Sail clauses, parameterizing JALR's platform hooks explicitly."""
+"""Extract Sail clauses, parameterizing jump platform hooks explicitly."""
 
 import hashlib
 from pathlib import Path
@@ -17,16 +17,20 @@ noncomputable section
 namespace LeanRV32D
 open ArchSem
 namespace Functions
-open ExecutionResult instruction rop iop sop regidx
+open ExecutionResult instruction rop iop sop regidx Register
 ''')
 source = raw.decode()
-for name in ['RTYPE', 'JALR', 'C_JR', 'C_MV', 'C_AND', 'C_OR', 'C_XOR', 'C_ADDI',
+for name in ['RTYPE', 'JAL', 'JALR', 'C_JR', 'C_MV', 'C_AND', 'C_OR', 'C_XOR', 'C_ADDI',
              'ITYPE', 'SHIFTIOP', 'C_SLLI', 'C_SRLI', 'C_ANDI', 'C_LW', 'MUL']:
     marker = f'\ndef execute_{name} '
     if source.count(marker) != 1:
         raise SystemExit('expected one ' + marker)
     start = source.index(marker)
     clause = source[start:source.index('\n\n', start)]
+    if name == 'JAL':
+        clause = clause.replace('def execute_JAL ', '''def jalWithHook
+    (jump_to : BitVec 32 → SailM ExecutionResult)
+    ''', 1)
     if name == 'JALR':
         clause = clause.replace('def execute_JALR ', '''def jalrWithHooks
     (jump_to : BitVec 32 → SailM ExecutionResult)

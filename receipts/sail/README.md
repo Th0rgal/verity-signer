@@ -28,17 +28,24 @@ fields 0 and 3. `mul_effect` compares the generated ordered reads and write
 for MUL and MULHU with the validator's operators for arbitrary registers.
 The signed low product and unsigned high product agree for all operand pairs.
 The first low-product proof used `BitVec.ofInt_toInt`, which introduced
-`Classical.choice`. A direct modular proof replaced it. All 24 printed roots
+`Classical.choice`. A direct modular proof replaced it. All 26 printed roots
 use at most `propext, Quot.sound` on Lean 4.36.0.
+
+`jal_fields` checks the linked JAL word `0xd58ff06f`, the sign extension of
+its manually rearranged J fields, and the destination `0x60062e64` from
+`0x6006390c`. `jal_effect` checks the generated action with this immediate
+and x0 destination, including propagation of a failed jump. The encoding
+layout is from `model/extensions/I/base_insts.sail:72`, not an extracted
+decoder. The proof does not identify Sail's `get_next_pc` with PC + 4.
 
 **Not checked:** equivalence of the entire Sail model, instruction dispatcher,
 trap handling, effects interpreter, fetch, link address, ELP or device. The
 branch comparison does not certify the Sail displacement decoder. `sltu_effect`
 is an equality of Sail actions, not a proof about a concrete register file.
 The generated `InstsEnd.lean` is about 48 MB. `sail_fragment.py` checks its
-hash and extracts selected definitions under a smaller import set. For JALR
-only, it changes the name and abstracts `jump_to` and `update_elp_state` as
-parameters. The unparameterized experiment depended on `Classical.choice`
+hash and extracts selected definitions under a smaller import set. For JAL
+and JALR it changes the name and abstracts `jump_to`. JALR additionally
+abstracts `update_elp_state`. The unparameterized JALR experiment depended on `Classical.choice`
 and `sys_enable_experimental_extensions` and was rejected. This does not
 prove either hook succeeds, preserves registers, or implements the ISA.
 Extraction, name resolution, generation and compatibility edits are trusted.
@@ -51,7 +58,7 @@ Linux aarch64 archive SHA256 `bdb1d68ca6b3a9eb74c409e42e54f71e77418debe3376dabda
 its `bin` on PATH and `SAIL_DIR` set to its `share/sail`. Put Lean 4.36.0
 binaries directly on PATH, not the generated project's default 4.29.0.
 Requires CMake, `patch`, Python 3 and the Codex `apply_patch` CLI.
-Use sibling lean-native `93993d599477f231bf1a540a0cee646e41a4b4f5`.
+Use sibling lean-native `7940e71b7ef9ff9881049856e8b8bbc199cabf7d`.
 
 ```bash
 set -euo pipefail

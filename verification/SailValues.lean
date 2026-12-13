@@ -213,6 +213,21 @@ theorem return_effect (src : LeanRV32D.regidx)
   simp only [jalrWithHooks, mask]
   rfl
 
+theorem jal_fields :
+    decode32 0xd58ff06f = some (.jal 0 0xfffff558) ∧
+    sign_extend (m := 32) (1#1 ++ 0xff#8 ++ 0#1 ++ 0x2ac#10 ++ 0#1) = 0xfffff558#32 ∧
+    (0x6006390c : UInt32) + 0xfffff558 = 0x60062e64 := by decide +kernel
+
+open Sail Sail.ArchSem LeanRV32D LeanRV32D.Register in
+theorem jal_effect (jump : BitVec 32 → LeanRV32D.SailM LeanRV32D.ExecutionResult) :
+    jalWithHook jump (0x1ff558#21) zreg = (do
+      let link ← get_next_pc ()
+      match ← jump ((← readReg PC) + 0xfffff558#32) with
+      | .Retire_Success () =>
+        wX_bits zreg link
+        pure (.Retire_Success ())
+      | failure => pure failure) := by rfl
+
 theorem reversed_mutant :
     (Op.sltu.eval 4 7).toBitVec ≠ zero_extend (m := 32)
       (bool_to_bit (zopz0zI_u (7#32) (4#32))) := by decide +kernel
@@ -220,6 +235,8 @@ theorem reversed_mutant :
 end LeanKey.SailValues
 
 #print axioms LeanKey.SailValues.unsigned_lt
+#print axioms LeanKey.SailValues.jal_fields
+#print axioms LeanKey.SailValues.jal_effect
 #print axioms LeanKey.SailValues.branch_fields
 #print axioms LeanKey.SailValues.unsigned_ge
 #print axioms LeanKey.SailValues.sltu
