@@ -701,6 +701,21 @@ write and new byte spill. The continuation still recovers `keygenF input`.
 Seven instruction mutations were rejected separately. This incremental
 check is not another clean replay of all dependencies.
 
+### Lane-one rotation selection, offline continuation
+
+At validator `93993d5`, `bash scripts/check_upstream.sh --rv32` passed in a
+fresh directory with 536 printed roots. The previous interrupted replay is
+not counted. `linkedDispatch` now lifts the previous successful traces to
+mapped execution, with explicit word protection for the ROM table. The
+authorized branch reaches `0x60063660` through 872 more modeled instructions
+and the nine-step table dispatch for lane one. The pointer proof checks all
+24 lanes times 87 reads, including the wraparound columns. Only lane one is
+connected to dispatcher entry. The 83 stack stores preserve the first spill,
+table base, multiplier word and represented arena. Four reads stay in registers.
+The separate targeted mutation run rejected 524 distinct changed instruction
+starts from `0x60062f74` to `0x600635d6` (exclusive), using the matching
+isolated validator. This is not a full replay of earlier mutations.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

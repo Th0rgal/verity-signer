@@ -163,11 +163,15 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
 * [First lane-one read](../verification/RV32RhoRead.lean): at `0x60062f74`
   stack word 368 contains arena byte 8. The table base at stack offset 20
   still comes from `RoundsSetup.saved`. The full represented arena is intact.
-* [Rotation dispatch](../verification/RV32RhoTable.lean): separate cutpoint
-  `0x600635d6` to `0x60063660`. The linked read-only table supplies 22 targets.
-  The two remaining lanes bypass it. Under live register and stack conditions
-   all 24 cases set x27 to `rhoF` and preserve memory. The path from the first
-   byte spill to this switch is still open.
+* [Rotation inputs](../verification/RV32RhoSweep.lean): 87 reads after the first
+  spill have the specified lane and adjacent-column addresses for every lane
+  1 through 24 given its live pointer invariant. The 872-step sweep preserves
+  the arena, first spill, multiplier word and table pointer.
+* [Rotation dispatch](../verification/RV32RhoSelected.lean): `linkedDispatch`
+  reaches `0x60063660` for lane one, with x27 equal to `rhoF 1`. Its mapped
+  execution requires a nonwritable table; the sample RAM map satisfies this.
+  Separately, the switch proof covers all 22 table targets and both fallback
+  lanes. The loop backedge has not yet established their entry conditions.
 * [Source continuation](../verification/RV32LaneResume.lean): `snapshot` reads
   the 65,536 arena bytes of a modeled memory, not the original Lean input.
   `linkedDispatch` proves that on the authorized branch, `ThetaWrite.resume`
@@ -245,9 +249,9 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen at `0x60062f74` through the remaining
-   lanes of `trp` and body of `roundsF`. Establish the rotation switch inputs
-   and bind the remaining read-only jump table at `0x600743ac` to the ELF.
+   the outer caller ABI. Continue keygen at `0x60063660` through the remaining
+   lanes of `trp` and body of `roundsF`. Bind the remaining read-only jump
+   table at `0x600743ac` to the ELF.
    Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`
