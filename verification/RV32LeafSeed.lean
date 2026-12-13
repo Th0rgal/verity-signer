@@ -19,10 +19,19 @@ def dst := Region.mk' 3240 648 (by decide) (by decide)
 
 open LeavesEntry (afterCopy)
 
+structure Live (caller : Frame.Regs) : Prop where
+  tree : caller 19 = 0
+  layer : caller 20 = 2
+  dst : caller 21 = 28648
+  chunk : caller 23 = 3200
+  leaf : caller 25 = 0
+  base : caller 26 = Wipe.base + 2047
+  limit : caller 27 = 0xffff01a1
+
 def Args (caller : Frame.Regs) :=
   caller 1 = 0x6006a2c0 ∧ caller 10 = 31 ∧ caller 11 = KeygenSponge.src.off ∧
   caller 12 = KeygenSponge.src.len ∧ caller 13 = dst.off ∧ caller 14 = dst.len ∧
-  caller 15 = Wipe.base ∧ caller 9 = Wipe.base ∧ caller 22 = 3240
+  caller 15 = Wipe.base ∧ caller 9 = Wipe.base ∧ caller 22 = 3240 ∧ Live caller
 
 def Entered (regs : Frame.Regs) (input : Buf) (mid : Machine) :=
   mid.cpu.pc = SpongeFrame.entry ∧ Args mid.cpu.regs ∧ mid.cpu.regs 2 = LeavesEntry.sp regs ∧
@@ -35,13 +44,22 @@ theorem enter {fetch : Fetch} (code : Code fetch) {allowed : Writable} (permits 
     ∃ final, RV32Memory.run fetch allowed 584 mid = some final ∧ Entered regs input final := by
   have witness := linked
   obtain ⟨pc, top, base, rep, _, prior, entered, abi, _⟩ := linked
-  obtain ⟨_, _, caller, _, _, live, _⟩ := entered
+  obtain ⟨_, _, caller, args, _, live, _⟩ := entered
   obtain ⟨last, data, ran, ptr, kept, stable, represented, above⟩ :=
     LeafCopy.run code.copies code.block.clear.runtime permits _ base _ _ rep
   have offset : last 22 = 3240 := by rw [kept, abi.2.2.2 22 (by decide), live]; rfl
   rw [← pc] at ran
   have step := (RV32Memory.run_append ran 8).trans (LeafCalls.SeedSponge.run code.call allowed last data)
-  refine ⟨_, step, rfl, ⟨rfl, rfl, rfl, rfl, offset, rfl, ptr, ptr, offset⟩,
+  have context : Live (LeafCalls.SeedSponge.registers last) := by
+    obtain ⟨_, _, _, layer, tree, dst, _, idx⟩ := args
+    have preserved := abi.2.2.2
+    unfold Preserved at preserved
+    unfold LeafCopy.Kept at stable
+    constructor
+    all_goals simp (disch := decide) [LeafCalls.SeedSponge.registers, stable, preserved,
+      live, LeavesEntry.leafRegs, LeavesSetup.callRegisters, LeavesSetup.registers,
+      LeavesFrame.pushed, layer, tree, dst, idx, Wipe.base]
+  refine ⟨_, step, rfl, ⟨rfl, rfl, rfl, rfl, offset, rfl, ptr, ptr, offset, context⟩,
     (stable 2 (by decide) (by decide) (by decide) (by decide) (by decide)).trans top,
     represented, ?_, mid, witness, above⟩
   exact (congrArg afterCopy (LaneResume.recover represented)).trans (LeavesEntry.source input)
@@ -107,9 +125,18 @@ def expanded (input : Buf) := sponge 31 KeygenSponge.src dst (prepared input)
 def Returned (regs : Frame.Regs) (input : Buf) (final : Machine) :=
   final.cpu.pc = 0x6006a2c0 ∧ final.cpu.regs 10 = Wipe.base ∧ final.cpu.regs 2 = LeavesEntry.sp regs ∧
   Frame.Represents final.data (expanded input) ∧ LeavesEntry.afterSeeds (LaneResume.snapshot final.data) = keygenF input ∧
-  ∃ prior origin, Entered regs input prior ∧ Linked regs input origin ∧
-    SpongeReturn.Restored final.cpu.regs prior.cpu.regs ∧
-    ∀ addr, inner addr = false → final.data addr = origin.data addr
+  ∃ prior, Entered regs input prior ∧ SpongeReturn.Restored final.cpu.regs prior.cpu.regs ∧
+    ∀ addr, 0x611fff80 ≤ addr → final.data addr = prior.data addr
+
+theorem above {caller : Frame.Regs} (position : SpongeFrame.sp caller = 0x611fff30)
+    (data : RV32Memory.Bytes) (addr : UInt32) (high : 0x611fff80 ≤ addr) :
+    SpongeClear.cleared caller data addr = data addr := by
+  rw [SpongeClear.cleared, SealRange.erase, ite_eq_right (fun h =>
+    UInt32.not_lt.mpr high (UInt32.lt_trans (show addr < 1627390152 from h.2) (by decide)))]
+  unfold SpongeFrame.saved
+  rw [position]
+  simp (disch := (exact Ne.symm (UInt32.ne_of_lt (UInt32.lt_of_lt_of_le (by decide) high)))) only
+    [UInt32.reduceAdd, RV32Word.store_other]
 
 theorem resume {fetch rom : Fetch} (code : SpongeReturn.Code fetch)
     (protectedBytes : ∀ addr, rom addr ≠ none → Frame.sampleRam addr = false)
@@ -117,18 +144,21 @@ theorem resume {fetch rom : Fetch} (code : SpongeReturn.Code fetch)
     (entry : Linked regs input origin) (ran : mappedRun fetch rom inner cost origin = some last)
     (done : SqueezeLoop.Exit (SqueezeEntry.sp layoutRegs) (expanded input) last) :
     ∃ final, mappedRun fetch rom Frame.sampleRam (cost + 16) origin = some final ∧ Returned regs input final := by
-  have witness := entry
   obtain ⟨_, _, _, prior, entered, _, cleared, access, apart, position⟩ := entry
   have same : SqueezeEntry.sp layoutRegs = SpongeFrame.sp prior.cpu.regs := position.symm
   obtain ⟨final, body, pc, ptr, stack, rep, abi, frame⟩ := SpongeScope.restore code space.2 region.2.2.2
     protectedBytes same apart access cleared ran done
-  refine ⟨final, body, ?_, ptr, stack.trans entered.2.2.1, rep, ?_, prior, origin, entered, witness, abi, frame⟩
+  refine ⟨final, body, ?_, ptr, stack.trans entered.2.2.1, rep, ?_, prior, entered, abi, ?_⟩
   · rw [pc, entered.2.1.1]; rfl
   · rw [LaneResume.recover rep]
     have source := entered.2.2.2.2.1
     rw [LaneResume.recover entered.2.2.2.1] at source
     rw [afterCopy, shakeAt, hashWork, dite_eq_left (by decide)] at source
     exact source
+  · intro addr high
+    have outside : inner addr = false := decide_eq_false (fun h =>
+      UInt32.not_lt.mpr high (UInt32.lt_trans h.2 (by decide)))
+    rw [frame addr outside, cleared, above position _ addr high]
 
 end LeanKey.Machine.LeafSeed
 
@@ -138,3 +168,4 @@ end LeanKey.Machine.LeafSeed
 #print axioms LeanKey.Machine.LeafSeed.region
 #print axioms LeanKey.Machine.LeafSeed.project
 #print axioms LeanKey.Machine.LeafSeed.resume
+#print axioms LeanKey.Machine.LeafSeed.above

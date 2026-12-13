@@ -88,12 +88,15 @@ theorem enter {fetch : Fetch} (code : Code fetch) {allowed : Writable} {regs : F
       LeavesFrame.saved_intact caller mid.data
   · rw [← position]; exact RV32Word.load_store ..
 
-def afterSeeds (seeds : Buf) :=
-  let chains := wotsChains (address seeds 2 0 0 0 0 0) false 0
+def afterChains (chains : Buf) :=
   let leaf := hashAt (copy (address chains 2 0 1 0 0 0) 700 3200 40) 3200 688 28648
   let leaves := leavesF leaf 2 0 28648 1024 1
   let root := levelsF leaves 2 0 28648 1024 10 0
   extendRoot (shakeAt (copy (address root 2 0 8 0 0 0) 400 740 32) 700 72 3900 144) 0
+
+def atChains (current : Buf) := afterChains (wotsChains current false 0)
+
+def afterSeeds (seeds : Buf) := atChains (address seeds 2 0 0 0 0 0)
 
 def afterCopy (current : Buf) := afterSeeds (shakeAt current 700 72 3240 648)
 
@@ -112,6 +115,31 @@ def Linked (regs : Frame.Regs) (input : Buf) (final : Machine) :=
   ∃ prior, AtAddress regs input prior ∧ Frame.ABI prior.cpu.regs final.cpu.regs ∧
     ∀ addr, sp regs ≤ addr → final.data addr = prior.data addr
 
+theorem invoke {fetch : Fetch} (code : Address.Code fetch) {allowed : Writable} (permits : Wipe.Permits allowed)
+    {regs : Frame.Regs} (stack : Stack allowed regs) {input : Buf} (prior : Machine)
+    (pc : prior.cpu.pc = KeygenInit.target) (rep : Frame.Represents prior.data input)
+    (top : prior.cpu.regs 2 = sp regs) (base : prior.cpu.regs 10 = Wipe.base) (tree : prior.cpu.regs 12 = 0) :
+    let args := prior.cpu.regs
+    ∃ last data, RV32Memory.run fetch allowed 564 prior = some ⟨⟨args 1 &&& 0xfffffffe, last⟩, data⟩ ∧
+      Frame.ABI args last ∧ Frame.Represents data (address input (args 11) (args 12) (args 13) (args 14) (args 15) (args 16)) ∧
+      ∀ addr, sp regs ≤ addr → data addr = prior.data addr := by
+  have localPermits : Wipe.Permits (below allowed regs) := by
+    intro addr lo hi
+    exact Bool.and_eq_true _ _ |>.mpr ⟨permits addr lo hi, decide_eq_true (UInt32.lt_of_lt_of_le hi stack.high)⟩
+  have same : AddressFrame.sp prior.cpu.regs = AddressFrame.sp (LeavesFrame.pushed (Address.caller regs)) := by
+    rw [AddressFrame.sp, top]; rfl
+  have access : AddressFrame.Accessible (below allowed regs) prior.cpu.regs := by
+    unfold AddressFrame.Accessible; rw [same]; exact stack.access
+  have apart : AddressFrame.Separate prior.cpu.regs := by
+    intro off lo hi; rw [same]; exact stack.apart _ lo hi
+  obtain ⟨last, data, body, abi, output, _⟩ := Address.refines code _ localPermits prior.cpu.regs
+    prior.data access apart _ rep base (by rw [tree]; exact (TreeDomain.source_trees input).1)
+  rw [← pc] at body
+  have step := run_widen (b := allowed) (fun _ ok => (Bool.and_eq_true _ _ |>.mp ok).1) body
+  refine ⟨last, data, step, abi, output, ?_⟩
+  intro addr high
+  exact run_frame body addr (by simp only [below, decide_eq_false (UInt32.not_lt.mpr high), Bool.and_false])
+
 theorem advance {fetch : Fetch} (code : Code fetch) {allowed : Writable} (permits : Wipe.Permits allowed)
     {regs : Frame.Regs} (stack : Stack allowed regs) {input : Buf} {mid : Machine}
     (returned : SpongeScope.Returned regs input mid) :
@@ -120,31 +148,18 @@ theorem advance {fetch : Fetch} (code : Code fetch) {allowed : Writable} (permit
   have witness := entered
   obtain ⟨pc, rep, caller, args, callerTop, live, _⟩ := entered
   obtain ⟨_, _, ptr, layer, tree, _, _, idx⟩ := args
-  have localPermits : Wipe.Permits (below allowed regs) := by
-    intro addr lo hi
-    exact Bool.and_eq_true _ _ |>.mpr ⟨permits addr lo hi, decide_eq_true (UInt32.lt_of_lt_of_le hi stack.high)⟩
   have top : prior.cpu.regs 2 = sp regs := by rw [live]; exact congrArg (· - 64) callerTop
-  have same : AddressFrame.sp prior.cpu.regs = AddressFrame.sp (LeavesFrame.pushed (Address.caller regs)) := by
-    rw [AddressFrame.sp, top]; rfl
-  have access : AddressFrame.Accessible (below allowed regs) prior.cpu.regs := by
-    unfold AddressFrame.Accessible; rw [same]; exact stack.access
-  have apart : AddressFrame.Separate prior.cpu.regs := by
-    intro off lo hi; rw [same]; exact stack.apart _ lo hi
-  have treeEq : prior.cpu.regs 12 = 0 := by rw [live]; exact tree
-  obtain ⟨last, data, body, abi, output, _⟩ := Address.refines code.addressBody _ localPermits prior.cpu.regs
-    prior.data access apart _ rep (by rw [live]; exact ptr) (by rw [treeEq]; exact (TreeDomain.source_trees input).1)
+  obtain ⟨last, data, step, abi, output, above⟩ := invoke code.addressBody permits stack prior pc rep top
+    (by rw [live]; exact ptr) (by rw [live]; exact tree)
   have link : prior.cpu.regs 1 = 0x60069ea6 := by rw [live]; rfl
-  rw [← pc, link] at body
-  have step := run_widen (b := allowed) (fun _ ok => (Bool.and_eq_true _ _ |>.mp ok).1) body
+  rw [link] at step
   have value : Frame.Represents data (address (hashed input) 2 0 5 0 0 0) := by
     rw [live] at output
     change Frame.Represents data (address _ (caller 11) (caller 12) 5 (caller 15) 0 0) at output
     rw [layer, tree, idx] at output; exact output
   refine ⟨_, (RV32Memory.run_append ran 564).trans step, rfl, (abi.2.2.2 2 (by decide)).trans top,
-    abi.2.2.1.trans (by rw [live]; rfl), value, ?_, prior, witness, abi, ?_⟩
-  · exact (congrArg afterAddress (LaneResume.recover value)).trans (source input)
-  · intro addr high
-    exact run_frame body addr (by simp only [below, decide_eq_false (UInt32.not_lt.mpr high), Bool.and_false])
+    abi.2.2.1.trans (by rw [live]; rfl), value, ?_, prior, witness, abi, above⟩
+  exact (congrArg afterAddress (LaneResume.recover value)).trans (source input)
 
 end LeanKey.Machine.LeavesEntry
 
@@ -152,3 +167,4 @@ end LeanKey.Machine.LeavesEntry
 #print axioms LeanKey.Machine.LeavesEntry.enter
 #print axioms LeanKey.Machine.LeavesEntry.source
 #print axioms LeanKey.Machine.LeavesEntry.advance
+#print axioms LeanKey.Machine.LeavesEntry.invoke

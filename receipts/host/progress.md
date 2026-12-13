@@ -896,6 +896,19 @@ assuming a register-only ABI also protects memory. `LeafSeed.resume` returns
 to `0x6006a2c0`; the continuation applies to the actual post-call snapshot.
 No device execution, persistent write or arbitrary-message signing is claimed.
 
+### 2026-12-13: linked WOTS entry and first input byte
+
+`bash scripts/check_upstream.sh --rv32` passed in a fresh proof directory:
+755 printed axiom reports and 1,022 low-bit instruction mutations refuted.
+The upstream heads and ELF digest were unchanged. From the 648-byte seed
+return, the authorized path takes 577 modeled steps to `wotsChains`, 34 to
+set up its frame and public-key mode, then 57 to encode index zero and move
+the first byte. The continuation at `0x600661c0` starts `copyLoop` at one
+on the actual arena snapshot. No hash iteration is included in this result.
+The independent 40-byte post-chain copy and domain-one hash call checks do
+not establish reachability. The last copy block is 36 rather than 32 bytes;
+its final instruction mutation must use block 39, not an out-of-range index.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

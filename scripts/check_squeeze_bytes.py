@@ -13,8 +13,8 @@ def check_block(base, image, name, ranges, predicate='Code'):
     if not base <= start < end <= base + len(image):
         raise ValueError(f'{name} outside symbol')
     data = image[start - base:end - base]
-    indexed = name == 'LeafCopy'
-    claim = '∀ index : Fin 32, LeafCopy.Code bytesAt index' if indexed else f'{name}.{predicate} bytesAt'
+    indexed = {'LeafCopy': 32, 'LeafPublicCopy': 40}.get(name)
+    claim = f'∀ index : Fin {indexed}, {name}.Code bytesAt index' if indexed else f'{name}.{predicate} bytesAt'
     source = f'''import verification.RV32{name}
 open LeanKey.Machine LeanNative.RV32Leaf
 set_option maxHeartbeats 3000000
@@ -28,7 +28,7 @@ theorem original : {claim} := by decide +kernel
     for pc, stop in ranges:
         while pc < stop:
             byte = data[pc - start]
-            suffix = f' {(pc - start) // 32}' if indexed else ''
+            suffix = f' {min((pc - start) // 32, indexed - 1)}' if indexed else ''
             source += f'''theorem flip{pc} : ¬ {name}.{predicate}
     (fun addr => if addr = {pc} then some {byte ^ 1} else bytesAt addr){suffix} := by decide +kernel
 '''
@@ -67,3 +67,13 @@ if __name__ == '__main__':
     check_block(base, image, 'LeafCalls', [(0x6006a2c0, 0x6006a2d4)], 'SecondAddress.Code')
     check_block(base, image, 'LeafCalls', [(0x6006a2d4, 0x6006a2e2)], 'WotsChains.Code')
     check_block(base, image, 'LeafCalls', [(0x6006a2e2, 0x6006a2f6)], 'ThirdAddress.Code')
+    check_block(base, image, 'LeafPublicCopy', [(0x6006a2f6, 0x6006a7fa)])
+    check_block(base, image, 'LeafHashCall', [(0x6006a7fa, 0x6006a814)])
+    wots_digest, base, _, image = extract(DEFAULT, 'l_LeanKey_Fast_wotsChains', 0xd1c, binding='LOCAL')
+    if wots_digest != digest:
+        raise ValueError('ELF changed during wotsChains extraction')
+    check_block(base, image, 'WotsFrame', [(0x600660ce, 0x600660f4)])
+    check_block(base, image, 'WotsMode', [(0x600660f4, 0x60066112), (0x6006612e, 0x60066136)])
+    check_block(base, image, 'WotsIndex', [(0x6006614a, 0x6006619e)])
+    check_block(base, image, 'WotsHead', [(0x6006619e, 0x600661bc)])
+    check_block(base, image, 'WotsHead', [(0x600661bc, 0x600661c0)], 'SaveCode')

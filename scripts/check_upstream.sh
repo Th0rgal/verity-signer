@@ -75,7 +75,9 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32SqueezeEntry RV32SqueezePack RV32SqueezeByte RV32SqueezeTail RV32SqueezeLoop
            RV32SqueezeCycle RV32SqueezePermute RV32SqueezeRestart RV32SqueezeSpace RV32SqueezeFull
            RV32SpongeReturn RV32SpongeScope RV32LeavesCall RV32LeavesFrame RV32LeavesSetup RV32LeavesEntry
-           RV32LeafCopyBlock RV32LeafCopy RV32LeafCalls RV32LeafSeed)
+           RV32LeafCopyBlock RV32LeafCopy RV32LeafCalls RV32LeafSeed
+           RV32LeafPublicCopyCode RV32LeafPublicCopy RV32LeafHashCall RV32LeafChains
+           RV32WotsFrame RV32WotsMode RV32WotsEntry RV32WotsIndex RV32WotsHead)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2

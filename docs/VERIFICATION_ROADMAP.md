@@ -229,6 +229,12 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   with the exact arena. The stack layout witness is an address calculation,
   not a replacement of live registers with fixture values. The continuation
   from this memory snapshot still executes WOTS chains and later leaves in Lean.
+* [WOTS entry](../verification/RV32WotsEntry.lean): another address call
+  selects type zero. Public-key mode saves the bound 15 on the stack.
+  [Index encoding](../verification/RV32WotsIndex.lean) covers indices below
+  36. [First byte](../verification/RV32WotsHead.lean) connects index zero
+  to the copy from 3240 to 740 at `0x600661c0`. The post-chain public-key
+  copy and hash call have separate checks, not a path through all chains.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
