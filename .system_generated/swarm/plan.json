@@ -1,5 +1,11 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Dalton-loop-read": "verification/RV32LoopReadStart.lean, RV32LoopReadSlots.lean (completed)",
+  "Archimedes-loop-read": "verification/RV32LoopByte.lean, RV32LoopReadRegs.lean (completed)",
+  "Dirac-loop-read": "verification/RV32LoopReadGate.lean, RV32LoopZero.lean (completed)",
+  "Dalton-loop-input": "verification/RV32LoopInFirst.lean",
+  "Archimedes-loop-input": "verification/RV32LoopInMiddle.lean",
+  "Dirac-loop-input": "verification/RV32LoopInLast.lean",
   "Dirac-loop": "verification/RV32LoopGate.lean (completed)",
   "Archimedes-loop": "verification/RV32LoopSetup.lean (completed)",
   "Dalton-loop": "verification/RV32LoopSlots.lean (completed)",

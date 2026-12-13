@@ -123,6 +123,14 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   then reaches `0x60064942` with one lane complete, 16 left, a 72-byte input,
   final-block flag 1 and tag 31. The index, tag and pointers are derived,
   not supplied by the caller.
+* [Loop reads](../verification/RV32LoopRead.lean): another 88 steps reach
+  `0x600649e8` with the eight state bytes in three registers and five stack
+  words. This preserves the entire arena, not the stack. For any loop entry
+  satisfying the invariant, [region bounds](../verification/RV32LoopRegion.lean)
+  put lanes 1 through 8 wholly inside the 72-byte input and lanes 9 through
+  16 wholly outside. [Zero fill](../verification/RV32LoopOutside.lean) proves
+  the latter path to `0x6006479c` in 32 steps, **before** domain and terminal
+  padding. This is a local result, not a proof of reaching lane 9.
 * [Source continuation](../verification/RV32LaneResume.lean): `snapshot` reads
   the 65,536 arena bytes of a modeled memory, not the original Lean input.
   `linkedDispatch` proves that on the authorized branch, running `resume` on
@@ -200,7 +208,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen at `0x60064942` through the optimized
+   the outer caller ABI. Continue keygen at `0x600649e8` through the optimized
    loop for lanes 1 to 16. Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`

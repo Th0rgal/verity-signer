@@ -52,7 +52,7 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `51b997fb3cf64f10d24ab5b443cd970d1047a813`
+For validation use its proof-only extension `cc402dabab7ce32561a536d105d023ca2d374a4b`
 ([draft PR 232](https://github.com/Th0rgal/lean-native/pull/232), stacked on
 [PR 231](https://github.com/Th0rgal/lean-native/pull/231)).
 Turbo baseline `c37b8c79c55054006e176c42d434d62c739fd94c`; refresh to
@@ -542,6 +542,33 @@ No device operation was attempted. The fetched main revisions of the three
 upstreams still match `a6d1db6`, `b393177` and `c1fe38d` respectively for
 lean-sphincs, lean-native and turbo-lean. PR 232 had a passing triage check
 only, not a hosted proof audit. No reviewer approval is inferred.
+
+### Loop reads and region boundary, 2026-12-13
+
+The original-pin replay `bash scripts/check_upstream.sh --rv32` passed 372
+printed roots through `LoopRead`, then 384 including `linkedOutside` and
+the `LoopXor` code certificate at validator pin `cc402da`. This checks the
+same offline fixture, not the board. The linked dispatcher now reaches
+`0x600649e8` after 88 additional instructions on its authorized branch.
+The eight state-byte addresses reduce to `base + 8 * lane + offset`.
+`LoopReadSlots` and `LoopReadRegs` describe the exact operand locations.
+The five spills and other stack writes leave the reconstructed arena equal
+to the snapshot at loop entry. The refusal branch is unchanged.
+
+For lanes 9 through 16 with this loop invariant, the 32 instructions of
+`LoopZero` reach `0x6006479c` with all eight raw input values equal to
+`Fast.rdz`. This is not zero padding: the later domain and terminal XORs
+are still required. The 22-instruction XOR block at `0x6006485c` is checked
+separately. `LoopXorValue.computed` and `access` passed separate Lean checks
+with the same allowlist. No reachability from the padding code is claimed.
+
+The previous full `python3 scripts/validate_rv32_ack.py` at `6e2a411`
+rejected 462 mutations. Targeted runs of the same checker rejected all 56
+loop-read and 54 zero-fill/XOR instruction mutations. The five ELF mapping
+tests passed. The compiler PR adds independent source registers to shift
+validation. `lake build LeanNativeProofs` passed 483 jobs, 965 pure and 16
+existing LRAT roots. Lint passed and turbo-lean audit-spec reported 3,425
+tight with 451 warnings. The three upstream main pins remained unchanged.
 
 ### Constructive verifier experiment, not part of acceptance
 
