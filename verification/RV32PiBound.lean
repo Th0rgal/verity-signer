@@ -85,7 +85,7 @@ theorem read {allowed : RV32Memory.Writable} {regs : Frame.Regs} (stack : Stack 
   rw [stored, XorFrame.load_other _ _ 368 24 _ (by decide)]
   exact entry stack entered
 
-private theorem sweepResult (index : RhoPointers.Lane) (top : UInt32)
+theorem sweepResult (index : RhoPointers.Lane) (top : UInt32)
     (initial : RV32Memory.Machine) (count : Nat) (fits : count ≤ 87) :
     RV32Word.load (RhoSweep.result index top initial count).data (top + 24) =
       RV32Word.load initial.data (top + 24) := by
@@ -119,4 +119,5 @@ theorem selected {allowed : RV32Memory.Writable} {regs : Frame.Regs} (stack : St
 
 end LeanKey.Machine.PiBound
 
+#print axioms LeanKey.Machine.PiBound.sweepResult
 #print axioms LeanKey.Machine.PiBound.selected

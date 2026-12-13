@@ -157,34 +157,32 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   computes `rotF (col buf 1 ...) 1`. It combines this with lane zero and
   column four, then stores all eight bytes of scratch lane 25. At `0x60062e5a`
   the entire arena represents the first `trp` update. No claim for a whole round.
-* [Lane indices](../verification/RV32RhoEntry.lean): the linked loop entry
-  reloads the preserved multiplier and reaches `0x60062f5c`. The high-word
-  multiplication and shifts implement division by five for all UInt32 inputs.
-* [First lane-one read](../verification/RV32RhoRead.lean): at `0x60062f74`
-  stack word 368 contains arena byte 8. The table base at stack offset 20
-  still comes from `RoundsSetup.saved`. The full represented arena is intact.
+* [Loop invariant](../verification/RV32PiLoop.lean): the entry at `0x60062f34`
+  relates the live counters to the lane, preserves four required stack words
+  and represents the whole arena. [First read](../verification/RV32PiFirst.lean)
+  establishes the pointer invariant and spills the lane's first byte at 368.
 * [Rotation inputs](../verification/RV32RhoSweep.lean): 87 reads after the first
   spill have the specified lane and adjacent-column addresses for every lane
   1 through 24 given its live pointer invariant. The 872-step sweep preserves
   the arena, first spill, multiplier word and table pointer.
-* [Rotation dispatch](../verification/RV32RhoSelected.lean): `linkedDispatch`
-  reaches `0x60063660` for lane one, with x27 equal to `rhoF 1`. Its mapped
-  execution requires a nonwritable table; the sample RAM map satisfies this.
-  Separately, the switch proof covers all 22 table targets and both fallback
-  lanes. The loop backedge has not yet established their entry conditions.
-* [Lane-one theta](../verification/RV32PiReady.lean): `linkedDispatch` reaches
-  `0x60063900`. The destination is `piDst 1`, the rotation is `rhoF 1`, and
-  x11 and x12 jointly equal the source theta value. The proof recovers 84
-  stack words and four live bytes, including the two adjacent columns.
-* [Lane-one scratch store](../verification/RV32PiWrite.lean): `linkedDispatch`
-  follows the direct backward JAL, rotates the halves and stores all eight
-  bytes of `rotF (theta current 1 _) (rhoF 1)` at scratch lane `25 + piDst 1`.
-  The continuation at `0x60062f18` uses the full resulting arena.
+* [Rotation dispatch](../verification/RV32PiDispatch.lean) covers 22 table
+  targets and both fallback lanes. It requires a nonwritable table; the
+  sample RAM map satisfies this. [Operand recovery](../verification/RV32PiWindow.lean)
+  uses 84 stack words and four registers. The [byte mapping](../verification/RV32PiView.lean)
+  relates this layout to the current lane and its two neighboring columns.
+* [Rotation](../verification/RV32PiAllRotations.lean) relates the conditional
+  half swap and paired RV32 shifts to `rotF` for arbitrary input words and
+  every nonzero lane. [Store and backedge](../verification/RV32PiSave.lean)
+  write the eight bytes at `25 + piDst i` and reload the next counters.
+* [Loop induction](../verification/RV32PiSweep.lean): `refines` covers all
+  remaining iterations from any established loop entry. Together with the
+  first lane, `linkedDispatch` reaches `0x60063910` with the full arena of
+  the first `trp`. This does not yet cover the rest of the round.
 * [Source continuation](../verification/RV32LaneResume.lean): `snapshot` reads
   the 65,536 arena bytes of a modeled memory, not the original Lean input.
-  `linkedDispatch` proves that on the authorized branch, `PiWrite.resume`
-  on the updated snapshot produces `keygenF input`. It starts at lane two
-  of the first `trp` and finishes key generation in Lean, not in the ISA model.
+  `linkedDispatch` proves that on the authorized branch, `PiSweep.resume`
+  on the updated snapshot produces `keygenF input`. It starts at the first
+  `chiF` and finishes key generation in Lean, not in the ISA model.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -257,8 +255,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen at `0x60062f18` through the remaining
-   lanes of `trp` and body of `roundsF`. Bind the remaining read-only jump
+   the outer caller ABI. Continue keygen at `0x60063910` through `chiF`,
+   round constants and the outer `roundsF` loop. Bind the remaining read-only jump
    table at `0x600743ac` to the ELF.
    Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane

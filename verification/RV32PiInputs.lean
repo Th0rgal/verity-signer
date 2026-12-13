@@ -16,7 +16,7 @@ def Inputs (regs : Frame.Regs) (word : UInt32 → UInt32) (bytes : UInt32 → UI
   regs 20 = (bytes 16).toUInt32 ∧ regs 8 = (bytes 17).toUInt32 ∧
   regs 9 = (bytes 182).toUInt32 ∧ regs 22 = (bytes 183).toUInt32
 
-private theorem inverse (pos : UInt32) (lo : 36 ≤ pos) (hi : pos ≤ 368)
+theorem inverse (pos : UInt32) (lo : 36 ≤ pos) (hi : pos ≤ 368)
     (aligned : pos.toNat % 4 = 0) (later : pos ≠ 368) :
     ∃ i : Fin 87, i.val + 1 = index pos ∧
       RhoLayout.dst (i.val + 1) = 10 ∧ (RhoLayout.pos (i.val + 1)).toUInt32 = pos := by
@@ -114,4 +114,5 @@ theorem inputs {allowed : RV32Memory.Writable} {regs : Frame.Regs} (stack : Stac
 
 end LeanKey.Machine.PiInputs
 
+#print axioms LeanKey.Machine.PiInputs.inverse
 #print axioms LeanKey.Machine.PiInputs.inputs

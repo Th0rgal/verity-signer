@@ -750,6 +750,25 @@ with an abstract jump hook. The JAL compiler extension was checked separately
 from the firmware generator. Its repository-wide turbo-lean audit reported
 3,448 audited declarations, zero vacuous or trivial, and 451 warnings.
 
+### First complete theta, rho and pi stage, offline continuation
+
+At `7940e71`, `bash scripts/check_upstream.sh --rv32` passed in a fresh
+directory with 593 printed roots. The ELF is still the RAM layout fixture.
+`PiSweep.refines` inducts over the remaining nonzero lanes, not a sampled
+message. Each iteration establishes the four stack slots, register counters,
+and the full arena relation for the next iteration or takes the exit after
+lane 24. `PiView` proves the 88-byte remapping. `PiAllRotations` handles
+both half orders for arbitrary words. The linked proof covers all 22 ROM
+entries and both fallback lanes on the authorized path. Eleven targeted
+low-bit changes at the backedge instruction starts were rejected. Earlier
+mutation batches were not rerun here.
+
+`linkedDispatch` reaches `0x60063910` with the complete first `trp` result.
+`PiSweep.resume` continues in Lean from `chiF`, not from a fresh input. This
+does not establish the remaining round code, a physical trace, or an ABI
+return. The proof preserves the stack slots needed for this loop, not all
+words that the enclosing round or eventual caller might need.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

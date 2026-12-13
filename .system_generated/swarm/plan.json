@@ -1,5 +1,9 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "James-chi": "verification/RV32ChiHeadStore*.lean",
+  "Herschel-chi": "verification/RV32ChiValue.lean, verification/RV32RoundsColumnValue.lean, verification/RV32ChiIndex*.lean",
+  "Herschel-pi": "verification/RV32PiAllRotations.lean",
+  "James-pi": "verification/RV32PiBack.lean, verification/RV32PiFirst.lean, verification/RV32PiSave.lean",
   "Herschel-jal": "isolated jal-work compiler JAL semantics and proofs",
   "James-rho": "verification/RV32RhoAdjust.lean, verification/RV32RhoMemory.lean, verification/RV32PiIndex.lean, verification/RV32PiTheta.lean, verification/RV32PiStores.lean",
   "Herschel-rho": "verification/RV32RhoFetch.lean, scripts/validate_rv32_ack.py (RhoLayout binding completed), verification/RV32PiBound.lean, verification/RV32PiInputs.lean",

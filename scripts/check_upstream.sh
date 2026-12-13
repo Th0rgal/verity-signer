@@ -60,7 +60,9 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32RhoAdjust RV32RhoFetch RV32RhoLayout RV32RhoPointers RV32RhoMemory RV32RhoSweep RV32RhoSelected
            RV32RhoValues RV32PiIndex RV32PiGate RV32PiBound RV32PiGuard RV32PiBlock RV32PiInputs
            RV32PiValue RV32PiTheta RV32PiReady RV32PiPointer RV32PiSelect RV32PiRotate
-           RV32PiRotation RV32PiStores RV32PiWrite)
+           RV32PiRotation RV32PiStores RV32PiWrite RV32PiLoop RV32PiFirst RV32PiView RV32PiDispatch
+           RV32PiWindow RV32PiChosen RV32PiPacked RV32PiBack RV32PiSave RV32PiAllRotations
+           RV32PiTurn RV32PiSweep)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2
