@@ -13,7 +13,8 @@ def check_block(base, image, name, ranges, predicate='Code'):
     if not base <= start < end <= base + len(image):
         raise ValueError(f'{name} outside symbol')
     data = image[start - base:end - base]
-    indexed = {'LeafCopy': 32, 'LeafPublicCopy': 40}.get(name)
+    indexed, stride = {'LeafCopy': (32, 32), 'LeafPublicCopy': (40, 32),
+                       'WotsLoad': (9, 40), 'WotsPointers': (7, 38)}.get(name, (None, None)) if predicate == 'Code' else (None, None)
     claim = f'∀ index : Fin {indexed}, {name}.Code bytesAt index' if indexed else f'{name}.{predicate} bytesAt'
     source = f'''import verification.RV32{name}
 open LeanKey.Machine LeanNative.RV32Leaf
@@ -28,7 +29,7 @@ theorem original : {claim} := by decide +kernel
     for pc, stop in ranges:
         while pc < stop:
             byte = data[pc - start]
-            suffix = f' {min((pc - start) // 32, indexed - 1)}' if indexed else ''
+            suffix = f' {min((pc - start) // stride, indexed - 1)}' if indexed else ''
             source += f'''theorem flip{pc} : ¬ {name}.{predicate}
     (fun addr => if addr = {pc} then some {byte ^ 1} else bytesAt addr){suffix} := by decide +kernel
 '''
@@ -77,3 +78,16 @@ if __name__ == '__main__':
     check_block(base, image, 'WotsIndex', [(0x6006614a, 0x6006619e)])
     check_block(base, image, 'WotsHead', [(0x6006619e, 0x600661bc)])
     check_block(base, image, 'WotsHead', [(0x600661bc, 0x600661c0)], 'SaveCode')
+    check_block(base, image, 'WotsLoad', [(0x600661c0, 0x60066328)])
+    check_block(base, image, 'WotsPointers', [(0x60066328, 0x60066432)])
+    check_block(base, image, 'WotsPointers', [(0x60066432, 0x60066458)], 'FinalCode')
+    check_block(base, image, 'WotsInvoke', [(0x60066458, 0x6006646e)])
+    chain_digest, base, _, image = extract(DEFAULT, 'l_LeanKey_Fast_chainF___redArg', 0xf6)
+    if chain_digest != digest:
+        raise ValueError('ELF changed during chainF extraction')
+    check_block(base, image, 'ChainFrame', [(0x60065976, 0x60065990)])
+    check_block(base, image, 'ChainSetup', [(0x60065990, 0x600659c6)])
+    check_block(base, image, 'ChainWord', [(0x600659c6, 0x60065a22)])
+    check_block(base, image, 'ChainCall', [(0x60065a22, 0x60065a38)])
+    check_block(base, image, 'ChainCall', [(0x60065a38, 0x60065a40)], 'BackCode')
+    check_block(base, image, 'ChainFrame', [(0x60065a40, 0x60065a5e)], 'ReturnCode')

@@ -235,6 +235,13 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   36. [First byte](../verification/RV32WotsHead.lean) connects index zero
   to the copy from 3240 to 740 at `0x600661c0`. The post-chain public-key
   copy and hash call have separate checks, not a path through all chains.
+* [First chain call](../verification/RV32WotsWindow.lean): nine stack
+  pointers and eight register pointers complete the copy to `[740,758)`.
+  The loop bound comes from `sp + 72`, not an assumed return value.
+  [Chain entry](../verification/RV32ChainEntry.lean) saves 12 words below
+  the WOTS frame. [Chain hash](../verification/RV32ChainHash.lean) writes
+  the step in big-endian order at 736 and calls `sponge` at `0x60064dd6`
+  with domain 1, source `(700,58)` and destination `(740,18)`.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the

@@ -909,6 +909,18 @@ The independent 40-byte post-chain copy and domain-one hash call checks do
 not establish reachability. The last copy block is 36 rather than 32 bytes;
 its final instruction mutation must use block 39, not an out-of-range index.
 
+### 2026-12-13: complete first WOTS window and chain hash invocation
+
+Fresh `bash scripts/check_upstream.sh --rv32`: 780 printed axiom reports,
+1,325 low-bit mutations refuted. Same ELF, pinned compiler and upstream
+revisions. `linkedDispatch` extends the prior path by 356 instructions
+through the call to `chainF`, 30 for its frame and active setup, and 51
+for the address word and sponge call. The nine pointer spills read from
+post-spill memory; the proof checks separation from the arena and other
+saved slots. The 246-byte `chainF___redArg` symbol is bound at `0x60065976`.
+The back edge and epilogue have standalone byte checks. This checkpoint
+does not yet prove the domain-one sponge returns or execute on silicon.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

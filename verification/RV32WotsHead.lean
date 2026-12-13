@@ -84,6 +84,9 @@ def Ready (regs : Frame.Regs) (input : Buf) (final : Machine) :=
   final.cpu.pc = 0x600661c0 ∧ final.cpu.regs 2 = 0x611fff00 ∧ final.cpu.regs 9 = 3266 ∧
   final.cpu.regs 18 = Wipe.base ∧ final.cpu.regs 20 = 0 ∧ Frame.Represents final.data (first input) ∧
   afterLoad (copyLoop (LaneResume.snapshot final.data) 3240 740 18 1) = keygenF input ∧
+  RV32Word.load final.data (0x611fff00 + 28) = 3266 ∧
+  RV32Word.load final.data (0x611fff00 + 60) = Wipe.base + 2047 ∧
+  RV32Word.load final.data (0x611fff00 + 16) = 0 ∧
   ∃ prior, WotsEntry.Ready regs input prior ∧
     ∀ addr, 0x611fff48 ≤ addr → final.data addr = prior.data addr
 
@@ -107,7 +110,7 @@ theorem advance {fetch : Fetch} (tag : WotsIndex.Code fetch) (code : Code fetch)
     (ready : WotsEntry.Ready regs input mid) :
     ∃ final, RV32Memory.run fetch Frame.sampleRam 57 mid = some final ∧ Ready regs input final := by
   have witness := ready
-  obtain ⟨pc, top, _, idx, _, _, rep, source, _⟩ := ready
+  obtain ⟨pc, top, _, idx, mode, _, rep, source, _⟩ := ready
   obtain ⟨prior, enter, here, slot, count, base, stack, index, current, intact⟩ :=
     WotsIndex.refines tag runtime _ Frame.stack_witness.2.2.1 mid.cpu.regs mid.data _ rep (by rw [idx]; decide)
   rw [← pc] at enter
@@ -130,7 +133,7 @@ theorem advance {fetch : Fetch} (tag : WotsIndex.Code fetch) (code : Code fetch)
   have saved : last 2 = 0x611fff00 := stack
   have represented := stackStore (Frame.store_byte spilled 740 (load (tagged input) 3240) (by decide)) 28 (last 19) (by decide)
   rw [saved] at next
-  refine ⟨_, (RV32Memory.run_append loaded 2).trans next, rfl, stack, ?_, base, index, represented, ?_, mid, witness, ?_⟩
+  refine ⟨_, (RV32Memory.run_append loaded 2).trans next, rfl, stack, ?_, base, index, represented, ?_, ?_, ?_, ?_, mid, witness, ?_⟩
   · change prior.cpu.regs 9 + prior.cpu.regs 19 = _; rw [slot, count]; rfl
   · rw [LaneResume.recover rep] at source
     rw [LeavesEntry.atChains, wotsChains, dite_eq_left (by decide)] at source
@@ -140,6 +143,18 @@ theorem advance {fetch : Fetch} (tag : WotsIndex.Code fetch) (code : Code fetch)
       rw [copy, ite_eq_left (by decide), copyLoop, dite_eq_left (by decide)]; rfl
     rw [start] at source
     exact source
+  · rw [RV32Word.load_store]; exact count
+  · rw [XorFrame.load_other _ _ _ _ _ (by decide +kernel)]
+    have same : ∀ data byte, RV32Word.load (put data (Wipe.base + 740) byte) (0x611fff00 + 60) =
+        RV32Word.load data (0x611fff00 + 60) := by
+      intro data byte; apply RV32Word.load_congr <;> simp [RV32Memory.put, Wipe.base]
+    rw [same, spill, stack, RV32Word.load_store, pointer, base, slot]; rfl
+  · rw [XorFrame.load_other _ _ _ _ _ (by decide +kernel)]
+    have same : ∀ data byte, RV32Word.load (put data (Wipe.base + 740) byte) (0x611fff00 + 16) =
+        RV32Word.load data (0x611fff00 + 16) := by
+      intro data byte; apply RV32Word.load_congr <;> simp [RV32Memory.put, Wipe.base]
+    rw [same, spill, stack, XorFrame.load_other _ _ _ _ _ (by decide +kernel), ← mode]
+    apply RV32Word.load_congr <;> apply intact <;> decide
   · intro addr high
     change RV32Word.store (put (spill prior.cpu.regs prior.data) _ _) _ _ addr = _
     simp (disch := (exact Ne.symm (UInt32.ne_of_lt (UInt32.lt_of_lt_of_le (by decide) high)))) only
