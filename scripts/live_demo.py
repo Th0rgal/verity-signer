@@ -4,6 +4,7 @@ import argparse
 from hashlib import sha256
 import os
 from pathlib import Path
+import termios
 import time
 
 from device_sign import PC13_MESSAGE, exchange_pc13, publish, verifier
@@ -20,6 +21,14 @@ def main():
     args = parser.parse_args()
     if not 0 < args.timeout <= 3600 or os.path.lexists(args.output) or not args.output.parent.is_dir():
         parser.error('specify a new output file and a timeout in (0, 3600]')
+    try:
+        sign(args)
+    except (OSError, RuntimeError, ValueError, termios.error, KeyboardInterrupt) as error:
+        reason = str(error) or 'interrupted'
+        parser.exit(1, f'{reason}; a ticket may have been used. Do not retry automatically.\n')
+
+
+def sign(args):
     verify = verifier()
     print('Public demo only. Fixed message:', PC13_MESSAGE.hex(), flush=True)
     _, tty = stage_boot(None, path_only=True)

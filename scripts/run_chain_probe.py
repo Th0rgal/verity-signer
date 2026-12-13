@@ -66,11 +66,22 @@ def wait_for(previous, product, timeout=60, *, path_only=False):
     raise TimeoutError(f'no accessible {product} on original port')
 
 
+def find_boot(root=Path('/sys/class/tty')):
+    matches = []
+    for tty in root.glob('ttyACM*'):
+        try:
+            device = identity(tty)
+        except (FileNotFoundError, ValueError):
+            continue
+        if device[1] == 'Baochip-1x':
+            matches.append((tty, device))
+    if len(matches) != 1:
+        raise RuntimeError(f'expected one KAX62A in boot1, found {len(matches)}')
+    return matches[0]
+
+
 def stage_boot(blocks, *, path_only=False):
-    tty = Path('/sys/class/tty/ttyACM0')
-    boot = identity(tty)
-    if boot[1] != 'Baochip-1x':
-        raise RuntimeError('not boot1')
+    tty, boot = find_boot()
     fd = connect(tty, boot)
     try:
         drain(fd, 0.2)

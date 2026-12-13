@@ -73,12 +73,17 @@ PC13_MESSAGE = bytes(range(0xa0, 0xc4))
 WALLET = ("1d50", "6196", "KAX62A", "LeanKey PQ Wallet")
 
 
-def wallet_identity(tty):
+def wallet_identity(tty, previous=None):
     usb = (tty / "device").resolve(strict=True).parent
     fields = ("idVendor", "idProduct", "serial", "product")
-    if tuple((usb / field).read_text().strip() for field in fields) != WALLET:
+    identity = tuple((usb / field).read_text().strip() for field in fields)
+    number = int((usb / "devnum").read_text())
+    if (previous and usb == previous[0] and number != previous[1] and
+            identity == (*WALLET[:3], "Baochip-1x")):
+        raise OSError("KAX62A returned to boot1 before signature retrieval")
+    if identity != WALLET:
         raise ValueError("unexpected USB wallet identity")
-    return usb, int((usb / "devnum").read_text())
+    return usb, number
 
 
 def connect_wallet(tty, expected):
@@ -104,12 +109,17 @@ def remaining(deadline):
 
 
 def reconnect_wallet(previous, deadline):
+    announced = None
     while True:
         remaining(deadline)
         for tty in SYS_TTYS.glob("ttyACM*"):
             try:
-                current = wallet_identity(tty)
+                current = wallet_identity(tty, previous)
                 if current[0] == previous[0] and current[1] != previous[1]:
+                    if announced != current:
+                        print(f"KAX62A reconnected on {tty.name}, USB device {current[1]}",
+                              file=sys.stderr, flush=True)
+                        announced = current
                     return connect_wallet(tty, current)
             except ValueError:
                 continue

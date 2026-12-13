@@ -253,6 +253,27 @@ class PC13Test(unittest.TestCase):
                 self.host.pc13_read(7, len(SIGNATURE), 10)
             poll.assert_called_once_with([7], [], [], 1)
 
+    def test_recovery_on_staged_port_aborts_without_opening(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            usb = root / '3-1'
+            interface = usb / 'interface'
+            interface.mkdir(parents=True)
+            tty = root / 'ttyACM1'
+            tty.mkdir()
+            (tty / 'device').symlink_to(interface)
+            for name, value in zip(('idVendor', 'idProduct', 'serial', 'product', 'devnum'),
+                                   ('1d50', '6196', 'KAX62A', 'Baochip-1x', '37')):
+                (usb / name).write_text(value)
+            with mock.patch.object(self.host, 'SYS_TTYS', root), \
+                 mock.patch.object(self.host, 'connect_wallet') as connect:
+                for previous in ((root / '3-2', 35), (usb, 37)):
+                    with self.assertRaises(ValueError):
+                        self.host.wallet_identity(tty, previous)
+                with self.assertRaisesRegex(OSError, 'returned to boot1'):
+                    self.host.reconnect_wallet((usb, 35), self.host.time.monotonic() + 1)
+                connect.assert_not_called()
+
     def test_reconnect_filters_identity_and_waits_for_acl(self):
         elapsed = [0.0]
 

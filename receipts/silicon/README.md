@@ -197,3 +197,20 @@ factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
 
 The [RV32 replay](../host/provision.md#installed-payload-emulation) exercises the
 same payload bytes with simulated peripherals, not the physical switch.
+
+## USB renumbering on cancellation
+
+On a second `D` / `Y` / `X` exchange the host held the first descriptor during
+re-enumeration, as it does when awaiting a signature. The device returned to
+boot1 on **ttyACM1**. The host recognized recovery on the original USB port
+without opening it as a signer or waiting for the full session deadline.
+`find_boot` then located the unique KAX62A recovery interface by identity rather
+than assuming ttyACM0. A separate read-only boot audit succeeded on ttyACM1.
+
+```text
+ttyACM0 LeanKey PQ Wallet USB device 38 after 1.330s
+Y received; cancel sent
+KAX62A returned to boot1 before signature retrieval after 3.986s
+ttyACM1 Baochip-1x USB device 40 after 0.000s
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+```
