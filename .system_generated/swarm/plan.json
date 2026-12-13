@@ -1,7 +1,11 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "James-leaf-copy": "verification/RV32LeafCopy*.lean",
+  "Herschel-leaf-calls": "verification/RV32LeafCalls.lean",
+  "James-leaves": "verification/RV32LeavesFrame.lean",
+  "Herschel-leaves": "verification/RV32LeavesSetup.lean",
   "James-sponge-return": "verification/RV32SpongeReturn.lean",
-  "Herschel-frame": "read-only investigation of general frame preservation",
+  "Herschel-frame": "isolated jal-work, RV32MemoryLocality, draft PR #240",
   "James-squeeze": "verification/RV32SqueezeSetup.lean, RV32SqueezeRead.lean and RV32SqueezeTail.lean",
   "Herschel-compiler": "isolated jal-work, ORI and signed branches (draft PR #239)",
   "Herschel-squeeze": "verification/RV32SqueezePack.lean and RV32SqueezeByte.lean",

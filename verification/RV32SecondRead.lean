@@ -99,29 +99,25 @@ def Pair (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf)
 theorem dispatch {fetch : Fetch} (first : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
     (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
     (regs : Frame.Regs) (stack : InputDispatch.Stack allowed regs) (data : RV32Memory.Bytes)
-    (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base)
+    (input : Buf) {origin : RV32Memory.Machine}
+    (entry : FirstBlock.AtXor regs data input origin)
     (gate : InputGate.Code fetch) (code : Code fetch) :
-    ∃ steps final, RV32Memory.run fetch allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
-      (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        Pair regs data input final ∨
-       ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        RefusalReturn regs data final) := by
-  obtain ⟨steps, mid, ran, decision⟩ := InputDispatch.dispatch first layout allowed permits regs stack
-    data input rep ptr gate code.reads.1
-  rcases decision with ⟨authorized, loaded⟩ | denied
-  · have witness := loaded
-    obtain ⟨pc, same, values, byte, prior, lane, _, last⟩ := loaded
-    obtain ⟨_, src, size, base, _, _, one, _⟩ := StateRead.live lane
-    have pos : mid.cpu.regs 25 + mid.cpu.regs 18 = 1 := by rw [last]; exact congrArg₂ (· + ·) base one
-    obtain ⟨step, kept, value⟩ := refines code first.block.clear.runtime permits (Or.inl pc)
-      mid.cpu.regs same KeygenSponge.src (by rw [last]; exact src) (by rw [last]; exact size)
-    rw [pos] at step value
-    have second : inB (state input) KeygenSponge.src 31 true 0 1 = rdz (state input) KeygenSponge.src 1 := by
-      simp [inB, show KeygenSponge.src.len = 72 from rfl]
-    rw [← second] at value
-    exact ⟨_, _, (RV32Memory.run_append ran 17).trans step,
-      .inl ⟨authorized, rfl, same, values, kept.trans byte, value, mid, witness, rfl, rfl⟩⟩
-  · exact ⟨steps, mid, ran, .inr denied⟩
+    ∃ steps final, RV32Memory.run fetch allowed steps origin = some final ∧
+      Pair regs data input final := by
+  obtain ⟨steps, mid, ran, loaded⟩ := InputDispatch.dispatch first layout allowed permits regs stack
+    data input entry gate code.reads.1
+  have witness := loaded
+  obtain ⟨pc, same, values, byte, prior, lane, _, last⟩ := loaded
+  obtain ⟨_, src, size, base, _, _, one, _⟩ := StateRead.live lane
+  have pos : mid.cpu.regs 25 + mid.cpu.regs 18 = 1 := by rw [last]; exact congrArg₂ (· + ·) base one
+  obtain ⟨step, kept, value⟩ := refines code first.block.clear.runtime permits (Or.inl pc)
+    mid.cpu.regs same KeygenSponge.src (by rw [last]; exact src) (by rw [last]; exact size)
+  rw [pos] at step value
+  have second : inB (state input) KeygenSponge.src 31 true 0 1 = rdz (state input) KeygenSponge.src 1 := by
+    simp [inB, show KeygenSponge.src.len = 72 from rfl]
+  rw [← second] at value
+  exact ⟨_, _, (RV32Memory.run_append ran 17).trans step,
+    rfl, same, values, kept.trans byte, value, mid, witness, rfl, rfl⟩
 
 end LeanKey.Machine.SecondRead
 

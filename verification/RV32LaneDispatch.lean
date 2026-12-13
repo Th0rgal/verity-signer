@@ -94,23 +94,19 @@ def LoadedLane (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf)
 theorem dispatch {fetch : Fetch} (code : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
     (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
     (regs : Frame.Regs) (stack : Stack allowed regs) (data : RV32Memory.Bytes)
-    (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
-    ∃ steps final, RV32Memory.run fetch allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
-      (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        LoadedLane regs data input final ∨
-       ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        RefusalReturn regs data final) := by
-  obtain ⟨steps, initial, ran, result⟩ := FirstLane.dispatch code allowed permits regs stack.first
-    data input rep ptr
-  rcases result with ⟨authorized, first⟩ | denied
-  · obtain ⟨ready, slot⟩ := start first
-    obtain ⟨loaded, represented, values, word⟩ := refines layout code.block.clear.runtime permits
-      stack.first.inner.2.2.2.2.2 stack.safe (state input) first.2.2.1 0 (by decide) ready slot
-    rw [← first.1] at loaded
-    have executed := (RV32Memory.run_append ran 95).trans loaded
-    exact ⟨_, _, executed, .inl ⟨authorized, rfl, represented, values, word,
-      initial, first, rfl, rfl⟩⟩
-  · exact ⟨steps, initial, ran, .inr denied⟩
+    (input : Buf) {origin : RV32Memory.Machine}
+    (entry : FirstBlock.AtXor regs data input origin) :
+    ∃ steps final, RV32Memory.run fetch allowed steps origin = some final ∧
+      LoadedLane regs data input final := by
+  obtain ⟨steps, initial, ran, first⟩ := FirstLane.dispatch code allowed permits regs stack.first
+    data input entry
+  obtain ⟨ready, slot⟩ := start first
+  obtain ⟨loaded, represented, values, word⟩ := refines layout code.block.clear.runtime permits
+    stack.first.inner.2.2.2.2.2 stack.safe (state input) first.2.2.1 0 (by decide) ready slot
+  rw [← first.1] at loaded
+  have executed := (RV32Memory.run_append ran 95).trans loaded
+  exact ⟨_, _, executed, rfl, represented, values, word,
+    initial, first, rfl, rfl⟩
 
 end LeanKey.Machine.LaneDispatch
 

@@ -43,3 +43,4 @@ if __name__ == '__main__':
     check_block(base, image, 'SqueezeLast', [(0x600658d4, 0x600658f4)])
     check_block(base, image, 'SqueezePack', [(0x600658f4, 0x6006593a)])
     check_block(base, image, 'SqueezeTail', [(0x60065832, 0x6006583e), (0x6006593a, 0x6006594c)])
+    check_block(base, image, 'SpongeReturn', [(0x60065954, 0x60065974)])

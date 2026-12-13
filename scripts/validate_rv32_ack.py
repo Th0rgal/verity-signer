@@ -33,7 +33,7 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32ChiRight', 'RV32ChiTailCode', 'RV32IotaLoad', 'RV32IotaSwitch',
                   'RV32IotaTable', 'RV32IotaCases', 'RV32IotaDefault', 'RV32IotaStoreCode',
                   'RV32RoundsReturn', 'RV32SqueezeSetup', 'RV32SqueezeRead', 'RV32SqueezeLast',
-                  'RV32SqueezePack', 'RV32SqueezeTail']
+                  'RV32SqueezePack', 'RV32SqueezeTail', 'RV32SpongeReturn']
 
 ROUND_RANGES = [(0x6006244e, 0x6006248a, 'roundsFrame'),
                 (0x6006248e, 0x600624e4, 'roundsSetup'),
@@ -210,7 +210,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32SqueezeLoop\n'
+        imports += 'import verification.RV32SpongeScope\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -334,7 +334,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
         certificates['IotaTable'] = ('IotaTable.Table linkedROM', 'decide +kernel')
         certificates['IotaProtected'] = ('IotaTable.Protected Frame.sampleRam', 'decide +kernel')
         certificates['roundsReturn'] = ('RoundsReturn.Code witness', 'decide +kernel')
-        for name in ('SqueezeSetup', 'SqueezeRead', 'SqueezeLast', 'SqueezePack', 'SqueezeTail'):
+        for name in ('SqueezeSetup', 'SqueezeRead', 'SqueezeLast', 'SqueezePack', 'SqueezeTail', 'SpongeReturn'):
             certificates[name] = (f'{name}.Code witness', 'decide +kernel')
         certificates['RhoFirst'] = ('RhoByte.First witness', 'decide +kernel')
         for site, (_, _, name) in enumerate(RHO_LAYOUT_RANGES, start=1):
@@ -552,23 +552,28 @@ theorem linkedInputRead (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : B
     ⟨linked_second, linked_secondZero, linked_inputLoad⟩ regs data input rep index active ready region off len fin
 
 open LeanNative LeanKey.Fast LeanKey.Upstream _root_.Spec.Fast in
-theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
-    (safe : RhoTable.Protected allowed) (constants : IotaTable.Protected allowed)
-    (regs : Frame.Regs) (layout : SqueezeEntry.Stack allowed regs) (data : RV32Memory.Bytes)
+theorem linkedScoped (allowed localRam : RV32Memory.Writable) (regs : Frame.Regs)
+    (outer : FirstBlock.Stack allowed regs) (outerPermits : Wipe.Permits allowed)
+    (layout : SqueezeEntry.Stack localRam regs) (outside : SpongeScope.Outside localRam (SqueezeEntry.sp regs))
+    (permits : Wipe.Permits localRam) (safe : RhoTable.Protected localRam) (constants : IotaTable.Protected localRam)
+    (inc : ∀ addr, localRam addr = true → allowed addr = true)
+    (protectedBytes : ∀ addr, linkedROM addr ≠ none → allowed addr = false) (data : RV32Memory.Bytes)
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        SqueezeLoop.Linked regs input final ∨
+        SpongeScope.Returned regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
-  have stack := layout.prior.prior
-  obtain ⟨steps, mid, ran, decision⟩ := EightBytes.dispatch linkedFirstLane linked_laneSweep
-    allowed permits regs stack data input rep ptr linked_inputGate
-    ⟨linked_second, linked_secondZero, linked_inputLoad⟩ linked_third ⟨linked_fourth, linked_fifth⟩
-    ⟨linked_sixthGate, linked_sixthLoad, linked_sixthRestore⟩ linked_SeventhGate linked_SeventhLoad
-    linked_EighthGate linked_EighthLoad
-  rcases decision with ⟨authorized, read⟩ | denied
-  · obtain ⟨prepared, next, ready⟩ := PadValue.advance linked_PadHead stack read
+  obtain ⟨prefixSteps, origin, prefixRun, decision⟩ := FirstBlock.dispatch linkedFirstLane.block allowed
+    outerPermits regs outer data input rep ptr
+  rcases decision with ⟨authorized, entry⟩ | denied
+  · have stack := layout.prior.prior
+    obtain ⟨steps, mid, ran, read⟩ := EightBytes.dispatch linkedFirstLane linked_laneSweep
+      localRam permits regs stack data input entry linked_inputGate
+      ⟨linked_second, linked_secondZero, linked_inputLoad⟩ linked_third ⟨linked_fourth, linked_fifth⟩
+      ⟨linked_sixthGate, linked_sixthLoad, linked_sixthRestore⟩ linked_SeventhGate linked_SeventhLoad
+      linked_EighthGate linked_EighthLoad
+    obtain ⟨prepared, next, ready⟩ := PadValue.advance linked_PadHead stack read
     obtain ⟨packed, packing, result⟩ := PackValue.advance linked_PackBlock stack ready
     obtain ⟨combined, xorStep, computed⟩ := XorValue.advance linked_LaneXor stack result
     obtain ⟨written, stores, stored⟩ := WriteLane.advance linked_WriteLane linked_WriteShifts
@@ -583,7 +588,7 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     obtain ⟨done, absorbed, returned⟩ := Absorbed.advance linked_LoopGate linked_LoopSetup loopCode
       linked_LoopReturn permits stack stored
     have through := (RV32Memory.run_append writtenRun 5847).trans absorbed
-    obtain ⟨rounds, call, args⟩ := Absorbed.call linked_roundsCall allowed returned
+    obtain ⟨rounds, call, args⟩ := Absorbed.call linked_roundsCall localRam returned
     have called := (RV32Memory.run_append through 3).trans call
     obtain ⟨entered, frame, ready⟩ := RoundsEntry.advance linked_roundsFrame stack args
     have pushed := (RV32Memory.run_append called 16).trans frame
@@ -608,9 +613,28 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
       linked_SqueezeRead, linked_SqueezeLast, linked_SqueezePack, linked_SqueezeTail⟩
     obtain ⟨cycles, exit, squeezed, result⟩ := SqueezeLoop.linked squeeze permits layout live
     have body := (RV32Memory.run_append init cycles).trans squeezed
-    exact ⟨_, exit, (RV32Memory.mapped_append permuted _).trans (RV32Memory.lift_mapped body linkedROM),
-      .inl ⟨authorized, result⟩⟩
-  · exact ⟨steps, mid, RV32Memory.lift_mapped ran linkedROM, .inr denied⟩
+    have inner := (RV32Memory.mapped_append permuted _).trans (RV32Memory.lift_mapped body linkedROM)
+    obtain ⟨out, full, resumed, _⟩ := SpongeScope.resume linked_SpongeReturn outer outside inc
+      protectedBytes entry inner result
+    exact ⟨_, out, (RV32Memory.mapped_append (RV32Memory.lift_mapped prefixRun linkedROM) _).trans full,
+      .inl ⟨authorized, resumed⟩⟩
+  · exact ⟨prefixSteps, origin, RV32Memory.lift_mapped prefixRun linkedROM, .inr denied⟩
+
+open LeanNative LeanKey.Fast LeanKey.Upstream _root_.Spec.Fast in
+theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : RV32Memory.Bytes)
+    (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
+    ∃ steps final, RV32Memory.mappedRun witness linkedROM Frame.sampleRam steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
+      (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
+        SpongeScope.Returned regs input final ∨
+       ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
+        RefusalReturn regs data final) := by
+  obtain ⟨layout, outside⟩ := SpongeScope.witness regs top
+  obtain ⟨permits, safe, constants, inc⟩ := SpongeScope.region
+  refine linkedScoped Frame.sampleRam SpongeScope.inner regs (FirstBlock.stack_witness regs top)
+    Frame.stack_witness.2.2.1 layout outside permits safe constants inc ?_ data input rep ptr
+  intro addr mapped
+  unfold linkedROM at mapped
+  exact SpongeScope.rom _ (by rfl) addr mapped
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {allowed : RV32Memory.Writable} {regs : Frame.Regs}
     (stack : EightBytes.Stack allowed regs) {input : Buf} {lane : UInt32} {mid : RV32Memory.Machine}
@@ -644,6 +668,7 @@ theorem linkedRhoDefault (regs : Frame.Regs) (data : RV32Memory.Bytes)
 #print axioms linkedStateRead
 #print axioms linkedInputRead
 #print axioms linkedDispatch
+#print axioms linkedScoped
 #print axioms linkedOutside
 #print axioms linked_LoopXor
 #print axioms linked_LoopBack
@@ -653,7 +678,7 @@ theorem linkedRhoDefault (regs : Frame.Regs) (data : RV32Memory.Bytes)
         check_axioms(output, ['simultaneous', 'linked_laneSweep'])
     if bridge:
         check_axioms(output, ['linkedFirstBlock', 'linkedFirstLane', 'linkedStateRead',
-                              'linkedInputRead', 'linkedDispatch', 'linkedOutside', 'linked_LoopXor',
+                              'linkedInputRead', 'linkedDispatch', 'linkedScoped', 'linkedOutside', 'linked_LoopXor',
                               'linked_LoopBack', 'linkedRhoLayout', 'linkedRho', 'linkedRhoDefault'])
 
 
@@ -690,7 +715,7 @@ def main():
     sponge_digest, sponge_pc, _, sponge_body = extract(args.elf, 'l_LeanKey_Fast_sponge', 0xba0, binding='LOCAL')
     if sponge_digest != digest or sponge_pc != 0x60064dd6:
         raise SystemExit('unexpected sponge mapping or ELF changed between extractions')
-    sponge_prefix = sponge_body[:0x6006594c - sponge_pc]
+    sponge_prefix = sponge_body[:0x60065974 - sponge_pc]
     rounds_digest, rounds_pc, _, rounds_body = extract(args.elf, 'l_LeanKey_Fast_roundsF', 0x1ca0, binding='LOCAL')
     if rounds_digest != digest or rounds_pc != 0x6006244e:
         raise SystemExit('unexpected roundsF mapping or ELF changed between extractions')

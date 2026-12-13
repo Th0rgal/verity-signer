@@ -203,10 +203,14 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   [packing](../verification/RV32SqueezeByte.lean) selects `Fast.sb` on
   either side of the signed branch and the store implements `Fast.wr`.
   The loop exits at `0x60065954` without entering a second permutation.
+* [Sponge return](../verification/RV32SpongeScope.lean): `linkedScoped`
+  excludes the caller's save area from inner writes, then widens permissions
+  under a read-only ROM condition. The 16-step epilogue restores the stack
+  pointer, ra and s0 through s11 and returns to `0x60070dd8` with the exact arena.
 * [Source continuation](../verification/RV32LaneResume.lean): `snapshot` reads
   the 65,536 arena bytes of a modeled memory, not the original Lean input.
-  `linkedDispatch` proves that on the authorized branch, `LaneResume.afterSqueeze`
-  on the snapshot at `0x60065954` produces `keygenF input`. It starts with
+  `linkedScoped` proves that on the authorized branch, `LaneResume.afterSqueeze`
+  on the snapshot at `0x60070dd8` produces `keygenF input`. It starts with
   tree construction and finishes key generation in Lean, not in the ISA model.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
@@ -280,8 +284,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Preserve the sponge save words across the inner
-   calls and continue at `0x60065954` through the return to key generation.
+   the outer caller ABI. Continue from the first sponge return into the tree.
    Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`

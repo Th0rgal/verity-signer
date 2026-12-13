@@ -127,22 +127,18 @@ theorem advance {fetch : Fetch} (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes
 theorem dispatch {fetch : Fetch} (first : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
     (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
     (regs : Frame.Regs) (stack : Stack allowed regs) (data : RV32Memory.Bytes)
-    (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base)
+    (input : Buf) {origin : RV32Memory.Machine}
+    (entry : FirstBlock.AtXor regs data input origin)
     (gate : InputGate.Code fetch) (second : SecondRead.Code fetch) (third : ThirdRead.Code fetch)
     (more : MoreReads.Code fetch) (code : SixthRead.Code fetch)
     (gate7 : SeventhGate.Code fetch) (load7 : SeventhLoad.Code fetch)
     (gate8 : EighthGate.Code fetch) (load8 : EighthLoad.Code fetch) :
-    ∃ steps final, RV32Memory.run fetch allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
-      (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        Read regs data input final ∨
-       ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        RefusalReturn regs data final) := by
-  obtain ⟨steps, mid, ran, decision⟩ := SixthRead.dispatch first layout allowed permits regs stack.prior
-    data input rep ptr gate second third more code
-  rcases decision with ⟨authorized, read⟩ | denied
-  · obtain ⟨final, next, done⟩ := advance first.block.clear.runtime permits stack read gate7 load7 gate8 load8
-    exact ⟨_, final, (RV32Memory.run_append ran 58).trans next, .inl ⟨authorized, done⟩⟩
-  · exact ⟨steps, mid, ran, .inr denied⟩
+    ∃ steps final, RV32Memory.run fetch allowed steps origin = some final ∧
+      Read regs data input final := by
+  obtain ⟨steps, mid, ran, read⟩ := SixthRead.dispatch first layout allowed permits regs stack.prior
+    data input entry gate second third more code
+  obtain ⟨final, next, done⟩ := advance first.block.clear.runtime permits stack read gate7 load7 gate8 load8
+  exact ⟨_, final, (RV32Memory.run_append ran 58).trans next, done⟩
 
 end LeanKey.Machine.EightBytes
 

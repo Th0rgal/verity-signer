@@ -127,29 +127,25 @@ def Loaded (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf)
 theorem dispatch {fetch : Fetch} (code : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
     (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
     (regs : Frame.Regs) (stack : Stack allowed regs) (data : RV32Memory.Bytes)
-    (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base)
+    (input : Buf) {origin : RV32Memory.Machine}
+    (entry : FirstBlock.AtXor regs data input origin)
     (gate : InputGate.Code fetch) (load : FirstRead fetch) :
-    ∃ steps final, RV32Memory.run fetch allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
-      (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        Loaded regs data input final ∨
-       ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        RefusalReturn regs data final) := by
-  obtain ⟨steps, prior, ran, result⟩ := LaneDispatch.dispatch code layout allowed permits regs
-    stack.prior data input rep ptr
-  rcases result with ⟨authorized, loaded⟩ | denied
-  · obtain ⟨top, off, len, base, fin, lane, _⟩ := StateRead.live loaded
-    obtain ⟨step, same, value⟩ := refines gate load code.block.clear.runtime permits prior.cpu.regs
-      (by rw [top]; exact stack.access) (by rw [top]; exact stack.prior.first.inner.2.2.2.2.2)
-      prior.data (state input) loaded.2.1 KeygenSponge.src 31 off len (by rw [fin]; decide)
-      (by rw [base, lane]; decide) (by rw [lane]; decide)
-    rw [base, lane] at value
-    rw [InputGate.entry, ← loaded.1] at step
-    have values := InputSlots.values prior.cpu.regs prior.data (state input) 0
-      (by rw [top]; exact loaded.2.2.1)
-    rw [top] at values
-    exact ⟨_, _, (RV32Memory.run_append ran 22).trans step,
-      .inl ⟨authorized, rfl, same, values, value, prior, loaded, rfl, rfl⟩⟩
-  · exact ⟨steps, prior, ran, .inr denied⟩
+    ∃ steps final, RV32Memory.run fetch allowed steps origin = some final ∧
+      Loaded regs data input final := by
+  obtain ⟨steps, prior, ran, loaded⟩ := LaneDispatch.dispatch code layout allowed permits regs
+    stack.prior data input entry
+  obtain ⟨top, off, len, base, fin, lane, _⟩ := StateRead.live loaded
+  obtain ⟨step, same, value⟩ := refines gate load code.block.clear.runtime permits prior.cpu.regs
+    (by rw [top]; exact stack.access) (by rw [top]; exact stack.prior.first.inner.2.2.2.2.2)
+    prior.data (state input) loaded.2.1 KeygenSponge.src 31 off len (by rw [fin]; decide)
+    (by rw [base, lane]; decide) (by rw [lane]; decide)
+  rw [base, lane] at value
+  rw [InputGate.entry, ← loaded.1] at step
+  have values := InputSlots.values prior.cpu.regs prior.data (state input) 0
+    (by rw [top]; exact loaded.2.2.1)
+  rw [top] at values
+  exact ⟨_, _, (RV32Memory.run_append ran 22).trans step,
+    rfl, same, values, value, prior, loaded, rfl, rfl⟩
 
 end LeanKey.Machine.InputDispatch
 

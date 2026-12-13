@@ -108,43 +108,38 @@ def Read (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf)
 theorem dispatch {fetch : Fetch} (first : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
     (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
     (regs : Frame.Regs) (stack : Stack allowed regs) (data : RV32Memory.Bytes)
-    (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base)
+    (input : Buf) {origin : RV32Memory.Machine}
+    (entry : FirstBlock.AtXor regs data input origin)
     (gate : InputGate.Code fetch) (second : SecondRead.Code fetch) (third : ThirdRead.Code fetch)
     (more : MoreReads.Code fetch) (code : Code fetch) :
-    ∃ steps final, RV32Memory.run fetch allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
-      (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        Read regs data input final ∨
-       ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        RefusalReturn regs data final) := by
-  obtain ⟨steps, mid, ran, decision⟩ := FiveBytes.dispatch first layout allowed permits regs stack.prior
-    data input rep ptr gate second third more
-  rcases decision with ⟨authorized, read⟩ | denied
-  · have witness := read
-    have byte1 := second_slot read
-    obtain ⟨saved, top, src, len⟩ := InputOffsets.fifth_read read
-    obtain ⟨pc, arena, values, byte0, _, byte2, byte3, byte4, _⟩ := read
-    have pos : RV32Word.load mid.data (mid.cpu.regs 2 + 108) +
-        RV32Word.load mid.data (mid.cpu.regs 2 + 116) = 5 := by
-      rw [top, saved.1.1, saved.2.1]; rfl
-    obtain ⟨step, same, value, base⟩ := refines code first.block.clear.runtime permits mid.cpu.regs
-      (by rw [top]; exact stack.access) (by rw [top]; exact stack.prior.prior.prior.prior.first.inner.2.2.2.2.2)
-      arena KeygenSponge.src src len (by rw [pos]; decide)
-    rw [← pc] at step
-    rw [pos] at value
-    rw [top, saved.2.1] at base
-    have pad : inB (state input) KeygenSponge.src 31 true 0 5 = rdz (state input) KeygenSponge.src 5 := by
-      simp [inB, show KeygenSponge.src.len = 72 from rfl]
-    rw [← pad] at value
-    refine ⟨_, _, (RV32Memory.run_append ran 22).trans step, .inl ⟨authorized,
-      rfl, same, ?_, byte0, ?_, ?_, byte3, byte4, value, top, base, ?_, ?_, mid, witness, rfl, rfl⟩⟩
-    · simpa (disch := decide +kernel) only [LanePack.Values, SixthGate.saved, top, XorFrame.load_other]
-        using values
-    · simpa (disch := decide +kernel) only [SixthGate.saved, top, XorFrame.load_other] using byte1
-    · simpa (disch := decide +kernel) only [SixthGate.saved, top, XorFrame.load_other] using byte2
-    · simp only [SixthGate.saved, top, RV32Word.load_store, src]
-    · simpa (disch := decide +kernel) only [InputOffsets.Saved, InputOffsets.Positions,
-        SixthGate.saved, top, XorFrame.load_other] using saved
-  · exact ⟨steps, mid, ran, .inr denied⟩
+    ∃ steps final, RV32Memory.run fetch allowed steps origin = some final ∧
+      Read regs data input final := by
+  obtain ⟨steps, mid, ran, read⟩ := FiveBytes.dispatch first layout allowed permits regs stack.prior
+    data input entry gate second third more
+  have witness := read
+  have byte1 := second_slot read
+  obtain ⟨saved, top, src, len⟩ := InputOffsets.fifth_read read
+  obtain ⟨pc, arena, values, byte0, _, byte2, byte3, byte4, _⟩ := read
+  have pos : RV32Word.load mid.data (mid.cpu.regs 2 + 108) +
+      RV32Word.load mid.data (mid.cpu.regs 2 + 116) = 5 := by
+    rw [top, saved.1.1, saved.2.1]; rfl
+  obtain ⟨step, same, value, base⟩ := refines code first.block.clear.runtime permits mid.cpu.regs
+    (by rw [top]; exact stack.access) (by rw [top]; exact stack.prior.prior.prior.prior.first.inner.2.2.2.2.2)
+    arena KeygenSponge.src src len (by rw [pos]; decide)
+  rw [← pc] at step
+  rw [pos] at value
+  rw [top, saved.2.1] at base
+  have pad : inB (state input) KeygenSponge.src 31 true 0 5 = rdz (state input) KeygenSponge.src 5 := by
+    simp [inB, show KeygenSponge.src.len = 72 from rfl]
+  rw [← pad] at value
+  refine ⟨_, _, (RV32Memory.run_append ran 22).trans step, rfl, same, ?_, byte0, ?_, ?_, byte3, byte4, value, top, base, ?_, ?_, mid, witness, rfl, rfl⟩
+  · simpa (disch := decide +kernel) only [LanePack.Values, SixthGate.saved, top, XorFrame.load_other]
+      using values
+  · simpa (disch := decide +kernel) only [SixthGate.saved, top, XorFrame.load_other] using byte1
+  · simpa (disch := decide +kernel) only [SixthGate.saved, top, XorFrame.load_other] using byte2
+  · simp only [SixthGate.saved, top, RV32Word.load_store, src]
+  · simpa (disch := decide +kernel) only [InputOffsets.Saved, InputOffsets.Positions,
+      SixthGate.saved, top, XorFrame.load_other] using saved
 
 end LeanKey.Machine.SixthRead
 

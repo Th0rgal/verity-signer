@@ -52,8 +52,9 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `01220da308c81afe0b9fd3bd966168ef15cb1413`
-([PR 239](https://github.com/Th0rgal/lean-native/pull/239), stacked on
+For validation use its proof-only extension `1a85a3679abdd3b3b7418a30384e9e2e6cf2ffda`
+([PR 240](https://github.com/Th0rgal/lean-native/pull/240), stacked on
+[PR 239](https://github.com/Th0rgal/lean-native/pull/239),
 [PR 238](https://github.com/Th0rgal/lean-native/pull/238),
 [PR 237](https://github.com/Th0rgal/lean-native/pull/237),
 [PR 236](https://github.com/Th0rgal/lean-native/pull/236),
@@ -848,6 +849,19 @@ the original key generation call. No assumption supplies the output bytes.
 The scratch word at stack offset 24 is separated from the arena and the
 loop's live words at offsets 16 and 20. This does not yet justify reading
 the outer save words on return. No device was booted or modified.
+
+### 2026-12-13: linked first sponge return
+
+`bash scripts/check_upstream.sh --rv32` passed with 689 printed axiom
+reports and 128 rejected instruction mutations, including all 16 epilogue
+instructions. The layout ELF SHA256 remains
+`32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`.
+`SpongeScope.resume` derives the intact save words from the actual inner
+run restricted to writable memory below `0x611fff8c` in the fixture.
+The restriction begins only after the outer dispatch, not on refusals.
+Mapped widening requires the ROM bytes to be non-writable. The model
+returns to `0x60070dd8` with the exact sponge result, not a proof of
+physical isolation, whole-keygen execution or clearing of stack residues.
 
 ### Constructive verifier experiment, not part of acceptance
 
