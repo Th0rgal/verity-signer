@@ -22,6 +22,7 @@ void usb_cdc_puts(const char *s);
 
 /* Read Dabao physical confirmation button on PC13 (1 = pressed, 0 = released) */
 int dabao_button_pressed(void);
+void dabao_hold_disconnect(void);
 
 /* Assert PC13 SE0 disconnect for ~250ms, halt UDC, and reset into boot1 */
 void dabao_reboot_to_boot1(void) __attribute__((noreturn));

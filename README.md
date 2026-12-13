@@ -2,6 +2,31 @@
 
 LeanKey targets the standard profile of ethereum/lean-sphincs on the Baochip-1x Dabao. The physical KAX62A ran Lean-generated RV32 `signF` on a fixed public 36-byte test message. The [5,646-byte capture and independent Python verification](receipts/silicon/README.md) match. This benchmark uses a precomputed test tree and does not exercise user confirmation, the persistent budget or an end-to-end machine proof.
 
+## KAX62A public demo
+
+On the already provisioned DGX Spark board in boot1 recovery, with Linux CDC access
+across re-enumeration, PyNaCl and the pinned Python reference available, run:
+
+```sh
+python3 scripts/live_demo.py --output demo.sig
+```
+
+Wait for the prompt, then press and release **SW2** once. There is no trusted
+display. The only accepted message is the 36 bytes `a0` through `c3` inclusive.
+USB disconnects during signing. The host checks the returning device on the same
+port and verifies the signature with `evm/sphincs.py` before creating a new file.
+Never retry automatically: a lost response may have consumed a ticket.
+
+```text
+Host D + message -> Lean message check -> SW2 / USB disconnect
+  -> OneWayCounter + ReRAM journal readback -> Lean signF with SCE
+  -> USB reconnect -> host G -> 5,646 bytes -> Python verification
+```
+
+This is a public test key. [Silicon evidence](receipts/silicon/README.md) covers
+provisioning, reset, refusal and cancellation. The SW2-authorized round trip is
+pending. The RV32 proofs below target a different, software-only ELF.
+
 ## What to read
 
 | File | Purpose |

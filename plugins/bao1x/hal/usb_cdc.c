@@ -189,6 +189,11 @@ int dabao_button_pressed(void) {
     return (HW_IOX_BASE[IOX_GPIOIN_PC] & PC13_BIT) == 0u ? 1 : 0;
 }
 
+void dabao_hold_disconnect(void) {
+    dabao_pc13_se0_assert();
+    invalidate_session();
+}
+
 void dabao_reboot_to_boot1(void) {
     UDC_REG(REG_IMAN) = 0u;
     UDC_REG(REG_USBCMD) = 0u;
@@ -584,6 +589,7 @@ void usb_cdc_init(void) {
     };
 
     g_configured = 0u;
+    g_setup_tag = g_cur_iface = 0u;
     g_rx_pending = g_tx_pending = g_tx_failed = g_dtr = 0u;
     g_rx_head = g_rx_tail = 0u;
 

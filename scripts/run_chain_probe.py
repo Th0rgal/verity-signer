@@ -36,7 +36,7 @@ def connect(tty, expected):
         raise
 
 
-def wait_for(previous, product, timeout=60):
+def wait_for(previous, product, timeout=60, *, path_only=False):
     start = time.monotonic()
     seen = set()
     while time.monotonic() - start < timeout:
@@ -49,6 +49,11 @@ def wait_for(previous, product, timeout=60):
                     print(f'{tty.name} {current[1]} USB device {current[2]} after {time.monotonic()-start:.3f}s', flush=True)
                     seen.add(current)
                 if current[1] == product:
+                    if path_only:
+                        path = Path('/dev') / tty.name
+                        if os.access(path, os.R_OK | os.W_OK):
+                            return current, path
+                        continue
                     return current, connect(tty, current)
                 if current[1] == 'Baochip-1x':
                     raise RuntimeError('returned to recovery before probe exchange')
@@ -61,7 +66,7 @@ def wait_for(previous, product, timeout=60):
     raise TimeoutError(f'no accessible {product} on original port')
 
 
-def stage_boot(blocks):
+def stage_boot(blocks, *, path_only=False):
     tty = Path('/sys/class/tty/ttyACM0')
     boot = identity(tty)
     if boot[1] != 'Baochip-1x':
@@ -81,7 +86,7 @@ def stage_boot(blocks):
         print('boot command sent once', flush=True)
     finally:
         os.close(fd)
-    return wait_for(boot, 'LeanKey PQ Wallet')
+    return wait_for(boot, 'LeanKey PQ Wallet', path_only=path_only)
 
 
 def main():

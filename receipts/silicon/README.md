@@ -103,3 +103,81 @@ PASS evm/sphincs.py 4571be3d2b62fbf6735d12ec6e947c108459a47b5e4af9fd322b944e6f1b
 ttyACM0 Baochip-1x USB device 16 after 3.764s
 factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
 ```
+
+## Dedicated ReRAM and public demo key
+
+`storage_probe.sh` built a read-only application (no linked commit or increment
+symbols). Binary SHA-256 `e29757d57c234ce7ab1f0ee9e9656c91bd1f550c49174277bc33aafbe265f229`.
+On USB device 17 the response to `R` was `01 01 01 01`: both 1 KiB journal pages,
+all 37 retained pages, and the 34 application counters read zero. The host lost
+the returning sysfs node with ENODEV, then independently confirmed the boot1
+identity, bootwait and factory hashes on USB device 19. Zero reads alone cannot
+establish access permissions.
+
+The operator allocated these pages within the bare-metal application. Journal
+starts are `0x60095000` and `0x60095400`. The retained area is
+`[0x60095800,0x6009ec00)`. Only the first 37,122 bytes are live. Each programmed
+32-byte block is flushed and checked. A 32-byte Keccak digest follows the retained
+key. Restore compares that digest and an independently recomputed digest against
+the constant in the image. This is a publicly known test key, not secure provisioning.
+
+The `P` image at `32c804f`, payload SHA-256
+`8890e2497d20d9026564599344566a0ef687f07ae6534cf0405f45c2c9f0a359`, generated
+the tree on the board using Lean `provisionF` and SCE. No tree was embedded or
+uploaded. The image had no linked counter increment routine. It initialized
+zero tickets and programmed the retained data. Both `P` and the next read-only
+`V` disconnected before the response. At `0x6006ba88` Clang emitted a call to
+`__wrap_memset` for a stack reply, outside the permitted arena. The corrected
+firmware fills every byte explicitly and rejects HAL memory-library calls at build.
+No second initialization was sent. Provisioning time was not established.
+
+The following read-only `V` run after reset and application replacement confirms
+the stored digest, restored key, both journal records and matching counter total.
+It does not exercise a counter increment, power cut or user confirmation.
+
+```text
+payload 1df3576c641818506eff028f3063d02dc043f9d9e17ece3afdc0bc586fb53b74 UF2 711f3815c55f1a091c83bbae8d6a913535eb6f29fb41a832b479d8cfc82c105c blocks 228
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+confirmed blocks 228
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+boot command sent once
+ttyACM0 LeanKey PQ Wallet USB device 26 after 1.314s
+V started
+56 after 0.036916s
+PASS pinned public key, digest and journal agreement 44912ee3d24337b15f6a4a72f5a7660a52498f47d487be44cb276ae40de787f98b48a2d3
+ttyACM0 Baochip-1x USB device 28 after 3.953s
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+```
+
+## Combined image: refusal and cancellation
+
+`bash plugins/bao1x/offline/live.sh` linked the restored-key path, PC13 gate,
+SCE boot checks and charged journal. The 375-block developer-signed application
+was installed without provisioning again. SHA-256:
+
+```text
+ELF     315d1eb8d290ff868320c51d02df4ee83542cde4c65d4251c741f02dcd1f312f
+payload 80f05427fadfee1bfefeb77aa757ef2a9a5d7c20bae63c81ba6fdfb9711a0d8b
+UF2     a313474d9b784eede61d451c46a0d415043d6d98e79af669d3d53408e60c06b0
+```
+
+On KAX62A USB 3-1, `D` followed by 36 zero bytes returned no acknowledgement
+or signature. After reboot, `D` followed by `a0..c3` returned `Y`, which requires
+the retained-key check and journal agreement. The host then sent `X` instead of
+pressing SW2. Both runs ended in boot1 with matching factory partition hashes.
+
+```text
+ttyACM0 LeanKey PQ Wallet USB device 29 after 1.314s
+wrong message refused: zero bytes and disconnect
+ttyACM0 Baochip-1x USB device 31 after 3.959s
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+ttyACM0 LeanKey PQ Wallet USB device 32 after 1.334s
+Y received; cancel sent
+cancelled: zero further bytes and disconnect
+ttyACM0 Baochip-1x USB device 34 after 3.948s
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+```
+
+Neither run demonstrates a physical counter increment, signature retrieval after
+SW2, power-cut safety or storage endurance. The 17 host transport tests and the
+offline USB fixture exercise simulated failures, not physical button behavior.

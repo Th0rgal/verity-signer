@@ -10,11 +10,13 @@ sed '/^target datalayout/d; /^target triple/d' ../provision/Provision.ll |
     clang-18 "${flags[@]}" -Wno-override-module -x ir - -emit-llvm -o Provision.bc
 export EXTRA_EXPORTS=,l_LeanKey_Fast_provisionF,l_LeanKey_Fast_provisionDigestF,l_LeanKey_Fast_completeProvisionedDemo
 EXTRA_EXPORTS+=,l_LeanKey_Fast_prepareDemo,l_LeanKey_Fast_Journal_target,l_LeanKey_Fast_replySize
+EXTRA_EXPORTS+=,l_LeanKey_Fast_matchesDemo
 EXTRA_EXPORTS+=,l_LeanKey_Fast_Journal_demoWord,l_LeanKey_Fast_Journal_decodeDemo
 bash ../../offline/sce_link.sh Provision.bc
 objects=(selected.o sce.o sce_check.o sce_bridge.o)
 for name in live usb_cdc persistence charged retained journal; do
     clang-18 "${flags[@]}" -O2 -std=c99 -fstack-usage "../../hal/$name.c" -o "$name.o"
+    if llvm-nm-18 -u "$name.o" | grep -Eq ' (memset|memcpy|memmove)$'; then exit 1; fi
     objects+=("$name.o")
 done
 clang-18 "${flags[@]}" "$root/hw/crt0.S" -o crt0.o
