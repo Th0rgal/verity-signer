@@ -75,7 +75,7 @@ def Live (profile : ShortAbsorb.Profile) (regs : Frame.Regs) (top : UInt32) : Pr
   regs 27 = 0 ∧ regs 18 = 1 ∧ regs 26 = 2 ∧ regs 20 = 3 ∧ regs 23 = 4 ∧
   regs 8 = 6 ∧ regs 24 = 7
 
-private theorem after (regs : Frame.Regs) (bytes : UInt32 → UInt8) :
+theorem after (regs : Frame.Regs) (bytes : UInt32 → UInt8) :
     let final := registers bytes (masked regs) 0x6006414a parts
     final 2 = regs 2 ∧ final 21 = regs 21 ∧ final 22 = regs 22 ∧ final 25 = regs 25 ∧
     final 19 = (regs 18 &&& 255) ∧ final 27 = regs 27 ∧ final 18 = regs 27 + 1 ∧
@@ -104,4 +104,5 @@ theorem live {profile : ShortAbsorb.Profile} {regs : Frame.Regs} {outputRegion :
 end LeanKey.Machine.StateRead
 
 #print axioms LeanKey.Machine.StateRead.refines
+#print axioms LeanKey.Machine.StateRead.after
 #print axioms LeanKey.Machine.StateRead.live

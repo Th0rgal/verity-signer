@@ -41,7 +41,7 @@ theorem refines {fetch : Fetch} {pc trap : UInt32} {src tmp out : Reg}
     RV32Memory.run fetch allowed 15 ⟨⟨pc, regs⟩, data⟩ = some ⟨⟨pc + 38, last⟩, data⟩ ∧
       last out = (rdz input region (regs src)).toUInt32 := by
   obtain ⟨_, bound, readable, value⟩ := read permits rep region off inside
-  exact ⟨RegionRead.run code runtime regs data allowed bound readable, by simp [RegionRead.registers, value]⟩
+  exact ⟨RegionRead.run code runtime regs data allowed bound readable, by simp [RegionRead.registers, RegionRead.result, value]⟩
 
 end LeanKey.Machine.RegionValue
 

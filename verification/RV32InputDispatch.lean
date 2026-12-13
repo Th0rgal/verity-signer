@@ -20,7 +20,7 @@ theorem stack_witness (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) :
       KeygenFrame.pushed, KeygenFrame.sp, FinishFrame.pushed, FinishFrame.sp, top]
   rw [position]; unfold InputGate.Access; decide +kernel
 
-private theorem saved_rep (regs : Frame.Regs) {data : RV32Memory.Bytes} {input : Buf}
+theorem saved_rep (regs : Frame.Regs) {data : RV32Memory.Bytes} {input : Buf}
     (apart : LaneSweep.Apart (regs 2)) (rep : Frame.Represents data input) :
     Frame.Represents (InputGate.saved regs data) input := by
   intro pos fits
@@ -150,6 +150,7 @@ theorem dispatch {profile : ShortAbsorb.Profile} {fetch : Fetch} (code : FirstLa
 end LeanKey.Machine.InputDispatch
 
 #print axioms LeanKey.Machine.InputDispatch.stack_witness
+#print axioms LeanKey.Machine.InputDispatch.saved_rep
 #print axioms LeanKey.Machine.InputDispatch.refines
 #print axioms LeanKey.Machine.InputDispatch.domain_boundary
 #print axioms LeanKey.Machine.InputDispatch.lane

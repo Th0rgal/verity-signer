@@ -212,7 +212,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32WotsComplete\nimport verification.RV32WholeCall\n'
+        imports += 'import verification.RV32WotsComplete\nimport verification.RV32WholeStore\nimport verification.RV32WholeResume\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -374,6 +374,13 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
         certificates['WotsPut'] = ('WotsPut.Code witness', 'decide +kernel')
         certificates['WholeGate'] = ('WholeCall.Code witness', 'decide +kernel')
         certificates['WholeInvoke'] = ('WholeCall.Invoke witness', 'decide +kernel')
+        certificates['WholeHead'] = ('WholeHead.Code witness', 'decide +kernel')
+        certificates['WholeXor'] = ('WholeXor.Code witness', 'decide +kernel')
+        certificates['WholeEarly'] = ('WholeEarly.Code witness', 'decide +kernel')
+        certificates['WholeLate'] = ('WholeLate.Code witness', 'decide +kernel')
+        certificates['WholeRead'] = ('∀ index : Fin 8, WholeRead.Code witness index', 'decide +kernel')
+        for part in ('RoundsCode', 'BackCode', 'FinalCode'):
+            certificates[f'Whole{part}'] = (f'WholeResume.{part} witness', 'decide +kernel')
         certificates['ChainFrame'] = ('ChainFrame.Code witness', 'decide +kernel')
         certificates['ChainSetup'] = ('ChainSetup.Code witness', 'decide +kernel')
         certificates['ChainReturn'] = ('ChainFrame.ReturnCode witness', 'decide +kernel')
@@ -401,7 +408,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             "  repeat' apply And.intro\n  all_goals decide +kernel")
         certificates['inputLoad'] = (
             'RegionRead.Layout witness',
-            'simp only [RegionRead.Layout, RegionRead.Code, UInt32.reduceAdd]\n'
+            'simp only [RegionRead.Layout, RegionRead.Code, RegionRead.Tail, UInt32.reduceAdd]\n'
             "  repeat' apply And.intro\n  all_goals decide +kernel")
         certificates['second'] = (
             'SecondGate.Code witness 0x6006424a ∧ SecondGate.Code witness 0x6006436a',
@@ -713,7 +720,7 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM Frame.sampleRam steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        WholeCall.Ready regs input final ∨
+        WholeStore.Reached regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   obtain ⟨layout, outside⟩ := SpongeScope.witness regs top
@@ -781,8 +788,14 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
       linkedFirstBlock.clear.runtime top ready
     obtain ⟨origin, clear, atXor⟩ := WholeCall.enter linkedFirstBlock.clear linked_WholeGate linked_WholeInvoke top atHash
     have whole := (RV32Memory.run_append reached 2456).trans clear
-    exact ⟨_, origin, (RV32Memory.mapped_append completed (1303 + 2456)).trans (RV32Memory.lift_mapped whole linkedROM),
-      .inl ⟨authorized, atXor⟩⟩
+    obtain ⟨loaded, read, reached⟩ := WholeHead.first (WholeState.Code.ofFirst linkedFirstLane linked_laneSweep)
+      linked_inputGate linked_WholeHead (linked_WholeRead 0) linkedFirstBlock.clear.runtime atXor
+    have prefixRead := (RV32Memory.run_append whole 157).trans read
+    obtain ⟨stored, written, result⟩ := WholeStore.first ⟨linked_WholeEarly, linked_WholeLate,
+      linked_WholeXor, linked_LaneXor, linkedFirstBlock.clear.runtime⟩ linked_WriteLane linked_WriteShifts reached
+    have laneRun := (RV32Memory.run_append prefixRead 257).trans written
+    exact ⟨_, stored, (RV32Memory.mapped_append completed (1303 + 2456 + 157 + 257)).trans
+      (RV32Memory.lift_mapped laneRun linkedROM), .inl ⟨authorized, result⟩⟩
   · exact ⟨steps, mid, ran, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {profile : ShortAbsorb.Profile} {allowed : RV32Memory.Writable} {regs : Frame.Regs}

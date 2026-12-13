@@ -263,6 +263,11 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   and 40-byte copy complete the 688-byte region at offset 3200.
   [WholeCall.enter](../verification/RV32WholeCall.lean) clears the sponge
   state and reaches `0x600640ee` with offset zero and final flag clear.
+* [Full-block lane zero](../verification/RV32WholeStore.lean): 414 steps
+  reach `0x60064760` with the represented arena updated by exactly one
+  `st` of `ld` XOR `lw`. The read and store lemmas allow any represented
+  input, including a nonzero state from a preceding permutation, at each
+  of the five block offsets. The linked dispatcher instantiates offset zero.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the

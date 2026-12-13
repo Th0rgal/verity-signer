@@ -34,7 +34,7 @@ theorem refines {fetch : Fetch} {pc zero trap : UInt32} {src tmp out : Reg}
     simp only [RV32Memory.run, execute, State.write, Option.some.injEq, RV32Memory.Machine.mk.injEq,
       State.mk.injEq, true_and, and_true]
     funext reg
-    have nonzero := code.2.2.2.2.2.1
+    have nonzero : out ≠ 0 := code.2.2.2.2.2.2.1
     by_cases zeroReg : reg = 0 <;> simp [zeroReg, Ne.symm nonzero]
 
 theorem follow {fetch : Fetch} {pc zero trap : UInt32} {src tmp out : Reg}
@@ -59,7 +59,7 @@ theorem kept (regs : Frame.Regs) (data : RV32Memory.Bytes) (pc : UInt32) (src tm
     result regs data pc src tmp out reg = regs reg := by
   obtain ⟨dst, temp, link, arg, arg'⟩ := safe
   unfold result
-  split <;> simp [RegionRead.registers, Wipe.called, dst, temp, link, arg, arg']
+  split <;> simp [RegionRead.registers, RegionRead.result, Wipe.called, dst, temp, link, arg, arg']
 
 end LeanKey.Machine.OptionalRead
 

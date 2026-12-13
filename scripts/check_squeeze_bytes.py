@@ -7,13 +7,13 @@ from validate_rv32_ack import check_source
 from validate_rv32_target import DEFAULT, extract
 
 
-def check_block(base, image, name, ranges, predicate='Code'):
+def check_block(base, image, name, ranges, predicate='Code', *, include_until=0):
     start = min(begin for begin, _ in ranges)
-    end = max(stop for _, stop in ranges)
+    end = max(include_until, max(stop for _, stop in ranges))
     if not base <= start < end <= base + len(image):
         raise ValueError(f'{name} outside symbol')
     data = image[start - base:end - base]
-    blocks = {'LeafCopy': (32, 32), 'LeafPublicCopy': (40, 32),
+    blocks = {'LeafCopy': (32, 32), 'LeafPublicCopy': (40, 32), 'WholeRead': (8, None),
               'WotsLoad': (9, 40), 'WotsPointers': (7, 38),
               'WotsBackSlots': (9, 34), 'WotsBackRegs': (7, 32), 'WotsGuard': (12, None)}
     indexed, stride = blocks.get(name, (None, None)) if predicate == 'Code' else (None, None)
@@ -47,6 +47,22 @@ theorem original : {claim} := by decide +kernel
 if __name__ == '__main__':
     digest, base, _, image = extract(DEFAULT, 'l_LeanKey_Fast_sponge', 0xba0, binding='LOCAL')
     print(f'ELF SHA256 {digest}', flush=True)
+    xor_digest, xor_pc, _, xor_image = extract(DEFAULT, 'l_LeanKey_Fast_xorLanes', 0xce8, binding='LOCAL')
+    if xor_digest != digest:
+        raise ValueError('ELF changed during xorLanes extraction')
+    reads = [0x600642d0, 0x60064560, 0x60064308, 0x6006459a, 0x60064342, 0x600645d6, 0x6006460a, 0x6006465c]
+    check_block(xor_pc, xor_image, 'WholeRead', [(pc, pc + 36) for pc in reads])
+    check_block(xor_pc, xor_image, 'WholeHead', [(0x600642cc, 0x600642d0)])
+    check_block(xor_pc, xor_image, 'WholeEarly', [
+        (0x600642f4, 0x600642fc), (0x60064584, 0x6006458e), (0x6006432c, 0x60064336),
+        (0x600645be, 0x600645c8), (0x60064366, 0x60064368)])
+    check_block(xor_pc, xor_image, 'WholeLate', [
+        (0x600645ca, 0x600645d6), (0x600645fa, 0x600645fc), (0x600645fe, 0x6006460a),
+        (0x6006462e, 0x60064630), (0x60064632, 0x6006465c)], include_until=0x60064680)
+    check_block(xor_pc, xor_image, 'WholeXor', [(0x60064680, 0x60064684)])
+    check_block(base, image, 'WholeResume', [(0x600657ae, 0x600657b8)], 'RoundsCode')
+    check_block(base, image, 'WholeResume', [(0x600657b8, 0x600657ca)], 'BackCode')
+    check_block(base, image, 'WholeResume', [(0x600657ca, 0x600657e0)], 'FinalCode')
     check_block(base, image, 'WholeCall', [(0x6006577a, 0x60065796)])
     check_block(base, image, 'WholeCall', [(0x60065796, 0x600657ae)], 'Invoke')
     check_block(base, image, 'SqueezeSetup', [(0x600657ea, 0x60065820)])

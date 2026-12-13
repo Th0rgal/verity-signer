@@ -956,6 +956,17 @@ with all 36 chains complete, each with 15 hashes. `LeafFinal.advance` takes
 steps through clearing and the first nonfinal call to `0x600640ee`.
 This does not prove a leaf digest, key generation, signing or silicon execution.
 
+### 2026-12-13: full-block lane zero
+
+Fresh `bash scripts/check_upstream.sh --rv32`: 886 printed axiom reports,
+2,215 instruction mutations refuted. Same RAM-only ELF and pins. The
+nonfinal path uses compact adds and a different register allocation.
+`WholeHead.advance`, `WholeLane.advance` and `WholeStore.advance` compose
+157, 171 and 86 instructions from `0x600640ee` through `0x60064760`.
+The arena update is the exact lane-zero XOR, not a zero-state assumption.
+`WholeResume.resume` separately checks the five offsets given a permutation
+return. It does not by itself establish the return or the leaf hash.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms
