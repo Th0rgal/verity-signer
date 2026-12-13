@@ -69,7 +69,9 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32ChiLeft RV32ChiRight RV32ChiNeighbors RV32ChiMix RV32ChiPrepare
            RV32ChiTailCode RV32ChiTail RV32ChiSave RV32ChiSpills RV32ChiSweep RV32ChiKeep
            RV32IotaLoad RV32IotaSwitch RV32IotaTable RV32IotaCases RV32IotaDefault RV32IotaValue
-           RV32IotaStoreCode RV32IotaStores RV32IotaDispatch RV32Iota RV32Permutation)
+           RV32IotaStoreCode RV32IotaStores RV32IotaDispatch RV32Iota RV32Permutation
+           RV32SqueezeSetup RV32SqueezeEntry RV32SqueezeRead RV32SqueezeLast RV32SqueezeWindow
+           RV32SqueezeState RV32SqueezePack RV32SqueezeByte RV32SqueezeTail RV32SqueezeLoop)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2
@@ -98,4 +100,5 @@ for module in Upstream UpstreamShake Oracle ChunkStep Chunks UpstreamWots Upstre
 done
 if (( ${#extra[@]} )); then
     python3 scripts/validate_rv32_ack.py --bridge
+    python3 scripts/check_squeeze_bytes.py
 fi

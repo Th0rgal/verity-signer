@@ -21,7 +21,7 @@ theorem advance {fetch : Fetch} (code : RoundsFrame.Code fetch) {allowed : RV32M
     (ready : Absorbed.AtRounds regs input mid) :
     ∃ final, RV32Memory.run fetch allowed 16 mid = some final ∧ Ready regs input final := by
   have witness := ready
-  obtain ⟨pc, link, top, base, zero, rep, keygen⟩ := ready
+  obtain ⟨pc, link, top, base, zero, rep, keygen, _⟩ := ready
   have frame := stack.prior.prior.prior.prior.prior.first.inner
   have same : XorFrame.sp mid.cpu.regs = sp regs := by
     rw [XorFrame.sp, top, UInt32.add_assoc, show (176 : UInt32) + 0xffffff50 = 0 from rfl, UInt32.add_zero]

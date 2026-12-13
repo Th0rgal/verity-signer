@@ -26,11 +26,12 @@ theorem recover {data : RV32Memory.Bytes} {input : Buf} (rep : Frame.Represents 
   subst bytes
   rfl
 
-def afterPermute (permuted : Buf) :=
-  let hashed := squeezeF KeygenSponge.dst permuted 0 0 (by decide)
+def afterSqueeze (hashed : Buf) :=
   let leaves := leavesF hashed 2 0 28648 1024 0
   let root := levelsF leaves 2 0 28648 1024 10 0
   extendRoot (shakeAt (copy (address root 2 0 8 0 0 0) 400 740 32) 700 72 3900 144) 0
+
+def afterPermute (permuted : Buf) := afterSqueeze (squeezeF KeygenSponge.dst permuted 0 0 (by decide))
 
 def afterAbsorb (mixed : Buf) := afterPermute (permute mixed)
 

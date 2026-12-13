@@ -114,9 +114,17 @@ theorem advance {fetch rom : Fetch} (setup : RoundsSetup.Code fetch) (code : Cod
   rw [LaneResume.recover done.2.2.2.2]
   exact keygen
 
+theorem squeezeArgs {regs : Frame.Regs} {input : Buf} {final : Machine}
+    (linked : Linked regs input final) : final.cpu.regs 18 = 432 ∧ final.cpu.regs 24 = 50 := by
+  obtain ⟨_, _, _, _, caller, prior, _, _, _, restored, _⟩ := linked
+  obtain ⟨_, _, _, _, _, _, _, dst, len⟩ := prior
+  obtain ⟨_, _, _, off, _, _, _, _, _, size, _⟩ := restored
+  exact ⟨off.trans dst, size.trans len⟩
+
 end LeanKey.Machine.Permutation
 
 #print axioms LeanKey.Machine.Permutation.step
 #print axioms LeanKey.Machine.Permutation.refines
 #print axioms LeanKey.Machine.Permutation.call
 #print axioms LeanKey.Machine.Permutation.advance
+#print axioms LeanKey.Machine.Permutation.squeezeArgs

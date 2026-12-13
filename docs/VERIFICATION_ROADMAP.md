@@ -197,11 +197,17 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   restores the stack pointer and 13 saved registers (ra, s0 through s11),
   returns the arena pointer and reaches the masked caller address. This is
   not a frame theorem for arbitrary surrounding memory or gp and tp.
+* [Squeeze](../verification/RV32SqueezeLoop.lean): the xor and permutation
+  returns restore the destination and length. For each of 50 iterations,
+  [loads](../verification/RV32SqueezeState.lean) read the aligned lane,
+  [packing](../verification/RV32SqueezeByte.lean) selects `Fast.sb` on
+  either side of the signed branch and the store implements `Fast.wr`.
+  The loop exits at `0x60065954` without entering a second permutation.
 * [Source continuation](../verification/RV32LaneResume.lean): `snapshot` reads
   the 65,536 arena bytes of a modeled memory, not the original Lean input.
-  `linkedDispatch` proves that on the authorized branch, `LaneResume.afterPermute`
-  on the snapshot at `0x600657ea` produces `keygenF input`. It starts with
-  squeeze and finishes key generation in Lean, not in the ISA model.
+  `linkedDispatch` proves that on the authorized branch, `LaneResume.afterSqueeze`
+  on the snapshot at `0x60065954` produces `keygenF input`. It starts with
+  tree construction and finishes key generation in Lean, not in the ISA model.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -274,8 +280,8 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen at `0x600657ea` through the
-   50-byte squeeze and the return to the key generator.
+   the outer caller ABI. Preserve the sponge save words across the inner
+   calls and continue at `0x60065954` through the return to key generation.
    Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`

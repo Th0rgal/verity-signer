@@ -32,7 +32,8 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32ChiLow', 'RV32ChiHigh', 'RV32ChiCurrentCode', 'RV32ChiLeft',
                   'RV32ChiRight', 'RV32ChiTailCode', 'RV32IotaLoad', 'RV32IotaSwitch',
                   'RV32IotaTable', 'RV32IotaCases', 'RV32IotaDefault', 'RV32IotaStoreCode',
-                  'RV32RoundsReturn']
+                  'RV32RoundsReturn', 'RV32SqueezeSetup', 'RV32SqueezeRead', 'RV32SqueezeLast',
+                  'RV32SqueezePack', 'RV32SqueezeTail']
 
 ROUND_RANGES = [(0x6006244e, 0x6006248a, 'roundsFrame'),
                 (0x6006248e, 0x600624e4, 'roundsSetup'),
@@ -209,7 +210,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32Permutation\n'
+        imports += 'import verification.RV32SqueezeLoop\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -333,6 +334,8 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
         certificates['IotaTable'] = ('IotaTable.Table linkedROM', 'decide +kernel')
         certificates['IotaProtected'] = ('IotaTable.Protected Frame.sampleRam', 'decide +kernel')
         certificates['roundsReturn'] = ('RoundsReturn.Code witness', 'decide +kernel')
+        for name in ('SqueezeSetup', 'SqueezeRead', 'SqueezeLast', 'SqueezePack', 'SqueezeTail'):
+            certificates[name] = (f'{name}.Code witness', 'decide +kernel')
         certificates['RhoFirst'] = ('RhoByte.First witness', 'decide +kernel')
         for site, (_, _, name) in enumerate(RHO_LAYOUT_RANGES, start=1):
             certificates[name] = (f'RhoLayout.Site witness {site}', 'decide +kernel')
@@ -416,7 +419,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             certificates[f'box{index}'] = (f'BoxSeries.Code witness {index}', 'decide +kernel')
         for name, (claim, proof) in certificates.items():
             if extended_mutant is None or name == extended_mutant:
-                if name.startswith(('rounds', 'Theta', 'Rho', 'Pi', 'Chi', 'Iota')) or name in (
+                if name.startswith(('rounds', 'Theta', 'Rho', 'Pi', 'Chi', 'Iota', 'Squeeze')) or name in (
                         'domain', 'laneSweep', 'inputGate', 'inputLoad', *TAIL_MODULES):
                     source += '\nset_option maxRecDepth 4096 in\nset_option maxHeartbeats 2000000 in\n'
                 source += f'\ntheorem linked_{name} : {claim} := by\n  {proof}\n'
@@ -551,14 +554,14 @@ theorem linkedInputRead (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : B
 open LeanNative LeanKey.Fast LeanKey.Upstream _root_.Spec.Fast in
 theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
     (safe : RhoTable.Protected allowed) (constants : IotaTable.Protected allowed)
-    (regs : Frame.Regs) (layout : RoundsStack.Stack allowed regs) (data : RV32Memory.Bytes)
+    (regs : Frame.Regs) (layout : SqueezeEntry.Stack allowed regs) (data : RV32Memory.Bytes)
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        Permutation.Linked regs input final ∨
+        SqueezeLoop.Linked regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
-  have stack := layout.prior
+  have stack := layout.prior.prior
   obtain ⟨steps, mid, ran, decision⟩ := EightBytes.dispatch linkedFirstLane linked_laneSweep
     allowed permits regs stack data input rep ptr linked_inputGate
     ⟨linked_second, linked_secondZero, linked_inputLoad⟩ linked_third ⟨linked_fourth, linked_fifth⟩
@@ -598,9 +601,15 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     have roundCode : Permutation.Code witness linkedROM := ⟨thetaCode, piCode, linked_ChiHead,
       linked_ChiHeadStores, chiCode, iotaCode, linked_IotaStores⟩
     obtain ⟨cost, final, roundRun, done⟩ := Permutation.advance linked_roundsSetup roundCode
-      linked_roundsReturn safe constants permits layout ready
-    exact ⟨_, final, (RV32Memory.mapped_append (RV32Memory.lift_mapped pushed linkedROM) cost).trans roundRun,
-      .inl ⟨authorized, done⟩⟩
+      linked_roundsReturn safe constants permits layout.prior ready
+    have permuted := (RV32Memory.mapped_append (RV32Memory.lift_mapped pushed linkedROM) cost).trans roundRun
+    obtain ⟨loop, init, live⟩ := SqueezeEntry.advance linked_SqueezeSetup layout done
+    have squeeze : SqueezeLoop.Code witness := ⟨linkedFirstLane.block.clear.runtime,
+      linked_SqueezeRead, linked_SqueezeLast, linked_SqueezePack, linked_SqueezeTail⟩
+    obtain ⟨cycles, exit, squeezed, result⟩ := SqueezeLoop.linked squeeze permits layout live
+    have body := (RV32Memory.run_append init cycles).trans squeezed
+    exact ⟨_, exit, (RV32Memory.mapped_append permuted _).trans (RV32Memory.lift_mapped body linkedROM),
+      .inl ⟨authorized, result⟩⟩
   · exact ⟨steps, mid, RV32Memory.lift_mapped ran linkedROM, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {allowed : RV32Memory.Writable} {regs : Frame.Regs}
@@ -681,7 +690,7 @@ def main():
     sponge_digest, sponge_pc, _, sponge_body = extract(args.elf, 'l_LeanKey_Fast_sponge', 0xba0, binding='LOCAL')
     if sponge_digest != digest or sponge_pc != 0x60064dd6:
         raise SystemExit('unexpected sponge mapping or ELF changed between extractions')
-    sponge_prefix = sponge_body[:0x600657ea - sponge_pc]
+    sponge_prefix = sponge_body[:0x6006594c - sponge_pc]
     rounds_digest, rounds_pc, _, rounds_body = extract(args.elf, 'l_LeanKey_Fast_roundsF', 0x1ca0, binding='LOCAL')
     if rounds_digest != digest or rounds_pc != 0x6006244e:
         raise SystemExit('unexpected roundsF mapping or ELF changed between extractions')

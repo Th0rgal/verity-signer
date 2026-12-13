@@ -831,6 +831,24 @@ arena pointer and 13 saved registers restored. The source continuation now
 starts at squeeze. The proof does not cover gp/tp, arbitrary other memory,
 the remaining key generation, signing, model fidelity or physical execution.
 
+### 2026-12-13: linked 50-byte squeeze
+
+At validator `01220da308c81afe0b9fd3bd966168ef15cb1413` and the same
+scheme and ELF as the preceding permutation check, a fresh
+`bash scripts/check_upstream.sh --rv32` passed with 678 printed axiom
+reports. The script now also runs `scripts/check_squeeze_bytes.py` in
+the fresh proof environment. The kernel accepted the original five code
+predicates and proved each false after flipping the first bit of each
+instruction separately: setup 20, reads 47, last byte 11, packing 23,
+store and backedge 11. Both paths of the signed branch are included.
+
+`SqueezeLoop.linked` reaches `0x60065954` with the exact represented
+result of `squeezeF`. The saved destination and length are recovered from
+the original key generation call. No assumption supplies the output bytes.
+The scratch word at stack offset 24 is separated from the arena and the
+loop's live words at offsets 16 and 20. This does not yet justify reading
+the outer save words on return. No device was booted or modified.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms
