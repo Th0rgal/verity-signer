@@ -44,6 +44,10 @@ not a claim that signer call sites use wrapping offsets. At `6c0e19f`, the
 same replay validates `linked_word` for arbitrary inputs, not just witnesses.
 The symbolic scanner also proves ordinary and reduced RV32 packet entries
 without an arena policy. Actual signer caller bounds remain separate.
+At `91b0976`, `Placed.failure`, `uget_outcome`, `uset_outcome` and the
+rejection corollaries cover standalone helper permissions and exact states.
+The runtime replay includes last-byte access with minimal permissions and
+both high-word mutants. These claims do not transfer to inlined accesses.
 The independent
 [host cost replay](../receipts/host/signature-cost.md) checks the public capture,
 not the authorization path or silicon clocks.

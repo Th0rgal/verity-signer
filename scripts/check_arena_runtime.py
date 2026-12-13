@@ -21,10 +21,11 @@ def replay(elf):
     digest = sha256(elf.read_bytes()).hexdigest()
     if digest != DIGEST:
         raise ValueError(f'unexpected standalone runtime ELF: {digest}')
-    proof = ['import LeanNative.Semantics.RV32ArenaSource', 'import LeanNative.Proofs.AxiomCone',
+    proof = ['import LeanNative.Semantics.RV32ArenaOutcomes', 'import LeanNative.Proofs.AxiomCone',
              'namespace LeanKey.CheckedArena', 'open LeanNative.RV32ArenaGuard',
              extract_definitions(elf, NAMES, None)]
-    roots = ['LeanNative.RV32ArenaGuard.Placed.uget', 'LeanNative.RV32ArenaGuard.Placed.uset']
+    roots = ['LeanNative.RV32ArenaGuard.Placed.' + name for name in
+             ('uget', 'uset', 'uget_outcome', 'uset_outcome', 'failure', 'index_rejected', 'source_rejected')]
     for name, store in zip(NAMES, ('false', 'true'), strict=True):
         proof.extend([f'theorem {name}_placed : Placed {name}PC {name}Bytes 0x61000000 16 {store} := by',
                       '  apply validate_correct (upper := 0x61000000) (lower := 0)',
@@ -33,15 +34,17 @@ def replay(elf):
         for offset in range(0, 48, 4):
             proof.append(f'example : checkImage {name}PC ({name}Bytes.modify {offset + 2} (· ^^^ 16)) '
                          f'0x61000000 0x61000000 0 16 {store} = false := by decide +kernel')
+    roots.extend('LeanKey.CheckedArena.' + name for name in
+                 ('high_word_required', 'load_high_word_required', 'last_load', 'last_store', 'denied_store'))
     proof.extend([(ROOT / 'verification/ArenaGuardMutant.lean.in').read_text(),
-                  'end LeanKey.CheckedArena', axiom_guard(roots + ['LeanKey.CheckedArena.high_word_required'])])
+                  'end LeanKey.CheckedArena', axiom_guard(roots)])
     subprocess.run(['lake', 'env', 'lean', '-DwarningAsError=true', '--stdin'], cwd=NATIVE,
                    input='\n'.join(proof), text=True, check=True)
     print(f'Standalone arena ELF {digest}: two placements, 24 rejected mutations')
 
 
 def main():
-    subprocess.run(['lake', 'build', 'LeanNative.Semantics.RV32ArenaSource',
+    subprocess.run(['lake', 'build', 'LeanNative.Semantics.RV32ArenaOutcomes',
                     'LeanNative.Proofs.AxiomCone'], cwd=NATIVE, check=True)
     with tempfile.TemporaryDirectory() as directory:
         elf = Path(directory) / 'runtime.elf'

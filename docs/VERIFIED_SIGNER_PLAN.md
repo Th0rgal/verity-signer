@@ -342,8 +342,12 @@ mutations, including an altered shift whose wrong output is kernel-checked.
 The upstream `--packet --mutations` suite reuses the scanner on unrelated
 two-field encoders, rejecting 12 mutations. Neither ELF is the live signer.
 Next validate paired-register index windows and compose additional callers. The
-standalone helper review also calls for explicit denied-access outcomes,
-source rejection traces, and code-backing and control-flow evidence.
+standalone helper review led to `91b0976`: valid-input permission failure
+is characterized exactly, distinct from guard rejection. The runtime replay
+now checks a represented 65,536-byte array at its final byte, a denied store
+and both high-word omission counterexamples. The absolute arena symbol is
+not allocated ELF storage. Width, first-exit and code-backing review remain
+open for these helpers. No trap behavior is inferred from model failure.
 No proof here covers the firmware's own link, loader or hardware behavior.
 
 From the sibling `lean-native` checkout with pinned Lean and LLVM 18, the
