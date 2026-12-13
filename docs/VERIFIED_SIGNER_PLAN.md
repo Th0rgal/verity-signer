@@ -1,0 +1,258 @@
+# Verified native Lean on Baochip KAX62A
+
+Decision record and execution plan, 2026-12-13. Offline work active. This file does
+not authorize a hardware session, a signing attempt or a provisioning change.
+
+**Goal:** automatically validate the actual linked bytes of a freestanding
+Lean program against its source semantics. Use LeanKey as the acceptance
+workload, not as the architecture of the validator. A second program using a
+supported feature must need no new handwritten machine-execution proof.
+
+## What to read
+
+| Record | Purpose |
+| --- | --- |
+| [Project plan](../PLAN.md) and [charter](../AGENTS.md) | Scheme pin, profile, engineering rules and Q1 to Q4 review gates |
+| [Verification roadmap](VERIFICATION_ROADMAP.md) | Living ledger of established and missing implications |
+| [Silicon receipts](../receipts/silicon/README.md) | Public vectors, hardware timings, payload identities and limitations |
+| [Host receipts](../receipts/host/provision.md) | Simulation, failure and reset evidence, not physical charging |
+| [Upstream release](../verification/UpstreamRelease.lean) | Source theorem and oracle assumptions |
+| `lean-native/docs/rv32-refinement-graph.md` in the sibling checkout | Compiler dependencies, theorem names and remaining boundaries |
+
+## Human Spec Card
+
+- **Sources:** ethereum/lean-sphincs `a6d1db60a25539857124079b45ddc0c08d9fca65`,
+  LeanKey `9a79bae4d39b8462c16683da9de406e50d9e88b4`, lean-native
+  `7908a32587837170cca9a9aa1423fa5fe7b99f81` (PR #258, not assumed merged).
+  Reconcile dirty files, active missions, PR heads and checkouts before editing.
+  The reviewed verity-signer snapshot `6dea82f` shares selected files, not a
+  demonstrated identical repository history. Do not fork the implementation.
+- **Kernel-checked:** `LeanKey.Upstream.release_verified` concerns `completeDemo`
+  under release and forward-oracle assumptions. The compiler stack separately
+  checks selected linked scalar, branching, counted-loop, buffer and direct-call
+  fragments. `RV32FoldBytes.source_correct` and `fold_failure` cover a read-only
+  descending fold, not arbitrary memory loops. Flat adapters are not a Lean heap.
+- **RTL-checked:** configuration and transfer-direction inspection at Baochip
+  `750f0e844bfd0a1bb238aa40c99ee1949e3f7ed5`, not full RTL equivalence.
+- **Silicon-checked:** the public `00..1f` benchmark produced an independently
+  verified 5,646-byte signature. Software and SCE `signF` intervals were
+  427.608172 s and 11.528571 s. The separate `80..9f` demo was provisioned once;
+  restore, refusal and cancellation were observed. SW2 success is outstanding.
+- **Trust boundary:** source identity and elaboration, extraction and loading,
+  ISA fidelity, boot, privileges, external effects, physical inputs, persistence,
+  peripherals and cryptographic assumptions need distinct evidence. Track which
+  boundary each change removes. Never count tests as proofs.
+
+## Artifact identity and safety
+
+| Artifact | Allowed claim |
+| --- | --- |
+| Software-only `layout.elf`, SHA-256 `32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b` | Historical partial machine proofs and regression fixture. Never install. |
+| Physical benchmark images | Timing and signature evidence only, no wallet authorization. |
+| Combined SCE `live.elf`, SHA-256 `315d1eb8d290ff868320c51d02df4ee83542cde4c65d4251c741f02dcd1f312f` | Preserve payload `80f05427fadfee1bfefeb77aa757ef2a9a5d7c20bae63c81ba6fdfb9711a0d8b`. Selected journal helper validation only, not a machine proof of the signer. |
+| Future release candidate | Assign new hashes. Bind exact ELF segments, payload, installed entry and evidence to the same build. No proof transfer by resemblance. |
+
+One hardware steward only. Keep the known demo independent of research builds.
+Do not send `P`, reprovision, alter access controls, introduce real secrets,
+flash, reset, change storage or consume a ticket under this plan alone. Obtain
+fresh, scoped authorization for physical work. Do not touch `lean-silicon`.
+If the board or a reviewer is unavailable, continue independent offline work.
+
+## Dependency graph and ownership
+
+```text
+lean-sphincs -> LeanKey reference -> optimized signer + policy + release
+                                            | source contract
+Lean definitions -> production compiler -> linked ELF -> exact loaded bytes
+        |                                      |              |
+        +---- automatic translation validation +----> RV32 execution
+                                                         | ISA correspondence
+storage + SW2 + SCE + USB + boot contracts --------------+----> device claim
+```
+
+Arrows are obligations, not assertions that the chain is complete. Keep the
+compiler, LLVM, assembler and linker untrusted as semantic translators. Check
+what they emit. Keep a separate inventory of any unvalidated transformation.
+
+| Track | Owner and location | Deliverable and dependency |
+| --- | --- | --- |
+| Integration | Lead, both repos | Shared contracts, real compiler replay, review closure, upstream PRs, artifact manifest |
+| Memory and control flow | Astra, lean-native | Dynamic writes, separation, joins, word operations, induction and bounds |
+| ABI and machine | Astra, lean-native | Stack slots, spills, calls, relocation, loaded-image binding and RV32 Sail correspondence |
+| Source and passes | Astra, lean-native | Fresh source binding, LNIR0 semantics and pass composition; coordinate with ingestion owners |
+| Application | Astra, LeanKey | Reference refinements, limited disclosure, release gate, caching and algorithmic costs |
+| Platform | Astra offline, lead on board, `plugins/bao1x/` | Peripheral contracts, timing, physical acceptance and recovery |
+| Review | Independent read-only reviewers | Exact-head dossiers, counterexamples, corrections and re-review |
+
+Use isolated worktrees, one writer per file, shared bounded build caches and
+the existing compute budget. Prefer Codex `gpt-6.3-astra` for implementation.
+Resolve Pi Carbon from the live catalog. If unavailable, record the gap and
+queue review; distinguish any substitute. Preserve the charter's two-family
+quorum for Q gates. Never count an implementer as an independent reviewer.
+Keep the mission board current: owner, interface, dependencies, worktree,
+head, replay evidence, open findings, blockers and PR status. Reconcile prior
+workers before launching replacements. The lead owns integration and validation.
+
+## Execution order and acceptance gates
+
+### A. Preserve and finish the demo (parallel, operator-gated)
+
+- [ ] Reproduce the pinned public-vector host checks. Record the known-good
+  firmware hashes, toolchain, board identity and boot state without changing them.
+- [ ] Only when the operator explicitly agrees to one attempt and is present,
+  use the existing [demo procedure](../README.md#4-quickstart--reproduce) and a new
+  output path. Stage `a0..c3`, wait for `Y`, press and release SW2 once, follow
+  the same board across re-enumeration, retrieve and independently verify.
+- [ ] Record the 5,646-byte capture, public key, message, elapsed intervals and
+  reset evidence. The current `V` response proves agreement, not a numerical
+  delta. Obtain separate authorized before/after evidence for exactly one charge.
+  On timeout or ambiguity stop, preserve logs and reconcile. Never auto-retry.
+- [ ] Keep physical exhaustion, interruption and endurance claims open until
+  separately justified. Use simulation for destructive scenarios by default.
+
+### B. Close the next reusable compiler gap (start here offline)
+
+- [ ] Reconcile PRs #243 to #258, pending nested-layout and stack work, and
+  Carbon reviews of preheaders and folds. Retain nonempty, aligned, disjoint,
+  nonwrapping sections, instruction widths, entry binding and depth metadata.
+  Reproduce prior results before attributing a regression to new work.
+- [ ] Compile independent variable-length byte copy and in-place XOR definitions
+  with production lean-native. Inspect emitted IR and linked RV32 code before
+  choosing a loop interface. Document the ABI, runtime helpers and unsupported
+  shapes. Do not hand-select an unrelated instruction stream.
+- [ ] Implement a common checked memory-writing loop invariant. Prove the
+  processed prefix, unread suffix, outside-memory frame, input bounds, permitted
+  aliasing, exact or bounded fuel, saved registers and first external return.
+  State partial effects on denied access, not assumed rollback. Include zero,
+  boundary, overlap, wrap, stale-pointer, wrong-store and wrong-branch cases.
+- [ ] Accept both real workloads via the same automatic machinery. Include
+  kernel refutations of semantically incorrect but decodable outputs, not just
+  parser errors. Document the first unsupported production shape and extend it.
+
+Target interface, not an established theorem:
+
+```lean
+theorem validate_correct (program : Program) (binary : Executable)
+    (certificate : Certificate) (accepted : validate program binary certificate = true)
+    (platform : PlatformAssumptions) :
+    MachineRefines binary (semantics program)
+```
+
+The certificate may supply syntax, layout, invariants and checked derivations,
+not the desired semantic conclusion. Exhibit actual successful compilations,
+feasible initial states and independent failure cases. Name the source language
+precisely. LNIR0-only results are not Lean-source results.
+
+### C. Establish timing and protect release (parallel with B)
+
+- [ ] Reproduce the cost count on the pinned vector, then distinguish expected
+  from observed counts. Instrument input staging, configuration, SCE service,
+  output, FORS, WOTS, storage, verification and transport separately. Calibrate
+  the clock, wraps, resets and observation overhead against host monotonic time.
+  Use an observational profiler, not a privileged watchdog. Start offline.
+- [ ] Implement a zero-heap verifier over the exact serialized reply and refine
+  it to `LeanKey.verify`. Bind the retained public key, confirmed bytes, durable
+  reservation and verified output to one request. Prevent changes between check
+  and transmission. Reject invalid, stale or incomplete output without refunding
+  an already consumed ticket. Test cleanup and refusal. Keep physical mux state
+  separate from the software release decision. A shared SCE is not independent
+  fault protection.
+- [ ] Model counter increment followed by failed journal commit. Prove safety
+  independently of recovery availability. Establish the endurance budget of
+  journal pages separately from the 34 counter slots and 340,000-attempt limit.
+
+### D. Optimize only against evidence
+
+1. Prove shape-specific block construction for chain/leaf 58, parent 76,
+   counter 62 and candidate 132 bytes. Check suffixes, word order, stale tails,
+   shape changes, exclusive ownership, errors and cleanup. Read a digest prefix
+   only when no later sponge state is needed. Retain the full software oracle.
+2. Measure synchronous templates first. Add overlap only for independent work
+   with explicit start, completion and error contracts. Preserve ordering checks.
+3. Prove selected WOTS chain composition and streaming FORS frontier equivalence,
+   including SHAKE stream position and authentication paths. Measure stack and
+   scratch including temporaries, not just stored nodes.
+4. Evaluate the 576 KiB public-leaf and 4 KiB canonical-counter cache only after
+   measuring provisioning, storage layout, authentication and steady-state cost.
+   Prove creation, key/profile binding, restore and corruption refusal as well as
+   cached signing. A valid digit sum alone does not establish least-counter search.
+5. Treat BIO workers as optional. Require one linked worker with measured code,
+   data and stack fit, transfer-inclusive performance, distinct ISA semantics and
+   deterministic least-match scheduling before scaling to multiple workers.
+
+**Timing checks:** the captured vector accounts for 82,164 algorithmic
+permutations, of which 79,265 use the four common lengths. At the *hypothetical*
+11,652 clocks per permutation and 350 MHz, a sequential SCE needs at least
+2.735 s for that work, 27.6 ms for 829 verification permutations and 601 s for
+32,768 public leaves alone. Caching saves 18,192 on this vector if the stored
+counter is checked once, versus about 19,350 in expectation. One remaining fusion
+saves 345 more. None of these are measured service times. Sub-second signing is
+a research target, not a release gate. Report distributions and regressions.
+
+### E. Compose realistic cryptographic programs (primary research track)
+
+- [ ] Extend B to typed word operations, constants, joins, argument reshuffling,
+  stack separation, spills and reloads, direct calls and checked resource bounds.
+- [ ] Validate an unrelated SHA-256 implementation, then Keccak. Prove word and
+  interleaved representations against reference lanes before validating emitted
+  bytes. Compare SRAM placement and unrolling only with fresh layout evidence.
+- [ ] Extend the same machinery to optimized signing, authorization, storage and
+  release. Generalize missing features upstream rather than adding per-PC proofs.
+  Specify hardware effects in LeanKey using generic external-call rules.
+- [ ] Connect symbol checking to linked segments, relocation, startup, runtime,
+  entry mappings and delivered payload. Establish RV32 correspondence with
+  authoritative ISA semantics for exercised instructions, including compressed
+  encodings and exceptions. Record all uncovered instructions and assumptions.
+
+### F. Final acceptance and separate production work
+
+- [ ] Compose source correctness, translation validation and platform refinement
+  for one identified release artifact. Publish clean-build instructions, pinned
+  dependencies, hashes, proof audit, mutation results, architecture diagram,
+  physical evidence and measured benchmarks. Rebuild independently.
+- [ ] Obtain two independent model-family reviews of the exact candidate and
+  claims. Resolve material findings and re-review changes. An unavailable review
+  or a missing machine-code link prevents completion, not unrelated work.
+- [ ] Maintain a separate production backlog: privilege and DMA isolation,
+  authenticated boot and recovery, entropy and lifecycle qualification, trusted
+  rendering bound to signed bytes, fault and timing analyses. Do not enable real
+  key enrollment, deprecated key slots or irreversible configuration. Optical
+  transport and a heterogeneous cluster are not prerequisites for the public demo.
+
+## Checks and reporting
+
+**2026-12-13 integration checkpoint.** Upstream signer `6dea82f` adds branding
+and documentation to `9a79bae`. Use a clean worktree for delivery and retain
+the original dirty checkout. The local live ELF and payload hashes matched
+the table. No new board state was observed. Eighteen simulated transport tests
+and three boot-discovery tests passed. The Python cost replay reproduced the
+captured bytes and rejected the wrong message. See the [cost receipt](../receipts/host/signature-cost.md).
+
+Compiler PR #258 at `41a03d72559bc12da2d9f69f3bd56baae6c965c9` includes
+`aa8dc06` (nested section shape, entry and exact spill byte permissions) and
+the RV32M LTO fix. The fold replay now covers sum, reversed operands, XOR and
+multiplication at eight entries. Copy and XOR dynamic write loops have linked
+in a probe; that is not yet a machine correctness proof. Review follow-ups:
+prefix representation, failure projection, loop dispatch and replay cone audit.
+Pi returned no models; Antigravity Carbon review is not the final quorum.
+
+From the sibling `lean-native` checkout with pinned Lean and LLVM 18, the
+following are offline baseline checks, not a complete firmware proof:
+
+```sh
+turbo-lean --no-daemon --no-telemetry build LeanNative.Semantics.RV32FoldBytes
+lake build LeanNative.Proofs.AxiomAudit lean-native
+.lake/build/bin/lean-native lint
+python3 -B scripts/check_rv32_buffers.py --no-build --fold --mutations
+python3 -B scripts/check_rv32_buffers.py --no-build --xor --mutations
+python3 -B scripts/check_rv32_calls.py --no-build --mutations
+python3 -B scripts/check_rv32_calls.py --no-build --nested --mutations
+```
+
+At every milestone, record the exact generic theorem, real source and artifact,
+newly automated program class, failures rejected, dependencies and axioms,
+removed trust, remaining assumptions, review disposition, upstream status and
+next bottleneck. Use turbo-lean for iteration, authoritative Lean for acceptance.
+No `sorry`, `admit`, unsound axioms, circular premises, hidden semantic bridges,
+weakened security properties or tests presented as proofs. Keep historical
+receipts intact and put new evidence under new names.

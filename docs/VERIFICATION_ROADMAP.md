@@ -1,5 +1,12 @@
 # Verification roadmap
 
+Follow the [verified signer execution plan](VERIFIED_SIGNER_PLAN.md) for new
+work. Preserve the software-only PC-level results below as historical evidence.
+The next compiler obligation is a shared loaded-byte proof for dynamic copy
+and XOR, not another signer-specific instruction traversal. The independent
+[host cost replay](../receipts/host/signature-cost.md) checks the public capture,
+not the authorization path or silicon clocks.
+
 **Acceptance question:** for every permitted input trace, does the installed
 image emit only the authorized scheme result and consume each attempt before
 signing, including failures, cancellation and reset? Not established yet.

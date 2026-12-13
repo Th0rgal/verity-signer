@@ -1,5 +1,10 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "8b1f237e": "lean-native isolated dynamic copy and XOR source probe, RV32WriteIteration body",
+  "447bd9d1": "lean-native isolated equality branches and conditional source probes",
+  "6b138d5b": "lean-native isolated stack access and fold prefix/failure contract",
+  "b391401a": "lean-native isolated nested layout and counter-copy normalization",
+  "87a6a212": "independent Antigravity Carbon review of nested ABI and artifacts",
   "James-fors": "levels-profile WorkCopy (completed), ForsInline paused",
   "Herschel-fors": "levels-profile ForsLevelFrame (completed), ForsLevelIndex paused",
   "Nietzsche": "LeanKey/Fast/Provision.lean and Spec/Fast/Provision.lean (completed); scripts/device_sign.py and scripts/test_device_sign.py two-phase CDC",
