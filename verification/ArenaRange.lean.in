@@ -1,5 +1,18 @@
 open LeanNative RV32Leaf RV32Scalar RV32Memory RV32Buffers RV32RangeGuard
 
+theorem linked_pair {fetch : Fetch} (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
+    {regs : Reg → UInt32} {src dst index len : UInt32} (data : Bytes) {readable writable : Writable}
+    (cursor : RV32ForwardBytes.PairCursor regs 0x40000 src dst index len)
+    (range : RV32ForwardBytes.Range 0x40000 src dst index len 16 readable writable) (more : index < len) :
+    ∃ out, RV32Permissions.run fetch readable writable (11 * (len.toNat - index.toNat))
+      ⟨⟨l_LeanKey_Fast_copyPC + 142, regs⟩, data⟩ = some ⟨⟨l_LeanKey_Fast_copyPC + 182, out⟩,
+        RV32ForwardBytes.forward data 0x40000 src dst index (len.toNat - index.toNat)⟩ ∧
+      RV32ForwardBytes.PairCursor out 0x40000 src dst len len ∧ RV32ForwardBytes.PairFrame regs out := by
+  have body : RV32ForwardBytes.checkPair (image l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
+      (l_LeanKey_Fast_copyPC + 142) 16 = true := by decide +kernel
+  obtain ⟨out, ran, kept⟩ := RV32ForwardBytes.pair_run body cursor data range more
+  exact ⟨out, (RV32Permissions.run_loaded loaded ran).1, kept⟩
+
 theorem checked : checkExits l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes
     0x40000 0x40000 0 65536 646 1 = true := by decide +kernel
 

@@ -313,7 +313,11 @@ flag at offset 646 and sets it to one without other memory changes. Empty
 success requires no data access. Both return to the masked link. The replay
 rejects 52 single-bit mutations and executes a wrapped-addition counterexample
 with an altered store. Strict kernel and cone checks pass; reviews pending.
-Next connect the separately inlined nonempty schedule to `forward`. The
+With `f645701`, the same replay also checks `linked_pair` against the
+inlined two-cursor body using the same induction as the previous Work link.
+It rejects 36 body mutations and proves 11 instructions per remaining byte,
+given a cursor at the loop header. Next establish this cursor from entry,
+including the peeled first byte, and connect both nonempty returns. The
 standalone helper review also calls for explicit denied-access outcomes,
 source rejection traces, and code-backing and control-flow evidence.
 No proof here covers the firmware's own link, loader or hardware behavior.

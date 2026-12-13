@@ -17,21 +17,26 @@ def replay(elf):
     if digest != EXPECTED:
         raise ValueError(f'unexpected outer copy ELF: {digest}')
     proof = ['import LeanKey.Fast.Work', 'import LeanNative.Semantics.RV32RangeReject',
+             'import LeanNative.Semantics.RV32ForwardPair',
              'import LeanNative.Proofs.AxiomCone', 'namespace LeanKey.CheckedRange',
              extract_definitions(elf, [COPY], None), (ROOT / 'verification/ArenaRange.lean.in').read_text()]
     for offset in [*range(28), *range(54, 78)]:
         proof.append(f'example : checkExits {COPY}PC ({COPY}Bytes.modify {offset} (· ^^^ 1)) '
                      '0x40000 0x40000 0 65536 646 1 = false := by decide +kernel')
-    roots = ['linked_reject', 'linked_empty', 'overflow_rejected']
+    for offset in [*range(142, 152), *range(156, 182)]:
+        proof.append(f'example : RV32ForwardBytes.checkPair (image {COPY}PC '
+                     f'({COPY}Bytes.modify {offset} (· ^^^ 1))) ({COPY}PC + 142) 16 = false := by decide +kernel')
+    roots = ['linked_reject', 'linked_empty', 'overflow_rejected', 'linked_pair']
     proof.extend(['end LeanKey.CheckedRange', axiom_guard(['LeanKey.CheckedRange.' + name for name in roots])])
     env = dict(os.environ, LEAN_PATH=os.pathsep.join(str(repo / '.lake/build/lib/lean') for repo in (ROOT, NATIVE)))
     subprocess.run(['lean', '-DwarningAsError=true', '--stdin'], cwd=ROOT, env=env,
                    input='\n'.join(proof), text=True, check=True)
-    print(f'Fast.copy ELF {digest}: invalid and empty ranges, 52 rejected mutations')
+    print(f'Fast.copy ELF {digest}: 52 rejected exit mutations, 36 rejected body mutations')
 
 
 if __name__ == '__main__':
-    subprocess.run(['lake', 'build', 'LeanNative.Semantics.RV32RangeReject', 'LeanNative.Proofs.AxiomCone',
+    subprocess.run(['lake', 'build', 'LeanNative.Semantics.RV32RangeReject', 'LeanNative.Semantics.RV32ForwardPair',
+                    'LeanNative.Proofs.AxiomCone',
                     'lean-native'], cwd=NATIVE, check=True)
     subprocess.run(['lake', 'build', 'LeanKey.Fast.Work'], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory() as directory:
