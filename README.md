@@ -1,11 +1,28 @@
-# LeanKey
+<p align="center">
+  <img src="logo.svg" width="128" alt="verity-signer" />
+</p>
 
-A post-quantum Ethereum hardware signer ([`ethereum/lean-sphincs`](https://github.com/ethereum/lean-sphincs)) running bare-metal on the open-source **Baochip-1x** (`Dabao` board, `KAX62A`), built as the flagship embedded workload for [`lean-native`](https://github.com/Th0rgal/lean-native)'s formally verified RISC-V compilation pipeline.
+<h1 align="center">verity-signer</h1>
+
+<p align="center">
+  <strong>Formally verified post-quantum Ethereum hardware signer on open-source Baochip-1x silicon.</strong>
+</p>
+
+<p align="center">
+  Built with <a href="https://veritylabs.dev/tools"><b>The Verity Lean Stack</b></a><br/>
+  <a href="https://github.com/lfglabs-dev/verity">verity</a> ·
+  <a href="https://github.com/Th0rgal/turbo-lean">turbo-lean</a> ·
+  <a href="https://github.com/Th0rgal/lean-native">lean-native</a> ·
+  <a href="https://github.com/Th0rgal/lean-sys">lean-sys</a> ·
+  <a href="https://github.com/Th0rgal/lean-ui">lean-ui</a>
+</p>
+
+`verity-signer` runs [`ethereum/lean-sphincs`](https://github.com/ethereum/lean-sphincs) bare-metal on the open-source **Baochip-1x** (`Dabao` board, `KAX62A`), built as the flagship embedded workload for [`lean-native`](https://github.com/Th0rgal/lean-native)'s formally verified RISC-V compilation pipeline.
 
 All cryptography, protocol rules, key provisioning, counter gating, and RAM scrubbing are written in **Lean 4** (`0` dynamic memory). Instead of booting an OS (like Xous), Baochip's bootloader jumps directly into our bare-metal binary backed by thin freestanding C and RISC-V assembly for USB, `SW2` button confirmation, CrossBar ReRAM persistence, hardware one-way counters, and `SCE` hardware `Keccak-f[1600]` acceleration (**`11.53 s` per `5,646`-byte signature on physical silicon**, `37.1x` faster than software RISC-V).
 
 <p align="center">
-  <img src="docs/assets/leankey-hero.svg" alt="LeanKey: Formally Verified Lean 4 and RISC-V Machine Code on Optically Inspectable Baochip-1x Silicon" width="100%" />
+  <img src="docs/assets/verity-signer-hero.svg" alt="verity-signer: Formally Verified Lean 4 and RISC-V Machine Code on Optically Inspectable Baochip-1x Silicon" width="100%" />
 </p>
 
 ---
@@ -35,8 +52,8 @@ flowchart TD
 ```
 
 - **Layers 1 to 3 (Green, formally verified in Lean 4):**
-  - **Application refinement (`LeanKey`):** Proves our zero-heap `64 KB` signer and separated retained-key provisioning (`Spec/Fast/Provision.lean`) match official `ethereum/lean-sphincs`, enforce physical confirmation and the `340,000` lifetime budget, survive torn two-slot writes, and scrub all secret bytes from the `64 KB` buffer.
-  - **Machine-code verification (`lean-native` + `verification/RV32*.lean`):** Rather than hand-proving binaries forever, reusable translation-validation machinery in `lean-native` (such as `rv32_scalar`, already validating `LeanKey.Fast.Journal.target` directly inside the deployed `KAX62A` SCE ELF, alongside `LeanKey`'s machine proofs over software `keygenF`, `Keccak-f[1600]`, refusal wipes, and `sealReply`) checks compiled RISC-V ELF bytes against Sail-aligned ISA semantics.
+  - **Application refinement (`verity-signer`):** Proves our zero-heap `64 KB` signer and separated retained-key provisioning (`Spec/Fast/Provision.lean`) match official `ethereum/lean-sphincs`, enforce physical confirmation and the `340,000` lifetime budget, survive torn two-slot writes, and scrub all secret bytes from the `64 KB` buffer.
+  - **Machine-code verification (`lean-native` + `verification/RV32*.lean`):** Rather than hand-proving binaries forever, reusable translation-validation machinery in `lean-native` (such as `rv32_scalar`, already validating `LeanKey.Fast.Journal.target` directly inside the deployed `KAX62A` SCE ELF, alongside `verity-signer`'s machine proofs over software `keygenF`, `Keccak-f[1600]`, refusal wipes, and `sealReply`) checks compiled RISC-V ELF bytes against Sail-aligned ISA semantics.
 - **Layer 4 (Slate, audited & tested C/ASM glue):** Freestanding C99 and RISC-V assembly (`crt0.S`, `usb_cdc.c`, `live.c`, `persistence.c`, `charged.c`, `sce.c`) drive USB, ReRAM, hardware counters, and the `SCE` permutation peripheral. Before signing, `sce_check.c` verifies all `200` output bytes of the hardware `SCE` `Keccak-f[1600]` engine against the compiled Lean software permutation on boot, and `sce_clear()` zeroes the peripheral afterward.
 - **Layer 5 (Yellow, hardware & optical assurance):** Once we reach physical hardware, digital math stops and we trust two things:
   1. **That there is no mistake in the chip design and physics behave digitally as expected:** Our proofs model `{0, 1}` instructions and memory. We do not model analog physics such as electromagnetic radiation, power-consumption side channels, or voltage/laser glitching (mitigated in practice by hash-only cryptography and Baochip's on-die glitch sensors and active tamper mesh).
@@ -48,7 +65,7 @@ flowchart TD
 
 Most hardware wallets (like Ledger) split trust across two chips: a normal microcontroller talking to a **closed-source Secure Element** under NDA. You cannot inspect the Secure Element's hardware design or run your own verified binary directly inside it.
 
-**Baochip-1x (CrossBar Daric, 22nm)** puts everything on **one open-architecture chip**, and `LeanKey` exercises its key hardware blocks together:
+**Baochip-1x (CrossBar Daric, 22nm)** puts everything on **one open-architecture chip**, and `verity-signer` exercises its key hardware blocks together:
 
 ```mermaid
 flowchart LR
@@ -66,7 +83,7 @@ flowchart LR
   classDef hardware fill:#FEF3C7,stroke:#D97706,stroke-width:2px,color:#78350F
 ```
 
-1. **On-chip CrossBar ReRAM + `34` Hardware One-Way Counters (`340,000` signature cap):** Unlike stateless SPHINCS+, `leanSPHINCS` compresses signatures to `5,646 B` by capping each key at **`340,000` lifetime signatures**. Nothing on Ethereum enforces that offline cap. On `KAX62A`, `LeanKey` stores the `37,090`-byte precomputed top Merkle tree (with a `32`-byte Keccak integrity digest, restored in `36.9 ms`) in internal CrossBar ReRAM (`0x60095800`) and pairs its two-slot ReRAM journal (`0x60095000`) in lockstep with **`34` hardware one-way monotonic counters** (`slots 128..161` @ `0x603DA000`, `34 x 10,000 = 340,000` irreversible increments).
+1. **On-chip CrossBar ReRAM + `34` Hardware One-Way Counters (`340,000` signature cap):** Unlike stateless SPHINCS+, `leanSPHINCS` compresses signatures to `5,646 B` by capping each key at **`340,000` lifetime signatures**. Nothing on Ethereum enforces that offline cap. On `KAX62A`, `verity-signer` stores the `37,090`-byte precomputed top Merkle tree (with a `32`-byte Keccak integrity digest, restored in `36.9 ms`) in internal CrossBar ReRAM (`0x60095800`) and pairs its two-slot ReRAM journal (`0x60095000`) in lockstep with **`34` hardware one-way monotonic counters** (`slots 128..161` @ `0x603DA000`, `34 x 10,000 = 340,000` irreversible increments).
 2. **Open-RTL `SCE` `Keccak-f[1600]` acceleration (`427.61 s` -> `11.53 s`):** Keeping 100% of Lean's sponge, padding, and WOTS+/FORS logic intact while offloading only the raw 24-round `Keccak-f[1600]` permutation to `combohasha.sv` (`0x4002B000`, `HF_SHA3 = 6`) cuts physical signing latency on `KAX62A` by **`37.1x`** while producing the exact same `5,646` signature bytes.
 3. **Physical air-gap during `SW2` signing:** On Dabao `v3c`, pressing the onboard **`SW2` (`PROG` / `PC13`)** button toggles the `EMS4000RSW` USB switch, physically disconnecting USB D+/D- while the chip charges the counter, signs, clears `SCE`, and scrubs SRAM, before re-enumerating USB to deliver the verified `5,646`-byte signature. *(Closed third-party blocks like the ARM bus crossbar, Corigine USB PHY, and TSMC ReRAM hard macros remain outside the open RTL boundary.)*
 
@@ -228,7 +245,7 @@ python3 scripts/validate_rv32_ack.py
 
 - **Two distinct ELFs (`SCE` physical demo vs. software-only RV32 proof fixture):**
   1. The **physical `KAX62A` firmware (`live.sh` / `sign_probe.sh sce`)** uses `LeanKey/Fast/Provision.lean`, ReRAM + `34` hardware one-way counters, and Baochip's `SCE combohash` peripheral (`11.53 s`, checked against software Keccak on boot, with generic `lean-native` scalar ELF validation already covering `Journal.target`).
-  2. The **software-only RV32 proof fixture (`adapter.sh`)** runs pure-software `Keccak-f[1600]` in RAM and carries the existing linked RV32 machine-code proofs (`keygenF`, `24`-round Keccak, admission, refusal wipes, and `sealReply`), while [`lean-native`](https://github.com/Th0rgal/lean-native) generalizes automatic RV32 translation validation across full LeanKey functions.
+  2. The **software-only RV32 proof fixture (`adapter.sh`)** runs pure-software `Keccak-f[1600]` in RAM and carries the existing linked RV32 machine-code proofs (`keygenF`, `24`-round Keccak, admission, refusal wipes, and `sealReply`), while [`lean-native`](https://github.com/Th0rgal/lean-native) generalizes automatic RV32 translation validation across full `verity-signer` functions.
 - **Stack saves & CPU registers:** `sealReply` and `_trap_reset` zero the `64 KB` signing buffer in SRAM; compiler stack spills outside that buffer and CPU registers are not yet scrubbed on return.
 - **Hardware driver & raw-byte scope:** The bare-metal C/ASM HAL (`usb_cdc.c`, `live.c`, `persistence.c`, `charged.c`, `sce.c`) and `SCE` hardware equivalence are empirically tested (KATs, Unicorn, QEMU, and `KAX62A`), not deductively proved in Lean. The prototype confirms raw `36`-byte messages using a public test key with no trusted display yet.
 - **Physical assumptions:** Standard `Keccak-256` cryptographic security, ROM `boot0`/`boot1`, ReRAM hardware durability, and analog side-channels lie outside the digital proof model.
@@ -246,4 +263,4 @@ python3 scripts/validate_rv32_ack.py
 
 ## License
 
-MIT. Built with **[The Verity Lean Stack](https://veritylabs.dev/tools)** ([`turbo-lean`](https://github.com/Th0rgal/turbo-lean) · [`lean-native`](https://github.com/Th0rgal/lean-native) · [`verity`](https://github.com/lfglabs-dev/verity)).
+MIT. Built with **[The Verity Lean Stack](https://veritylabs.dev/tools)** ([`verity`](https://github.com/lfglabs-dev/verity) · [`turbo-lean`](https://github.com/Th0rgal/turbo-lean) · [`lean-native`](https://github.com/Th0rgal/lean-native) · [`lean-sys`](https://github.com/Th0rgal/lean-sys) · [`lean-ui`](https://github.com/Th0rgal/lean-ui)).

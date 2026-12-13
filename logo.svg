@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <!-- Interior dark-slate silicon cavity (3 clean facets, no seam strokes) -->
+  <polygon points="256.0,40.0 68.9,148.0 68.9,364.0 256.0,256.0" fill="#1E293B"/>
+  <polygon points="256.0,40.0 443.1,148.0 443.1,364.0 256.0,256.0" fill="#162032"/>
+  <polygon points="256.0,256.0 443.1,364.0 256.0,472.0 68.9,364.0" fill="#0F172A"/>
+
+  <!-- Centered simplified 3D isometric key -->
+  <polygon points="270.7,226.5 289.8,215.5 289.8,253.5 270.7,264.5" fill="#059669" stroke="#ECFDF5" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="172.0,215.5 230.9,249.5 230.9,287.5 172.0,253.5" fill="#34D399" stroke="#ECFDF5" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="230.9,249.5 249.9,238.5 249.9,276.5 230.9,287.5" fill="#059669" stroke="#ECFDF5" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="249.9,238.5 291.5,262.5 291.5,300.5 249.9,276.5" fill="#34D399" stroke="#ECFDF5" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="267.3,276.5 295.0,292.5 295.0,330.5 267.3,314.5" fill="#34D399" stroke="#ECFDF5" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="295.0,292.5 340.0,266.5 340.0,304.5 295.0,330.5" fill="#059669" stroke="#ECFDF5" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="230.9,181.5 289.8,215.5 270.7,226.5 340.0,266.5 295.0,292.5 267.3,276.5 291.5,262.5 249.9,238.5 230.9,249.5 172.0,215.5" fill="#ECFDF5" stroke="#FFFFFF" stroke-width="3.6" stroke-linejoin="round"/>
+  <polygon points="230.9,203.5 251.7,215.5 230.9,227.5 210.1,215.5" fill="#0F172A" stroke="#ECFDF5" stroke-width="2.8" stroke-linejoin="round"/>
+
+  <!-- Translucent IRIS crystal front faces -->
+  <polygon points="256.0,40.0 443.1,148.0 256.0,256.0 68.9,148.0" fill="#6EE7B7" fill-opacity="0.10" stroke="#94A3B8" stroke-opacity="0.45" stroke-width="2.6" stroke-linejoin="round"/>
+  <polygon points="68.9,148.0 256.0,256.0 256.0,472.0 68.9,364.0" fill="#34D399" fill-opacity="0.12" stroke="#94A3B8" stroke-opacity="0.45" stroke-width="2.6" stroke-linejoin="round"/>
+  <polygon points="256.0,256.0 443.1,148.0 443.1,364.0 256.0,472.0" fill="#10B981" fill-opacity="0.15" stroke="#94A3B8" stroke-opacity="0.45" stroke-width="2.6" stroke-linejoin="round"/>
+
+  <!-- Outer cube silhouette -->
+  <polygon points="256.0,40.0 443.1,148.0 443.1,364.0 256.0,472.0 68.9,364.0 68.9,148.0" stroke="#94A3B8" stroke-width="4.8" stroke-linejoin="round"/>
+</svg>
