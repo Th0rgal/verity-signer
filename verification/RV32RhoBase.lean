@@ -68,19 +68,8 @@ theorem parity {regs : Frame.Regs} {input : Buf} {final : RV32Memory.Machine}
   rw [parityData, entryData, sweep]
   exact (byteResult (sp regs) prior 27).trans (column initial)
 
-theorem entry {allowed : RV32Memory.Writable} {regs : Frame.Regs} (stack : Stack allowed regs)
-    {input : Buf} {final : RV32Memory.Machine} (ready : RhoEntry.Ready regs input final) :
-    RV32Word.load final.data (sp regs + 20) = 0x60074354 := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, written, stored, same, _⟩ := ready
-  obtain ⟨_, _, _, _, _, _, prior, computed, writes, _⟩ := stored
-  rw [same, writes, ← parity computed]
-  apply RV32Word.load_congr <;> apply RhoEntry.outside
-  all_goals try rw [UInt32.add_assoc]
-  all_goals exact stack.apart _ (by decide)
-
 end LeanKey.Machine.RhoBase
 
 #print axioms LeanKey.Machine.RhoBase.lane
 #print axioms LeanKey.Machine.RhoBase.column
 #print axioms LeanKey.Machine.RhoBase.parity
-#print axioms LeanKey.Machine.RhoBase.entry

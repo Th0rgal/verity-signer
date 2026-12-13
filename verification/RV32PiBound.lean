@@ -1,4 +1,6 @@
-import verification.RV32RhoSelected
+import verification.RV32RhoSweep
+import verification.RV32ThetaParity
+
 
 set_option autoImplicit false
 
@@ -68,23 +70,6 @@ theorem parity {regs : Frame.Regs} {input : Buf} {final : RV32Memory.Machine}
   rw [parityData, entryData, sweep]
   exact (byteResult (sp regs) prior 27).trans (column initial)
 
-theorem entry {allowed : RV32Memory.Writable} {regs : Frame.Regs} (stack : Stack allowed regs)
-    {input : Buf} {final : RV32Memory.Machine} (ready : RhoEntry.Ready regs input final) :
-    RV32Word.load final.data (sp regs + 24) = 8167 := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, written, stored, same, _⟩ := ready
-  obtain ⟨_, _, _, _, _, _, prior, computed, writes, _⟩ := stored
-  rw [same, writes, ← parity computed]
-  apply RV32Word.load_congr <;> apply RhoEntry.outside
-  all_goals try rw [UInt32.add_assoc]
-  all_goals exact stack.apart _ (by decide)
-
-theorem read {allowed : RV32Memory.Writable} {regs : Frame.Regs} (stack : Stack allowed regs)
-    {input : Buf} {final : RV32Memory.Machine} (ready : RhoRead.Ready regs input final) :
-    RV32Word.load final.data (sp regs + 24) = 8167 := by
-  obtain ⟨_, _, _, _, _, _, _, prior, entered, stored, _⟩ := ready
-  rw [stored, XorFrame.load_other _ _ 368 24 _ (by decide)]
-  exact entry stack entered
-
 theorem sweepResult (index : RhoPointers.Lane) (top : UInt32)
     (initial : RV32Memory.Machine) (count : Nat) (fits : count ≤ 87) :
     RV32Word.load (RhoSweep.result index top initial count).data (top + 24) =
@@ -110,14 +95,7 @@ theorem sweepResult (index : RhoPointers.Lane) (top : UInt32)
       exact Ne.symm (ByteLayout.apart (other := 24) small (show 24 + 4 ≤ offset.toNat by omega) right left)
     · exact ih (Nat.le_of_succ_le fits)
 
-theorem selected {allowed : RV32Memory.Writable} {regs : Frame.Regs} (stack : Stack allowed regs)
-    {input : Buf} {final : RV32Memory.Machine} (ready : RhoSelected.Ready regs input final) :
-    RV32Word.load final.data (sp regs + 24) = 8167 := by
-  obtain ⟨_, _, _, _, _, _, prior, loaded, _, stored, _⟩ := ready
-  rw [stored, sweepResult 0 (sp regs) prior 87 (by decide)]
-  exact read stack loaded
-
 end LeanKey.Machine.PiBound
 
+#print axioms LeanKey.Machine.PiBound.parity
 #print axioms LeanKey.Machine.PiBound.sweepResult
-#print axioms LeanKey.Machine.PiBound.selected

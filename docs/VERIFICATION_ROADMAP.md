@@ -177,12 +177,21 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
 * [Loop induction](../verification/RV32PiSweep.lean): `refines` covers all
   remaining iterations from any established loop entry. Together with the
   first lane, `linkedDispatch` reaches `0x60063910` with the full arena of
-  the first `trp`. This does not yet cover the rest of the round.
+  the first `trp`.
+* [First chi lane](../verification/RV32ChiWrite.lean): 272 modeled instructions
+  read and combine scratch lanes 25, 26 and 27. Another 90 write lane zero
+  and spill five words. The resulting arena matches the first `chiF` update.
+* [Chi loop](../verification/RV32ChiSweep.lean): each remaining lane takes
+  381 modeled instructions. The proof covers neighbor wraparound, both
+  32-bit halves, the intervening stack spills, all eight stores and the
+  backedge. At `0x60063f14` the arena represents `chiF scratch 0`. The
+  [five saved words](../verification/RV32ChiSpills.lean) still encode lane
+  zero and its shifts. This does not yet establish the round counter.
 * [Source continuation](../verification/RV32LaneResume.lean): `snapshot` reads
   the 65,536 arena bytes of a modeled memory, not the original Lean input.
-  `linkedDispatch` proves that on the authorized branch, `PiSweep.resume`
+  `linkedDispatch` proves that on the authorized branch, `ChiSweep.resume`
   on the updated snapshot produces `keygenF input`. It starts at the first
-  `chiF` and finishes key generation in Lean, not in the ISA model.
+  iota and finishes key generation in Lean, not in the ISA model.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -255,7 +264,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen at `0x60063910` through `chiF`,
+   the outer caller ABI. Continue keygen at `0x60063f14` through iota,
    round constants and the outer `roundsF` loop. Bind the remaining read-only jump
    table at `0x600743ac` to the ELF.
    Cover alternate

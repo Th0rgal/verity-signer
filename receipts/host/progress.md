@@ -769,6 +769,30 @@ does not establish the remaining round code, a physical trace, or an ABI
 return. The proof preserves the stack slots needed for this loop, not all
 words that the enclosing round or eventual caller might need.
 
+### First linked chi stage, 2026-12-13
+
+`bash scripts/check_upstream.sh --rv32` exited zero in a fresh verification
+directory with 622 printed axiom reports, including `linkedDispatch`.
+Lean 4.36.0, lean-native `7940e71b7ef9ff9881049856e8b8bbc199cabf7d`,
+lean-sphincs `a6d1db60a25539857124079b45ddc0c08d9fca65`, layout ELF SHA-256
+`32c56c704bd4bc2dff26d2b907eac83477302af864c4b821295cf49c305f0f5b`.
+The upstream main fetches were unchanged, including turbo-lean
+`c1fe38dc82383c644da1af001b3819d4921bf844`.
+
+The proof now reaches `0x60063f14` with the exact first `chiF` arena and
+the five saved lane-zero words used by iota. The peeled lane takes 362
+modeled instructions and the other 24 take 381 each. This is not a timing
+measurement. `ChiSweep.resume` continues in Lean from the modeled arena.
+The earlier lane-one specializations for theta, rho and pi were removed in
+favor of the induction over the whole loop.
+
+Targeted negative checks flipped the low bit at each instruction start in
+`[0x60063910,0x60063f14)`: 176 head reads and calculations, 58 head-store
+instructions and 253 loop instructions. All 487 altered certificates were
+rejected. The positive bridge accepted the unchanged ELF. Earlier mutation
+batches were not repeated. The round counter, constant selection, remaining
+native execution and silicon behavior are not established by this receipt.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

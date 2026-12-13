@@ -1,5 +1,8 @@
 import verification.RV32PiDispatch
 import verification.RV32PiView
+import verification.RV32PiGate
+import verification.RV32PiIndex
+import verification.RV32RhoValues
 
 set_option autoImplicit false
 

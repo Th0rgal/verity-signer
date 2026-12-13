@@ -1,4 +1,5 @@
-import verification.RV32RhoSelected
+import verification.RV32RhoSweep
+
 
 set_option autoImplicit false
 
@@ -90,25 +91,6 @@ theorem register (index : Lane) (top : UInt32) (initial : RV32Memory.Machine) (c
       rw [← eq]
       simp [RhoFetch.regs, nonzero]
 
-private theorem kept (top : UInt32) (initial : RV32Memory.Machine) (count : Nat) :
-    let live := RhoSelected.selected (RhoSweep.result 0 top initial count).cpu.regs
-    live 19 = initial.cpu.regs 19 ∧ live 26 = initial.cpu.regs 26 :=
-  ⟨untouched _ _ _ _ 19 (by decide), untouched _ _ _ _ 26 (by decide)⟩
-
-theorem operands {allowed : RV32Memory.Writable} {regs : Frame.Regs} (stack : Stack allowed regs)
-    {input : Fast.Buf} {final : RV32Memory.Machine} (ready : RhoSelected.Ready regs input final) :
-    final.cpu.regs 19 = 0xcccccccd ∧ final.cpu.regs 26 = 2 := by
-  obtain ⟨_, _, _, _, _, _, initial, read, _, _, live⟩ := ready
-  obtain ⟨_, _, _, _, _, _, _, entry, entered, _, eq⟩ := read
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, prior, written, _, start⟩ := entered
-  have word := RhoEntry.multiplier stack written
-  have top := written.2.1
-  have preserved := kept (sp regs) initial 87
-  rw [live, preserved.1, preserved.2, eq]
-  change entry.cpu.regs 19 = _ ∧ entry.cpu.regs 26 = _
-  rw [start]
-  simp [RhoStart.registers, RhoStart.bodyRegs, RhoStart.initial, top, word]
-
 end LeanKey.Machine.RhoValues
 
 #print axioms LeanKey.Machine.RhoValues.distinct
@@ -116,4 +98,3 @@ end LeanKey.Machine.RhoValues
 #print axioms LeanKey.Machine.RhoValues.word
 #print axioms LeanKey.Machine.RhoValues.register
 #print axioms LeanKey.Machine.RhoValues.untouched
-#print axioms LeanKey.Machine.RhoValues.operands

@@ -27,7 +27,10 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32ThetaBlock', 'RV32ThetaFinish', 'RV32ThetaXor', 'RV32ThetaStores', 'RV32RhoStart',
                   'RV32RhoSwitch', 'RV32RhoCases', 'RV32RhoDefault', 'RV32RhoTable', 'RV32RhoByte',
                   'RV32RhoAdjust', 'RV32RhoFetch', 'RV32RhoLayout', 'RV32PiIndex', 'RV32PiGate',
-                  'RV32PiBlock', 'RV32PiSelect', 'RV32PiRotate', 'RV32PiStores', 'RV32PiBack']
+                  'RV32PiBlock', 'RV32PiSelect', 'RV32PiRotate', 'RV32PiStores', 'RV32PiBack',
+                  'RV32ReadSlice', 'RV32ChiHead', 'RV32ChiHeadStoreCode', 'RV32ChiIndex',
+                  'RV32ChiLow', 'RV32ChiHigh', 'RV32ChiCurrentCode', 'RV32ChiLeft',
+                  'RV32ChiRight', 'RV32ChiTailCode']
 
 ROUND_RANGES = [(0x6006244e, 0x6006248a, 'roundsFrame'),
                 (0x6006248e, 0x600624e4, 'roundsSetup'),
@@ -78,8 +81,14 @@ PI_RANGES = [(0x60062e64, 0x60062ea4, 'PiRotate'), (0x60062ea4, 0x60062f18, 'PiS
              (0x60062f18, 0x60062f34, 'PiBack'),
              (0x60063660, 0x6006368a, 'PiIndex'), (0x6006368a, 0x600636a0, 'PiGate'),
              (0x600636a0, 0x60063900, 'PiBlock'), (0x60063900, 0x60063910, 'PiSelect')]
+CHI_RANGES = [(0x60063910, 0x60063b3e, 'ChiHead'), (0x60063b3e, 0x60063bfc, 'ChiHeadStores'),
+              (0x60063bfc, 0x60063c38, 'ChiIndex'), (0x60063c38, 0x60063cc4, 'ChiLow'),
+              (0x60063cc4, 0x60063cc8, 'ChiCurrent'), (0x60063cc8, 0x60063cdc, 'ChiHigh'),
+              (0x60063cdc, 0x60063ce0, 'ChiCurrent'), (0x60063ce0, 0x60063dae, 'ChiLeft'),
+              (0x60063dae, 0x60063db2, 'ChiCurrent'), (0x60063db2, 0x60063e64, 'ChiRight'),
+              (0x60063e64, 0x60063f14, 'ChiTail')]
 PERMUTATION_RANGES = (ROUND_RANGES + COLUMN_RANGES + BYTE_RANGES + TAIL_RANGES + THETA_RANGES +
-                      RHO_RANGES + RHO_READ_RANGES + RHO_LAYOUT_RANGES + SWITCH_RANGES + PI_RANGES)
+                      RHO_RANGES + RHO_READ_RANGES + RHO_LAYOUT_RANGES + SWITCH_RANGES + PI_RANGES + CHI_RANGES)
 
 
 def indexed_proof(namespace, ranges):
@@ -192,7 +201,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32PiSweep\n'
+        imports += 'import verification.RV32ChiSweep\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -316,7 +325,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
         certificates['RhoFirst'] = ('RhoByte.First witness', 'decide +kernel')
         for site, (_, _, name) in enumerate(RHO_LAYOUT_RANGES, start=1):
             certificates[name] = (f'RhoLayout.Site witness {site}', 'decide +kernel')
-        for _, _, name in THETA_RANGES + RHO_RANGES + SWITCH_RANGES + PI_RANGES:
+        for _, _, name in THETA_RANGES + RHO_RANGES + SWITCH_RANGES + PI_RANGES + CHI_RANGES:
             certificates[name] = (f'{name}.Code witness', 'decide +kernel')
         certificates['laneSweep'] = ('LaneSweep.Layout witness', '''simp only [LaneSweep.Layout,
     LaneSweep.check, LaneSweep.parts, LaneSweep.Part.next, LaneSweep.Part.loadPC,
@@ -396,7 +405,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             certificates[f'box{index}'] = (f'BoxSeries.Code witness {index}', 'decide +kernel')
         for name, (claim, proof) in certificates.items():
             if extended_mutant is None or name == extended_mutant:
-                if name.startswith(('rounds', 'Theta', 'Rho', 'Pi')) or name in (
+                if name.startswith(('rounds', 'Theta', 'Rho', 'Pi', 'Chi')) or name in (
                         'domain', 'laneSweep', 'inputGate', 'inputLoad', *TAIL_MODULES):
                     source += '\nset_option maxRecDepth 4096 in\nset_option maxHeartbeats 2000000 in\n'
                 source += f'\ntheorem linked_{name} : {claim} := by\n  {proof}\n'
@@ -535,7 +544,7 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        PiSweep.Ready regs input final ∨
+        ChiSweep.Linked regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   have stack := layout.prior
@@ -589,9 +598,16 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
       linked_RhoStart, linked_RhoFirst, linkedRhoLayout, linked_RhoSwitch, linked_RhoCases,
       linked_RhoDefault, linked_RhoTable, linked_PiIndex, linked_PiGate, linked_PiBlock,
       linked_PiSelect, linked_PiRotate, linked_PiStores, linked_PiBack⟩
-    obtain ⟨cost, final, piRun, advanced⟩ := PiSweep.advance piCode safe permits layout scratch
-    exact ⟨_, final, (RV32Memory.mapped_append (RV32Memory.lift_mapped written linkedROM) cost).trans piRun,
-      .inl ⟨authorized, advanced⟩⟩
+    obtain ⟨cost, permuted, piRun, advanced⟩ := PiSweep.advance piCode safe permits layout scratch
+    have trpRun := (RV32Memory.mapped_append (RV32Memory.lift_mapped written linkedROM) cost).trans piRun
+    obtain ⟨firstChi, headRun, stored⟩ := ChiWrite.linked linked_ChiHead linked_ChiHeadStores
+      linkedFirstLane.block.clear.runtime permits layout advanced
+    have chiCode : ChiSweep.Code witness := ⟨linkedFirstLane.block.clear.runtime, linked_ChiIndex,
+      linked_ChiLow, linked_ChiHigh, linked_ChiCurrent, linked_ChiLeft, linked_ChiRight, linked_ChiTail⟩
+    obtain ⟨final, sweepRun, _, done⟩ := ChiSweep.advance chiCode permits layout stored
+    have chiRun := (RV32Memory.run_append headRun 9144).trans sweepRun
+    exact ⟨_, final, (RV32Memory.mapped_append trpRun _).trans (RV32Memory.lift_mapped chiRun linkedROM),
+      .inl ⟨authorized, done⟩⟩
   · exact ⟨steps, mid, RV32Memory.lift_mapped ran linkedROM, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {allowed : RV32Memory.Writable} {regs : Frame.Regs}

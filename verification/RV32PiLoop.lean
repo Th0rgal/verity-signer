@@ -1,4 +1,6 @@
 import verification.RV32PiPointer
+import verification.RV32PiBound
+import verification.RV32RhoBase
 
 set_option autoImplicit false
 

@@ -33,30 +33,8 @@ theorem indices (live : Frame.Regs) (data : RV32Memory.Bytes)
   exact ⟨congrArg (· * 40) (RhoIndex.quotient _), congrArg (· * 40) (RhoIndex.quotient _),
     RhoIndex.remainder _, RhoIndex.remainder _⟩
 
-def Ready (regs : Frame.Regs) (input : Buf) (final : RV32Memory.Machine) :=
-  final.cpu.pc = 0x60062f5c ∧ final.cpu.regs 2 = sp regs ∧ final.cpu.regs 24 = Wipe.base ∧
-    final.cpu.regs 18 = 1 ∧ final.cpu.regs 21 = 0 ∧ final.cpu.regs 20 = 0 ∧
-    final.cpu.regs 9 = 40 ∧ final.cpu.regs 22 = 0 ∧ final.cpu.regs 8 = 0xffffffd8 ∧
-    Frame.Represents final.data (ThetaWrite.written (absorbed input)) ∧
-    ThetaWrite.resume (LaneResume.snapshot final.data) = keygenF input ∧
-    ∃ prior, ThetaWrite.Ready regs input prior ∧ final.data = prior.data ∧
-      final.cpu.regs = RhoStart.registers (RhoStart.initial prior.cpu.regs) prior.data
-
-theorem advance {fetch : Fetch} (code : RhoStart.Code fetch) {allowed : RV32Memory.Writable}
-    {regs : Frame.Regs} (stack : Stack allowed regs) {input : Buf} {mid : RV32Memory.Machine}
-    (ready : ThetaWrite.Ready regs input mid) :
-    ∃ final, RV32Memory.run fetch allowed 16 mid = some final ∧ Ready regs input final := by
-  have word := multiplier stack ready
-  have witness := ready
-  obtain ⟨pc, top, base, zero, rep, keygen, _⟩ := ready
-  have ran := RhoStart.run code allowed mid.cpu.regs mid.data (by rw [top]; exact stack.words 93)
-  rw [← pc] at ran
-  refine ⟨_, ran, rfl, top, base, rfl, zero, ?_, ?_, ?_, ?_, rep, keygen, mid, witness, rfl, rfl⟩
-  all_goals simp [RhoStart.registers, RhoStart.bodyRegs, RhoStart.initial, top, word, RhoIndex.quotient]
-
 end LeanKey.Machine.RhoEntry
 
 #print axioms LeanKey.Machine.RhoEntry.outside
 #print axioms LeanKey.Machine.RhoEntry.multiplier
 #print axioms LeanKey.Machine.RhoEntry.indices
-#print axioms LeanKey.Machine.RhoEntry.advance

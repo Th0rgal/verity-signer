@@ -1,5 +1,6 @@
 import verification.RV32PiBlock
 import verification.RV32PiInputs
+import verification.RV32ThetaParity
 
 set_option autoImplicit false
 

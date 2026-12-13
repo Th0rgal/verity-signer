@@ -1,5 +1,11 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "James-keep": "verification/RV32RoundKeep.lean, verification/RV32Pi*.lean and verification/RV32Rho*.lean (stack preservation)",
+  "Herschel-keep": "verification/RV32ThetaKeep.lean",
+  "Herschel-iota": "verification/RV32IotaSwitch.lean, verification/RV32IotaTable.lean, verification/RV32IotaDefault.lean",
+  "James-iota": "verification/RV32IotaLoad.lean, verification/RV32IotaStore*.lean",
+  "Herschel-neighbors": "verification/RV32ChiNeighbors.lean, verification/RV32ChiMix.lean",
+  "James-tail": "verification/RV32ChiTail*.lean, verification/RV32ChiSave.lean",
   "James-chi": "verification/RV32ChiHeadStore*.lean",
   "Herschel-chi": "verification/RV32ChiValue.lean, verification/RV32RoundsColumnValue.lean, verification/RV32ChiIndex*.lean",
   "Herschel-pi": "verification/RV32PiAllRotations.lean",

@@ -56,13 +56,17 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32ByteLayout RV32RoundsByte RV32RoundsBytes RV32RoundsTailRead RV32ThetaEntry
            RV32ThetaBlock RV32ThetaValue RV32ThetaFinish RV32ThetaParity RV32ThetaXor RV32ThetaLane
            RV32ThetaStores RV32ThetaWrite RV32RhoStart RV32RhoIndex RV32RhoSaved RV32RhoEntry
-           RV32RhoSwitch RV32RhoCases RV32RhoDefault RV32RhoTable RV32RhoBase RV32RhoByte RV32RhoRead
-           RV32RhoAdjust RV32RhoFetch RV32RhoLayout RV32RhoPointers RV32RhoMemory RV32RhoSweep RV32RhoSelected
-           RV32RhoValues RV32PiIndex RV32PiGate RV32PiBound RV32PiGuard RV32PiBlock RV32PiInputs
-           RV32PiValue RV32PiTheta RV32PiReady RV32PiPointer RV32PiSelect RV32PiRotate
-           RV32PiRotation RV32PiStores RV32PiWrite RV32PiLoop RV32PiFirst RV32PiView RV32PiDispatch
+           RV32RhoSwitch RV32RhoCases RV32RhoDefault RV32RhoTable RV32RhoBase RV32RhoByte
+           RV32RhoAdjust RV32RhoFetch RV32RhoLayout RV32RhoPointers RV32RhoMemory RV32RhoSweep
+           RV32RhoValues RV32PiIndex RV32PiGate RV32PiBound RV32PiBlock RV32PiInputs
+           RV32PiValue RV32PiPointer RV32PiSelect RV32PiRotate
+           RV32PiStores RV32PiLoop RV32PiFirst RV32PiView RV32PiDispatch
            RV32PiWindow RV32PiChosen RV32PiPacked RV32PiBack RV32PiSave RV32PiAllRotations
-           RV32PiTurn RV32PiSweep)
+           RV32PiTurn RV32PiSweep RV32ReadSlice RV32ChiHead RV32ChiHeadValue RV32ChiValue
+           RV32ChiStart RV32ChiHeadStoreCode RV32ChiHeadStores RV32ChiWrite RV32ChiEntry
+           RV32ChiIndex RV32ChiLow RV32ChiHigh RV32ChiCurrentCode RV32ChiCurrent
+           RV32ChiLeft RV32ChiRight RV32ChiNeighbors RV32ChiMix RV32ChiPrepare
+           RV32ChiTailCode RV32ChiTail RV32ChiSave RV32ChiSpills RV32ChiSweep)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2
