@@ -87,7 +87,9 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32WotsGuardTailCode RV32WotsGuardTail RV32WotsGuardCall
            RV32WotsPutBlock RV32WotsPutEnds RV32WotsPut RV32LeafFinal RV32WotsCycle RV32WotsComplete RV32WholeCall
            RV32WholeState RV32WholeResume RV32WholeRead RV32WholeHead RV32WholeSlots RV32WholeEarly
-           RV32WholeLate RV32WholeXor RV32WholeLane RV32WholeStore)
+           RV32WholeLate RV32WholeXor RV32WholeLane RV32WholeStore
+           RV32FullEntry RV32FullRead RV32FullLoad RV32FullBounds RV32FullLive RV32FullPack RV32FullFirst
+           RV32FullLast RV32FullCombine RV32FullWrite RV32FullNext RV32FullLoop RV32FullReturn RV32FullBlock RV32FullBlocks)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2

@@ -23,7 +23,7 @@ private theorem spills {profile : ShortAbsorb.Profile} {regs : Frame.Regs} {outp
     ↓reduceIte, frame, XorFrame.load_other, RV32Word.load_store, tag, laneZero]
   exact ⟨rfl, rfl⟩
 
-private theorem put_word {top addr slot : UInt32} (apart : Apart top) (small : slot ≤ 172)
+theorem put_word {top addr slot : UInt32} (apart : Apart top) (small : slot ≤ 172)
     (below : addr < Wipe.limit) (data : RV32Memory.Bytes) (byte : UInt8) :
     RV32Word.load (RV32Memory.put data addr byte) (top + slot) = RV32Word.load data (top + slot) := by
   have same := apart_byte apart small below
@@ -72,3 +72,4 @@ theorem live {profile : ShortAbsorb.Profile} {regs : Frame.Regs} {outputRegion :
 end LeanKey.Machine.LoopSlots
 
 #print axioms LeanKey.Machine.LoopSlots.live
+#print axioms LeanKey.Machine.LoopSlots.put_word

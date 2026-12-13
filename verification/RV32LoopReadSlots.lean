@@ -11,7 +11,7 @@ def before (top lane : UInt32) (input : Buf) (mid : RV32Memory.Machine) :=
   LoopSweep.indices.foldl (LoopSweep.spill top (LaneDispatch.bytes input lane))
     (LoopReadStart.saved mid.cpu.regs mid.data)
 
-private theorem before_eq (top lane : UInt32) (input : Buf) (mid : RV32Memory.Machine) :
+theorem before_eq (top lane : UInt32) (input : Buf) (mid : RV32Memory.Machine) :
     before top lane input mid =
       let byte := fun i => (LaneDispatch.bytes input lane i).toUInt32
       let data := LoopReadStart.saved mid.cpu.regs mid.data
@@ -49,4 +49,5 @@ theorem slots {profile : ShortAbsorb.Profile} {top lane : UInt32} {input : Buf} 
 end LeanKey.Machine.LoopReadSlots
 
 #print axioms LeanKey.Machine.LoopReadSlots.flag
+#print axioms LeanKey.Machine.LoopReadSlots.before_eq
 #print axioms LeanKey.Machine.LoopReadSlots.slots

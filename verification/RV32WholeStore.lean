@@ -29,7 +29,7 @@ theorem advance {fetch : Fetch} (code : WriteLane.Code fetch) (shifts : WriteShi
     (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {block : Fin 5} {origin mid : Machine} {buf : Buf}
     (args : WholeCall.Args origin.cpu.regs (WholeRead.offset block)) (stack : origin.cpu.regs 2 = 0x611fff30)
     (computed : WholeLane.Computed block origin buf mid) :
-    ∃ final, RV32Memory.run fetch Frame.sampleRam 86 mid = some final ∧ Stored block origin buf final := by
+    ∃ final, RV32Memory.run fetch LeafSeed.inner 86 mid = some final ∧ Stored block origin buf final := by
   have saved := pointers origin.cpu.regs origin.data buf _ (WholeHead.flow args buf).stack
   rw [← computed.mem, XorFrame.sp, stack] at saved
   have apart : LaneSweep.Apart 0x611ffe80 := by
@@ -37,8 +37,8 @@ theorem advance {fetch : Fetch} (code : WriteLane.Code fetch) (shifts : WriteShi
     rw [UInt32.le_iff_toNat_le, UInt32.toNat_add]
     change off.toNat < 176 at small
     simp only [Wipe.limit, UInt32.reduceToNat]; omega
-  have access : WriteStep.Access Frame.sampleRam 0x611ffe80 := by unfold WriteStep.Access; decide +kernel
-  have ran := WriteLane.run code shifts runtime Frame.stack_witness.2.2.1 apart access saved mid.cpu.regs computed.top
+  have access : WriteStep.Access LeafSeed.inner 0x611ffe80 := by unfold WriteStep.Access; decide +kernel
+  have ran := WriteLane.run code shifts runtime LeafSeed.region.1 apart access saved mid.cpu.regs computed.top
   rw [← computed.pc] at ran
   have rep := StoreValue.refines computed.rep (mid.cpu.regs 8) (mid.cpu.regs 22)
   rw [computed.value] at rep
@@ -51,7 +51,7 @@ def Reached (regs : Frame.Regs) (input : Buf) (final : Machine) :=
 
 theorem first {fetch : Fetch} (lane : WholeLane.Code fetch) (code : WriteLane.Code fetch)
     (shifts : WriteShifts.Code fetch) {regs input mid} (ready : WholeHead.Reached regs input mid) :
-    ∃ final, RV32Memory.run fetch Frame.sampleRam 257 mid = some final ∧ Reached regs input final := by
+    ∃ final, RV32Memory.run fetch LeafSeed.inner 257 mid = some final ∧ Reached regs input final := by
   obtain ⟨origin, caller, entry, hash, mem, read⟩ := ready
   obtain ⟨combined, body, computed⟩ := WholeLane.advance lane entry.args entry.stack read
   obtain ⟨final, stores, stored⟩ := advance code shifts lane.runtime entry.args entry.stack computed

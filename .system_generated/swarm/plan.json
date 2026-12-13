@@ -1,5 +1,11 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "James-leaves-back": "long-profile/verification/RV32LeavesBack.lean",
+  "Herschel-leaves-pop": "long-profile/verification/RV32LeavesPop.lean",
+  "James-residual-entry": "long-profile/verification/RV32ResidualEntry.lean",
+  "Herschel-leaf-squeeze": "long-profile/verification/RV32LeafSqueeze.lean",
+  "James-residual-store": "long-profile/verification/RV32ResidualStore*.lean",
+  "Herschel-residual-mask": "long-profile/verification/RV32ResidualMask.lean",
   "James-residual": "long-profile/verification/RV32ResidualHead*.lean",
   "Herschel-residual": "long-profile/verification/RV32ResidualTail*.lean",
   "James-full-first": "long-profile/verification/RV32FullFirst*.lean",

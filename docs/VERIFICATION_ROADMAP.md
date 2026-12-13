@@ -267,7 +267,12 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   reach `0x60064760` with the represented arena updated by exactly one
   `st` of `ld` XOR `lw`. The read and store lemmas allow any represented
   input, including a nonzero state from a preceding permutation, at each
-  of the five block offsets. The linked dispatcher instantiates offset zero.
+  of the five block offsets.
+* [Full blocks](../verification/RV32FullBlocks.lean): `linkedDispatch`
+  executes the 17 lane updates and 24 permutation rounds at offsets 0,
+  136, 272, 408 and 544. It reaches the final call at `0x600640ee`
+  with offset 680, final flag set and return address `0x600657e0`.
+  `tailHash` specifies the remaining absorb operation, not its execution.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -340,7 +345,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Complete the five full blocks and final eight bytes
+   the outer caller ABI. Complete the final eight bytes
    of the first leaf hash. Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`

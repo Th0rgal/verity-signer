@@ -967,6 +967,16 @@ The arena update is the exact lane-zero XOR, not a zero-state assumption.
 `WholeResume.resume` separately checks the five offsets given a permutation
 return. It does not by itself establish the return or the leaf hash.
 
+### 2026-12-13: five full blocks of the first leaf hash
+
+Fresh `bash scripts/check_upstream.sh --rv32`: 925 printed axiom reports,
+2,353 instruction mutations refuted. Same RAM-only layout and pins.
+`FullBlock.run` takes 6,349 modeled instructions per XOR: 414 for lane
+zero, 14 to enter the loop, 16 times 369, then 17 to return. Each block
+then executes the permutation and resumes the caller. `FullBlocks.first`
+preserves bytes outside `LeafSeed.inner` relative to the cleared frame.
+The remaining eight bytes, padding and digest return are not executed here.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

@@ -212,7 +212,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32WotsComplete\nimport verification.RV32WholeStore\nimport verification.RV32WholeResume\n'
+        imports += 'import verification.RV32WotsComplete\nimport verification.RV32FullBlocks\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -378,6 +378,8 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
         certificates['WholeXor'] = ('WholeXor.Code witness', 'decide +kernel')
         certificates['WholeEarly'] = ('WholeEarly.Code witness', 'decide +kernel')
         certificates['WholeLate'] = ('WholeLate.Code witness', 'decide +kernel')
+        for part in ('FullFirst', 'FullLast', 'FullPack'):
+            certificates[part] = (f'{part}.Code witness', 'decide +kernel')
         certificates['WholeRead'] = ('∀ index : Fin 8, WholeRead.Code witness index', 'decide +kernel')
         for part in ('RoundsCode', 'BackCode', 'FinalCode'):
             certificates[f'Whole{part}'] = (f'WholeResume.{part} witness', 'decide +kernel')
@@ -720,7 +722,7 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM Frame.sampleRam steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        WholeStore.Reached regs input final ∨
+        FullBlocks.Reached regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   obtain ⟨layout, outside⟩ := SpongeScope.witness regs top
@@ -788,14 +790,18 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
       linkedFirstBlock.clear.runtime top ready
     obtain ⟨origin, clear, atXor⟩ := WholeCall.enter linkedFirstBlock.clear linked_WholeGate linked_WholeInvoke top atHash
     have whole := (RV32Memory.run_append reached 2456).trans clear
-    obtain ⟨loaded, read, reached⟩ := WholeHead.first (WholeState.Code.ofFirst linkedFirstLane linked_laneSweep)
-      linked_inputGate linked_WholeHead (linked_WholeRead 0) linkedFirstBlock.clear.runtime atXor
-    have prefixRead := (RV32Memory.run_append whole 157).trans read
-    obtain ⟨stored, written, result⟩ := WholeStore.first ⟨linked_WholeEarly, linked_WholeLate,
-      linked_WholeXor, linked_LaneXor, linkedFirstBlock.clear.runtime⟩ linked_WriteLane linked_WriteShifts reached
-    have laneRun := (RV32Memory.run_append prefixRead 257).trans written
-    exact ⟨_, stored, (RV32Memory.mapped_append completed (1303 + 2456 + 157 + 257)).trans
-      (RV32Memory.lift_mapped laneRun linkedROM), .inl ⟨authorized, result⟩⟩
+    have loop : FullLoop.Code witness := ⟨linked_LoopReadStart, linked_LoopByte, linked_LoopReadGate,
+      linked_FullFirst, linked_FullLast, linked_FullPack, linked_LoopXor, linked_LoopStores,
+      linked_LoopBack, linkedFirstBlock.clear.runtime⟩
+    have block : FullBlock.Code witness := ⟨WholeState.Code.ofFirst linkedFirstLane linked_laneSweep,
+      linked_inputGate, linked_WholeHead, linked_WholeRead 0, ⟨linked_WholeEarly, linked_WholeLate,
+      linked_WholeXor, linked_LaneXor, linkedFirstBlock.clear.runtime⟩, linked_WriteLane, linked_WriteShifts,
+      linked_LoopGate, linked_LoopSetup, loop, linked_LoopReturn⟩
+    obtain ⟨count, partialEntry, blocks, result⟩ := FullBlocks.first ⟨block, linked_WholeRoundsCode,
+      linkedSqueeze.restart, linked_WholeBackCode, linked_WholeInvoke, linked_WholeFinalCode⟩ second atXor
+    have hashing := (RV32Memory.mapped_append completed (1303 + 2456)).trans (RV32Memory.lift_mapped whole linkedROM)
+    exact ⟨_, partialEntry, (RV32Memory.mapped_append hashing count).trans
+      (RV32Memory.mappedRun_widen widen protectedBytes blocks), .inl ⟨authorized, result⟩⟩
   · exact ⟨steps, mid, ran, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {profile : ShortAbsorb.Profile} {allowed : RV32Memory.Writable} {regs : Frame.Regs}

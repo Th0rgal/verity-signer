@@ -49,7 +49,7 @@ theorem finish {fetch : Fetch} (code : Code fetch) {block : Fin 5} {origin : Mac
     (input : PackValue.joined regs = lw buf LeafFinal.src 1 false (WholeRead.offset block) 0)
     (mem : data = InputGate.saved (WholeState.registers origin.cpu.regs buf)
       (WholeState.saved origin.cpu.regs origin.data buf)) :
-    ∃ final, RV32Memory.run fetch Frame.sampleRam 26 ⟨⟨0x60064680, regs⟩, data⟩ = some final ∧
+    ∃ final, RV32Memory.run fetch LeafSeed.inner 26 ⟨⟨0x60064680, regs⟩, data⟩ = some final ∧
       Computed block origin buf final := by
   obtain ⟨keep, src, off⟩ := preserved regs data
   rw [sp] at off
@@ -64,7 +64,7 @@ theorem liveAfter {block : Fin 5} {top : UInt32} {regs : Frame.Regs} (data : RV3
 theorem advance {fetch : Fetch} (code : Code fetch) {block : Fin 5} {origin mid : Machine} {buf : Buf}
     (args : WholeCall.Args origin.cpu.regs (WholeRead.offset block)) (stack : origin.cpu.regs 2 = 0x611fff30)
     (read : WholeHead.Read block origin buf mid) :
-    ∃ final, RV32Memory.run fetch Frame.sampleRam 171 mid = some final ∧ Computed block origin buf final := by
+    ∃ final, RV32Memory.run fetch LeafSeed.inner 171 mid = some final ∧ Computed block origin buf final := by
   have top : XorFrame.sp origin.cpu.regs = 0x611ffe80 := by rw [XorFrame.sp, stack]; rfl
   have slots := WholeSlots.saved args read
   have flow := WholeHead.flow args buf
@@ -73,13 +73,13 @@ theorem advance {fetch : Fetch} (code : Code fetch) {block : Fin 5} {origin mid 
   have live : WholeEarly.Live block 0x611ffe80 mid.cpu.regs := by
     rw [read.regs]
     exact liveAfter _ flow
-  have permits := Frame.stack_witness.2.2.1
+  have permits := LeafSeed.region.1
   obtain ⟨early, start, ready⟩ := WholeEarly.run code.early code.runtime permits live
     ⟨slots.offset, slots.len, by decide, by decide⟩ read.rep
   rw [← read.pc] at start
   have byte : mid.cpu.regs 27 = WholeLate.byte buf block 0 := by
     simpa [WholeLate.byte, inB] using read.byte
-  have access : WholeLate.Access Frame.sampleRam 0x611ffe80 := by
+  have access : WholeLate.Access LeafSeed.inner 0x611ffe80 := by
     simp only [WholeLate.Access, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
     decide +kernel
   obtain ⟨body, low, high, last, sp, region, _⟩ := WholeLate.run code.late code.runtime permits access

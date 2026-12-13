@@ -41,16 +41,16 @@ theorem access {allowed : RV32Memory.Writable} {regs : Frame.Regs}
   ⟨stack.seventh.1, stack.prior.access.2.1, stack.eighth.2.1, stack.prior.prior.prior.prior.access.1,
     stack.prior.prior.prior.prior.prior.first.inner.2.2.1⟩
 
-theorem start {profile : ShortAbsorb.Profile} {fetch : Fetch} (code : LoopReadStart.Code fetch)
+theorem openWindow {fetch : Fetch} (code : LoopReadStart.Code fetch)
     (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {allowed : RV32Memory.Writable}
     {top lane : UInt32} (access : LoopReadStart.Access allowed top) (apart : LaneSweep.Apart top)
-    {input : Buf} {mid : RV32Memory.Machine} (ready : LoopEntry.Ready profile top lane input mid) :
+    {input : Buf} {mid : RV32Memory.Machine} (pc : mid.cpu.pc = 0x60064942)
+    (rep : Frame.Represents mid.data input) (stack : mid.cpu.regs 2 = top)
+    (ptr : mid.cpu.regs 9 = lastAddr lane) (offset : RV32Word.load mid.data (top + 76) = 0) :
     let regs := LoopReadStart.registers mid.cpu.regs mid.data
     let data := LoopReadStart.saved mid.cpu.regs mid.data
     RV32Memory.run fetch allowed 14 mid = some ⟨⟨0x6006495c, regs⟩, data⟩ ∧
       Frame.Represents data input ∧ regs 2 = top ∧ regs 8 = 0 ∧ regs 19 = lastAddr lane := by
-  obtain ⟨pc, rep, stack, ptr, _, _, _, _, _, _, _, _, _, _, offset, _⟩ := ready
-  dsimp only at offset
   have step := LoopReadStart.run code runtime allowed mid.cpu.regs mid.data (by rw [stack]; exact access)
   rw [← pc] at step
   refine ⟨step, ?_, stack, ?_, ?_⟩
@@ -62,6 +62,17 @@ theorem start {profile : ShortAbsorb.Profile} {fetch : Fetch} (code : LoopReadSt
   · change mid.cpu.regs 9 + RV32Word.load mid.data (mid.cpu.regs 2 + 76) = _
     rw [stack, offset, UInt32.add_zero]; exact ptr
 
+theorem start {profile : ShortAbsorb.Profile} {fetch : Fetch} (code : LoopReadStart.Code fetch)
+    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {allowed : RV32Memory.Writable}
+    {top lane : UInt32} (access : LoopReadStart.Access allowed top) (apart : LaneSweep.Apart top)
+    {input : Buf} {mid : RV32Memory.Machine} (ready : LoopEntry.Ready profile top lane input mid) :
+    let regs := LoopReadStart.registers mid.cpu.regs mid.data
+    let data := LoopReadStart.saved mid.cpu.regs mid.data
+    RV32Memory.run fetch allowed 14 mid = some ⟨⟨0x6006495c, regs⟩, data⟩ ∧
+      Frame.Represents data input ∧ regs 2 = top ∧ regs 8 = 0 ∧ regs 19 = lastAddr lane := by
+  obtain ⟨pc, rep, stack, ptr, _, _, _, _, _, _, _, _, _, _, offset, _⟩ := ready
+  exact openWindow code runtime access apart pc rep stack ptr offset
+
 theorem reversed_offset : lastAddr 16 + (0 - 7) = Wipe.base + 128 ∧
     lastAddr 16 + (0 + 7) ≠ Wipe.base + 128 := by decide
 
@@ -71,4 +82,5 @@ end LeanKey.Machine.LoopWindow
 #print axioms LeanKey.Machine.LoopWindow.read
 #print axioms LeanKey.Machine.LoopWindow.access
 #print axioms LeanKey.Machine.LoopWindow.start
+#print axioms LeanKey.Machine.LoopWindow.openWindow
 #print axioms LeanKey.Machine.LoopWindow.reversed_offset

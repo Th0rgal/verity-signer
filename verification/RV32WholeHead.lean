@@ -87,9 +87,9 @@ theorem advance {fetch : Fetch} (state : WholeState.Code fetch) (gate : InputGat
     {block : Fin 5} {origin : Machine} {buf : Buf} (pc : origin.cpu.pc = 0x600640ee)
     (args : WholeCall.Args origin.cpu.regs (WholeRead.offset block)) (stack : origin.cpu.regs 2 = 0x611fff30)
     (rep : Frame.Represents origin.data buf) :
-    ∃ final, RV32Memory.run fetch Frame.sampleRam 157 origin = some final ∧ Read block origin buf final := by
+    ∃ final, RV32Memory.run fetch LeafSeed.inner 157 origin = some final ∧ Read block origin buf final := by
   have position : XorFrame.sp origin.cpu.regs = 0x611ffe80 := by rw [XorFrame.sp, stack]; rfl
-  have space : FirstLane.Space Frame.sampleRam origin.cpu.regs := by
+  have space : FirstLane.Space LeafSeed.inner origin.cpu.regs := by
     unfold FirstLane.Space XorFrame.Accessible
     rw [position]
     refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, ?_⟩
@@ -97,11 +97,11 @@ theorem advance {fetch : Fetch} (state : WholeState.Code fetch) (gate : InputGat
     rw [UInt32.le_iff_toNat_le, UInt32.toNat_add]
     change off.toNat < 176 at small
     simp only [Wipe.limit, UInt32.reduceToNat]; omega
-  have safe : ∀ part ∈ LaneSweep.parts, LaneSweep.Safe Frame.sampleRam (XorFrame.sp origin.cpu.regs) part := by
+  have safe : ∀ part ∈ LaneSweep.parts, LaneSweep.Safe LeafSeed.inner (XorFrame.sp origin.cpu.regs) part := by
     rw [position]; simp only [LaneSweep.parts, List.forall_mem_cons]; decide +kernel
-  have access : InputGate.Access Frame.sampleRam (XorFrame.sp origin.cpu.regs) := by
+  have access : InputGate.Access LeafSeed.inner (XorFrame.sp origin.cpu.regs) := by
     rw [position]; unfold InputGate.Access; decide +kernel
-  have permits := Frame.stack_witness.2.2.1
+  have permits := LeafSeed.region.1
   obtain ⟨start, represented, packed, _⟩ := WholeState.run state runtime permits origin.cpu.regs origin.data buf
     rep args.2.2.2.2.2.2.1 args.2.2.2.2.2.2.2 space safe
   rw [← pc] at start
@@ -117,7 +117,7 @@ def Reached (regs : Frame.Regs) (input : Buf) (final : Machine) :=
 theorem first {fetch : Fetch} (state : WholeState.Code fetch) (gate : InputGate.Code fetch)
     (code : Code fetch) (load : WholeRead.Code fetch 0) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
     {regs input origin} (ready : WholeCall.Ready regs input origin) :
-    ∃ final, RV32Memory.run fetch Frame.sampleRam 157 origin = some final ∧ Reached regs input final := by
+    ∃ final, RV32Memory.run fetch LeafSeed.inner 157 origin = some final ∧ Reached regs input final := by
   obtain ⟨caller, entry, rep, mem, _⟩ := ready.origin
   obtain ⟨final, ran, read⟩ := advance state gate code load runtime (block := 0) ready.pc ready.args ready.stack rep
   exact ⟨final, ran, origin, caller, ready, entry, mem, read⟩

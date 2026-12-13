@@ -60,6 +60,12 @@ if __name__ == '__main__':
         (0x600645ca, 0x600645d6), (0x600645fa, 0x600645fc), (0x600645fe, 0x6006460a),
         (0x6006462e, 0x60064630), (0x60064632, 0x6006465c)], include_until=0x60064680)
     check_block(xor_pc, xor_image, 'WholeXor', [(0x60064680, 0x60064684)])
+    check_block(xor_pc, xor_image, 'FullFirst', [
+        (0x60064ad4, 0x60064b08), (0x60064caa, 0x60064cda), (0x60064b12, 0x60064b44)])
+    check_block(xor_pc, xor_image, 'FullLast', [
+        (0x60064ce4, 0x60064d12), (0x60064b4e, 0x60064b7e), (0x60064d1e, 0x60064d4c),
+        (0x60064b8a, 0x60064bb0)])
+    check_block(xor_pc, xor_image, 'FullPack', [(0x60064d4e, 0x60064da4), (0x60064dac, 0x60064db2)])
     check_block(base, image, 'WholeResume', [(0x600657ae, 0x600657b8)], 'RoundsCode')
     check_block(base, image, 'WholeResume', [(0x600657b8, 0x600657ca)], 'BackCode')
     check_block(base, image, 'WholeResume', [(0x600657ca, 0x600657e0)], 'FinalCode')
