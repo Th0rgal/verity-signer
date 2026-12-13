@@ -1,5 +1,7 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "James-indexed": "tree-profile Wots and Chain proofs; LevelsCall; levels-profile LevelsSetup and LevelsAddressCall; parent-profile LoopInMiddle",
+  "Herschel-indexed": "tree-profile indexed sponge and LevelsFrame; levels-profile ParentSetup and ParentBack; parent-profile ParentPartial",
   "James-leaves-back": "long-profile/verification/RV32LeavesBack.lean",
   "Herschel-leaves-pop": "long-profile/verification/RV32LeavesPop.lean",
   "James-residual-entry": "long-profile/verification/RV32ResidualEntry.lean",

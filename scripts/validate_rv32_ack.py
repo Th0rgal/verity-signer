@@ -197,7 +197,7 @@ theorem linkedWipe : entry = {pc} ∧ image = {list(code)} := by decide +kernel
 def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=False,
                extended_mutant=None, *, keygen_pc, keygen_code, address_pc, address_code, seal_pc,
                seal_code, sign_pc, sponge_pc, sponge_code, memset_pc, memset_code,
-               xor_pc, xor_code, rounds_pc, rounds_code, round_tables, leaves_pc, leaves_code,
+               xor_pc, xor_code, rounds_pc, rounds_code, round_tables, leaves_pc, leaves_code, levels_pc, levels_code,
                wots_pc, wots_code, chain_pc, chain_code, bridge=False):
     extended = not mutant or extended_mutant is not None
     imports = ('import verification.RV32KeygenFrame\nimport verification.RV32KeygenInit\n'
@@ -212,7 +212,8 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32WotsComplete\nimport verification.RV32LeafDigest\n'
+        imports += 'import verification.RV32WotsComplete\nimport verification.RV32LeafBody\n'
+        imports += 'import verification.RV32LevelsEntry\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -225,6 +226,7 @@ def linkedAddress : List (List UInt8) := {chunks(address_code)}
 def linkedKeygen : List (List UInt8) := {chunks(keygen_code)}
 def linkedSponge : List (List UInt8) := {chunks(sponge_code)}
 def linkedLeaves : List (List UInt8) := {chunks(leaves_code)}
+def linkedLevels : List (List UInt8) := {chunks(levels_code)}
 def linkedWots : List (List UInt8) := {chunks(wots_code)}
 def linkedChain : List (List UInt8) := {chunks(chain_code)}
 def linkedXor : List (List UInt8) := {chunks(xor_code)}
@@ -245,6 +247,9 @@ def witness : Fetch := fun addr =>
   else if {sponge_pc} ≤ addr ∧ addr < {sponge_pc + len(sponge_code)} then
     let offset := (addr - {sponge_pc}).toNat
     (linkedSponge[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
+  else if {levels_pc} ≤ addr ∧ addr < {levels_pc + len(levels_code)} then
+    let offset := (addr - {levels_pc}).toNat
+    (linkedLevels[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
   else if {leaves_pc} ≤ addr ∧ addr < {leaves_pc + len(leaves_code)} then
     let offset := (addr - {leaves_pc}).toNat
     (linkedLeaves[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
@@ -352,6 +357,8 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
         certificates['SqueezeResume'] = ('SqueezeCycle.ResumeCode witness', 'decide +kernel')
         certificates['SqueezeFinish'] = ('fetchInst witness 0x60065952 = some (.compact .add 20 0 18)', 'decide +kernel')
         certificates['leavesAddress'] = ('LeavesSetup.CallCode witness', 'decide +kernel')
+        certificates['LevelsCall'] = ('LevelsCall.Code witness', 'decide +kernel')
+        certificates['LevelsFrame'] = ('LevelsFrame.Code witness', 'decide +kernel')
         certificates['LeafCopies'] = ('∀ index : Fin 32, LeafCopy.Code witness index', 'decide +kernel')
         certificates['LeafPublicCopies'] = ('∀ index : Fin 40, LeafPublicCopy.Code witness index', 'decide +kernel')
         certificates['WotsSave'] = ('WotsHead.SaveCode witness', 'decide +kernel')
@@ -392,7 +399,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
         for site in ('SeedSponge', 'SecondAddress', 'WotsChains', 'ThirdAddress'):
             certificates[f'Leaf{site}'] = (f'LeafCalls.{site}.Code witness', 'decide +kernel')
         for name in ('SqueezeSetup', 'SqueezeRead', 'SqueezeLast', 'SqueezePack', 'SqueezeTail', 'SpongeReturn',
-                     'LeavesCall', 'LeavesFrame', 'LeavesSetup', 'LeafHashCall', 'WotsFrame', 'WotsMode', 'WotsIndex', 'WotsHead'):
+                     'LeavesCall', 'LeavesFrame', 'LeavesSetup', 'LeavesBack', 'LeavesPop', 'LeafHashCall', 'WotsFrame', 'WotsMode', 'WotsIndex', 'WotsHead'):
             certificates[name] = (f'{name}.Code witness', 'decide +kernel')
         certificates['RhoFirst'] = ('RhoByte.First witness', 'decide +kernel')
         for site, (_, _, name) in enumerate(RHO_LAYOUT_RANGES, start=1):
@@ -722,7 +729,7 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM Frame.sampleRam steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        LeafDigest.Returned regs input final ∨
+        LevelsEntry.Ready regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   obtain ⟨layout, outside⟩ := SpongeScope.witness regs top
@@ -741,55 +748,26 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
   rcases decision with ⟨authorized, returned⟩ | denied
   · have code : LeavesEntry.Code witness := ⟨linked_LeavesCall, linked_LeavesFrame, linked_LeavesSetup,
       linked_leavesAddress, linkedFirstBlock.keygen.address⟩
-    obtain ⟨final, body, done⟩ := LeavesEntry.advance code Frame.stack_witness.2.2.1
-      (LeavesEntry.witness regs top) returned
-    obtain ⟨last, seed, ready⟩ := LeafSeed.advance ⟨linked_LeafCopies, linked_LeafSeedSponge, linkedFirstBlock⟩ top done
-    have throughSeed := (RV32Memory.run_append body 3034).trans seed
-    have start := (RV32Memory.mapped_append ran (615 + 3034)).trans (RV32Memory.lift_mapped throughSeed linkedROM)
     obtain ⟨writable, rho, iota, widen⟩ := LeafSeed.region
     have second := linkedSpace LeafSeed.space.1 rfl (.inr (.inl rfl)) widen protectedBytes
-    obtain ⟨cost, out, spongeRun, result⟩ := linkedShortSponge second writable rho iota (LeafSeed.project ready) (by decide)
-    obtain ⟨returned, full, finished⟩ := LeafSeed.resume linked_SpongeReturn protectedBytes ready spongeRun result
-    have expanded := (RV32Memory.mapped_append start (cost + 16)).trans full
-    obtain ⟨caller, setup, atChains⟩ := LeafChains.enter linked_LeafSecondAddress linkedFirstBlock.keygen.address
-      linked_LeafWotsChains Frame.stack_witness.2.2.1 (LeavesEntry.witness regs top) finished
-    obtain ⟨entry, frame, live⟩ := WotsEntry.enter linked_WotsFrame linked_WotsMode linkedFirstBlock.clear.runtime top atChains
-    have chains := (RV32Memory.run_append setup 34).trans frame
-    obtain ⟨head, headRun, firstByte⟩ := WotsHead.advance linked_WotsIndex linked_WotsHead linked_WotsSave
-      linkedFirstBlock.clear.runtime live
-    have throughHead := (RV32Memory.run_append chains 57).trans headRun
-    obtain ⟨window, invokeRun, invoked⟩ := WotsWindow.invoke linked_WotsSpills linked_WotsPointers linked_WotsLast
-      linked_WotsInvoke linkedFirstBlock.clear.runtime firstByte
-    have throughCall := (RV32Memory.run_append throughHead 356).trans invokeRun
+    have short : LeafExpand.Short witness linkedROM := fun ready =>
+      linkedShortSponge second writable rho iota ready (by decide)
     have inner : ChainLoop.InnerRun witness linkedROM := by
       intro outer index caller origin ready
-      obtain ⟨writable, rho, iota, widen⟩ := ChainLoop.region
-      have third := linkedSpace ChainLoop.space.1 rfl (.inr (.inr rfl)) widen protectedBytes
-      exact linkedShortSponge third writable rho iota (ChainLoop.project ready) (by decide)
+      obtain ⟨can, safeRho, safeIota, inc⟩ := ChainLoop.region
+      have third := linkedSpace ChainLoop.space.1 rfl (.inr (.inr rfl)) inc protectedBytes
+      exact linkedShortSponge third can safeRho safeIota (ChainLoop.project ready) (by decide)
     have fullCode : ChainLoop.Code witness := ⟨linkedFirstBlock, linked_ChainWord, linked_ChainCall,
       linked_ChainBack, linked_ChainReturn, linked_SpongeReturn⟩
-    obtain ⟨cycles, result, hashRun, outcome⟩ := ChainLoop.refines linked_ChainFrame linked_ChainSetup
-      fullCode inner protectedBytes (ChainEntry.first invoked)
-    have returned := ChainResume.first invoked outcome
-    have started := (RV32Memory.mapped_append expanded (577 + 34 + 57 + 356)).trans
-      (RV32Memory.lift_mapped throughCall linkedROM)
-    have hashed := (RV32Memory.mapped_append started cycles).trans hashRun
-    obtain ⟨next, copied, done⟩ := WotsBack.advance ⟨linked_BackHead, linked_BackSlots, linked_BackRegs,
-      linked_BackLast⟩ linkedFirstBlock.clear.runtime returned
-    have entered := (RV32Memory.mapped_append hashed 340).trans (RV32Memory.lift_mapped copied linkedROM)
     have chain : WotsRepeat.Chain witness linkedROM := fun args =>
       ChainLoop.refines linked_ChainFrame linked_ChainSetup fullCode inner protectedBytes args
-    have cyclesCode : WotsCycle.Code witness := ⟨linked_NextSetup,
-      ⟨linked_NextIndex, linked_GuardHead, linked_Guards, linked_GuardTail, linked_NextCall⟩,
-      linked_WotsExit, linked_WotsPop⟩
-    obtain ⟨more, leaf, repeated, ready⟩ := WotsComplete.run cyclesCode linked_WotsPut
-      linkedFirstBlock.clear.runtime chain top done
-    have completed := (RV32Memory.mapped_append entered more).trans repeated
-    obtain ⟨last, reached, atHash⟩ := LeafFinal.advance ⟨linked_LeafThirdAddress,
-      linkedFirstBlock.keygen.address, linked_LeafPublicCopies, linked_LeafHashCall⟩
-      linkedFirstBlock.clear.runtime top ready
-    obtain ⟨origin, clear, atXor⟩ := WholeCall.enter linkedFirstBlock.clear linked_WholeGate linked_WholeInvoke top atHash
-    have whole := (RV32Memory.run_append reached 2456).trans clear
+    have wots : WotsComplete.Code witness := ⟨linked_WotsFrame, linked_WotsMode, linked_WotsIndex,
+      linked_WotsHead, linked_WotsSave, linked_WotsSpills, linked_WotsPointers, linked_WotsLast,
+      linked_WotsInvoke, ⟨linked_BackHead, linked_BackSlots, linked_BackRegs, linked_BackLast⟩,
+      ⟨linked_NextSetup, ⟨linked_NextIndex, linked_GuardHead, linked_Guards, linked_GuardTail, linked_NextCall⟩,
+        linked_WotsExit, linked_WotsPop⟩, linked_WotsPut⟩
+    have publicChains : LeafValues.Chains witness linkedROM regs := fun entry =>
+      WotsComplete.call wots linkedFirstBlock.clear.runtime chain top entry
     have loop : FullLoop.Code witness := ⟨linked_LoopReadStart, linked_LoopByte, linked_LoopReadGate,
       linked_FullFirst, linked_FullLast, linked_FullPack, linked_LoopXor, linked_LoopStores,
       linked_LoopBack, linkedFirstBlock.clear.runtime⟩
@@ -797,11 +775,6 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
       linked_inputGate, linked_WholeHead, linked_WholeRead 0, ⟨linked_WholeEarly, linked_WholeLate,
       linked_WholeXor, linked_LaneXor, linkedFirstBlock.clear.runtime⟩, linked_WriteLane, linked_WriteShifts,
       linked_LoopGate, linked_LoopSetup, loop, linked_LoopReturn⟩
-    obtain ⟨count, partialEntry, blocks, result⟩ := FullBlocks.first ⟨block, linked_WholeRoundsCode,
-      linkedSqueeze.restart, linked_WholeBackCode, linked_WholeInvoke, linked_WholeFinalCode⟩ second atXor
-    have hashing := (RV32Memory.mapped_append completed (1303 + 2456)).trans (RV32Memory.lift_mapped whole linkedROM)
-    have through := (RV32Memory.mapped_append hashing count).trans
-      (RV32Memory.mappedRun_widen widen protectedBytes blocks)
     have residual : ResidualReturn.Code witness := ⟨⟨⟨block.state,
       ⟨linked_inputGate, linked_inputLoad, linked_second.1, linked_third.1, linked_third.2.2.1,
         linked_fourth.1, linked_fifth.1⟩,
@@ -810,9 +783,19 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
       linked_LaneXor, block.write, block.shifts⟩, block.gate, block.setup,
       ⟨loop.header, loop.loads, loop.gate, ⟨linked_LoopInFirst, linked_LoopInMiddle, linked_LoopInLast,
         linked_LoopZero, linked_LoopPack, loop.xorBlock, loop.runtime⟩, loop.stores, loop.back⟩, block.ret⟩
-    obtain ⟨remaining, final, digest, returned⟩ := LeafDigest.advance residual linked_roundsCall
-      linkedSqueeze linked_SpongeReturn second protectedBytes top result
-    exact ⟨_, final, (RV32Memory.mapped_append through remaining).trans digest, .inl ⟨authorized, returned⟩⟩
+    have digest : LeafBody.Digest witness linkedROM := fun entry =>
+      LeafDigest.run linkedFirstBlock.clear linked_WholeGate linked_WholeInvoke ⟨block, linked_WholeRoundsCode,
+        linkedSqueeze.restart, linked_WholeBackCode, linked_WholeInvoke, linked_WholeFinalCode⟩ residual
+        linked_roundsCall linkedSqueeze linked_SpongeReturn second protectedBytes entry
+    have body : LeavesLoop.Body witness linkedROM := LeafBody.run code
+      ⟨linked_LeafCopies, linked_LeafSeedSponge, linkedFirstBlock⟩ short
+      linked_SpongeReturn protectedBytes linked_LeafSecondAddress linked_LeafWotsChains top publicChains
+      ⟨linked_LeafThirdAddress, linkedFirstBlock.keygen.address, linked_LeafPublicCopies, linked_LeafHashCall⟩ digest
+    obtain ⟨cost, final, leaves, result⟩ := LeavesAll.run code linked_LeavesBack linked_LeavesPop body top returned
+    obtain ⟨next, setup, ready⟩ := LevelsEntry.advance linked_LevelsCall linked_LevelsFrame top result
+    have constructed := (RV32Memory.mapped_append ran cost).trans leaves
+    exact ⟨_, next, (RV32Memory.mapped_append constructed 28).trans (RV32Memory.lift_mapped setup linkedROM),
+      .inl ⟨authorized, ready⟩⟩
   · exact ⟨steps, mid, ran, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {profile : ShortAbsorb.Profile} {allowed : RV32Memory.Writable} {regs : Frame.Regs}
@@ -927,7 +910,10 @@ def main():
     chain_digest, chain_pc, _, chain_code = extract(args.elf, 'l_LeanKey_Fast_chainF___redArg', 0xf6)
     if chain_digest != digest or chain_pc != 0x60065976:
         raise SystemExit('unexpected chainF mapping or ELF changed between extractions')
-    keygen_prefix = keygen_body[:0x60070df0 - keygen_pc]
+    levels_digest, levels_pc, _, levels_code = extract(args.elf, 'l_LeanKey_Fast_levelsF', 0x858, binding='LOCAL')
+    if levels_digest != digest or levels_pc != 0x600695ca:
+        raise SystemExit('unexpected levelsF mapping or ELF changed between extractions')
+    keygen_prefix = keygen_body[:0x60070e06 - keygen_pc]
     xor_prefix = xor_body[:0x60064dd4 - xor_pc]
     rounds_prefix = rounds_body[:PERMUTATION_RANGES[-1][1] - rounds_pc]
     rom_digest, rom_pc, rom_offset, round_tables = extract_readonly(args.elf, 0x60074354, 176)
@@ -936,6 +922,7 @@ def main():
     print(f'Round tables PC={rom_pc:#x} file={rom_offset:#x} bytes={round_tables.hex()}')
     keygen = dict(xor_pc=xor_pc, xor_code=xor_prefix, rounds_pc=rounds_pc, rounds_code=rounds_prefix,
                   round_tables=round_tables, leaves_pc=leaves_pc, leaves_code=leaves_code,
+                  levels_pc=levels_pc, levels_code=levels_code,
                   wots_pc=wots_pc, wots_code=wots_code,
                   chain_pc=chain_pc, chain_code=chain_code,
                   keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,

@@ -64,16 +64,16 @@ theorem saved {before after : RV32Memory.Bytes} (prior : WotsSpills.Saved before
   · simpa only [show (0 : Fin 4).val.toUInt32 = 0 by rfl, UInt32.add_zero] using fits pos 0
   all_goals first | exact fits pos 1 | exact fits pos 2 | exact fits pos 3
 
-def Ready (regs : Frame.Regs) (input : Buf) (final : Machine) :=
+def Ready (regs : Frame.Regs) (input : Buf) (origin : Machine) (final : Machine) :=
   final.cpu.pc = 0x6006649a ∧ final.cpu.regs 2 = 0x611fff00 ∧ final.cpu.regs 18 = Wipe.base ∧
   final.cpu.regs 20 = 0 ∧ final.cpu.regs 23 = Wipe.base + 3257 ∧ WotsWindow.Pointers final.cpu.regs 7 ∧
   WotsSpills.Saved final.data 9 ∧ Frame.Represents final.data (LaneResume.snapshot final.data) ∧
-  LeavesEntry.afterChains (wotsChains (copyLoop (LaneResume.snapshot final.data) 740 3240 18 1) false 1) = keygenF input ∧
-  ∃ prior, WotsEntry.Ready regs input prior ∧ ∀ addr, 0x611fff48 ≤ addr → final.data addr = prior.data addr
+  wotsChains (copyLoop (LaneResume.snapshot final.data) 740 3240 18 1) false 1 = wotsChains input false 0 ∧
+  ∃ prior, WotsEntry.Ready regs input origin prior ∧ ∀ addr, 0x611fff48 ≤ addr → final.data addr = prior.data addr
 
 theorem advance {fetch : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
-    {regs : Frame.Regs} {mid : Machine} {input : Buf} (returned : ChainResume.Returned regs input mid) :
-    ∃ final, RV32Memory.run fetch Frame.sampleRam 22 mid = some final ∧ Ready regs input final := by
+    {regs : Frame.Regs} {origin : Machine} {mid : Machine} {input : Buf} (returned : ChainResume.Returned regs input origin mid) :
+    ∃ final, RV32Memory.run fetch Frame.sampleRam 22 mid = some final ∧ Ready regs input origin final := by
   obtain ⟨pc, ptr, top, rep, source, caller, entered, abi, above⟩ := returned
   obtain ⟨_, _, _, _, _, _, _, _, base, index, last, pointers, _, _, start, window, high⟩ := entered
   obtain ⟨_, _, _, _, _, slots, _, _, prior, ready, intact⟩ := window

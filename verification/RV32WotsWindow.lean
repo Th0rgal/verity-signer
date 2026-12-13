@@ -39,12 +39,12 @@ def Window (input : Buf) (start : Machine) (count : Nat) (final : Machine) :=
   final.cpu.pc = 0x60066328 + 38 * count.toUInt32 ∧ final.cpu.regs 2 = 0x611fff00 ∧
   final.cpu.regs 9 = 3266 ∧ final.cpu.regs 18 = Wipe.base ∧ final.cpu.regs 20 = 0 ∧
   Pointers final.cpu.regs count ∧ Frame.Represents final.data (LaneResume.snapshot final.data) ∧
-  WotsHead.afterLoad (copyLoop (LaneResume.snapshot final.data) 3240 740 18 (10 + count.toUInt32)) = keygenF input ∧
+  WotsHead.afterLoad (copyLoop (LaneResume.snapshot final.data) 3240 740 18 (10 + count.toUInt32)) = wotsChains input false 0 ∧
   ∀ addr, Wipe.limit ≤ addr → final.data addr = start.data addr
 
 theorem advance {fetch : Fetch} (code : ∀ idx : Fin 7, Code fetch idx)
-    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {regs : Frame.Regs} {mid : Machine} {input : Buf}
-    (ready : WotsSpills.Ready regs input 9 mid) (count : Nat) (bound : count ≤ 7) :
+    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {regs : Frame.Regs} {origin : Machine} {mid : Machine} {input : Buf}
+    (ready : WotsSpills.Ready regs input origin 9 mid) (count : Nat) (bound : count ≤ 7) :
     ∃ final, RV32Memory.run fetch Frame.sampleRam (20 * count) mid = some final ∧ Window input mid count final := by
   induction count with
   | zero =>
@@ -79,20 +79,20 @@ theorem advance {fetch : Fetch} (code : ∀ idx : Fin 7, Code fetch idx)
       change RV32Memory.put _ _ _ address = _
       rw [RV32Memory.put, ite_eq_right (Ne.symm (UInt32.ne_of_lt (UInt32.lt_of_lt_of_le below above))), high address above]
 
-def Ready (regs : Frame.Regs) (input : Buf) (final : Machine) :=
+def Ready (regs : Frame.Regs) (input : Buf) (origin : Machine) (final : Machine) :=
   final.cpu.pc = 0x60065976 ∧ final.cpu.regs 1 = 0x6006646e ∧ final.cpu.regs 2 = 0x611fff00 ∧
   final.cpu.regs 10 = 700 ∧ final.cpu.regs 11 = 58 ∧ final.cpu.regs 12 = Wipe.base ∧
   final.cpu.regs 13 = 0 ∧ final.cpu.regs 14 = 15 ∧ final.cpu.regs 18 = Wipe.base ∧
   final.cpu.regs 20 = 0 ∧ final.cpu.regs 23 = Wipe.base + 3257 ∧ Pointers final.cpu.regs 7 ∧
   Frame.Represents final.data (LaneResume.snapshot final.data) ∧
-  WotsHead.afterLoad (LaneResume.snapshot final.data) = keygenF input ∧
-  ∃ start, WotsSpills.Ready regs input 9 start ∧ ∀ addr, Wipe.limit ≤ addr → final.data addr = start.data addr
+  WotsHead.afterLoad (LaneResume.snapshot final.data) = wotsChains input false 0 ∧
+  ∃ start, WotsSpills.Ready regs input origin 9 start ∧ ∀ addr, Wipe.limit ≤ addr → final.data addr = start.data addr
 
 theorem invoke {fetch : Fetch} (spills : ∀ idx : Fin 9, WotsLoad.Code fetch idx)
     (code : ∀ idx : Fin 7, Code fetch idx) (last : FinalCode fetch) (call : WotsInvoke.Code fetch)
-    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {regs : Frame.Regs} {mid : Machine} {input : Buf}
-    (ready : WotsHead.Ready regs input mid) :
-    ∃ final, RV32Memory.run fetch Frame.sampleRam 356 mid = some final ∧ Ready regs input final := by
+    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {regs : Frame.Regs} {origin : Machine} {mid : Machine} {input : Buf}
+    (ready : WotsHead.Ready regs input origin mid) :
+    ∃ final, RV32Memory.run fetch Frame.sampleRam 356 mid = some final ∧ Ready regs input origin final := by
   obtain ⟨start, stackRun, stackReady⟩ := WotsSpills.advance spills runtime ready 9 (by decide)
   obtain ⟨prior, ran, here, top, off, base, index, saved, rep, source, high⟩ :=
     advance code runtime stackReady 7 (by decide)

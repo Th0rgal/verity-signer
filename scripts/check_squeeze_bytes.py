@@ -84,6 +84,11 @@ if __name__ == '__main__':
     if key_digest != digest:
         raise ValueError('ELF changed during keygen extraction')
     check_block(base, image, 'LeavesCall', [(0x60070dd8, 0x60070df0)])
+    check_block(base, image, 'LevelsCall', [(0x60070df0, 0x60070e06)])
+    levels_digest, base, _, image = extract(DEFAULT, 'l_LeanKey_Fast_levelsF', 0x858, binding='LOCAL')
+    if levels_digest != digest:
+        raise ValueError('ELF changed during levels extraction')
+    check_block(base, image, 'LevelsFrame', [(0x600695ca, 0x600695f4)])
     leaf_digest, base, _, image = extract(DEFAULT, 'l_LeanKey_Fast_leavesF', 0xa18, binding='LOCAL')
     if leaf_digest != digest:
         raise ValueError('ELF changed during leaves extraction')
@@ -97,6 +102,8 @@ if __name__ == '__main__':
     check_block(base, image, 'LeafCalls', [(0x6006a2e2, 0x6006a2f6)], 'ThirdAddress.Code')
     check_block(base, image, 'LeafPublicCopy', [(0x6006a2f6, 0x6006a7fa)])
     check_block(base, image, 'LeafHashCall', [(0x6006a7fa, 0x6006a814)])
+    check_block(base, image, 'LeavesBack', [(0x6006a814, 0x6006a81c)])
+    check_block(base, image, 'LeavesPop', [(0x6006a81c, 0x6006a83a)])
     wots_digest, base, _, image = extract(DEFAULT, 'l_LeanKey_Fast_wotsChains', 0xd1c, binding='LOCAL')
     if wots_digest != digest:
         raise ValueError('ELF changed during wotsChains extraction')

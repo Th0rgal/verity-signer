@@ -14,16 +14,16 @@ structure Code (fetch : Fetch) : Prop where
   regs : ∀ idx, WotsBackRegs.Code fetch idx
   last : WotsBackRegs.LastCode fetch
 
-def Ready (regs : Frame.Regs) (input : Buf) (final : Machine) :=
+def Ready (regs : Frame.Regs) (input : Buf) (origin : Machine) (final : Machine) :=
   final.cpu.pc = 0x600666f8 ∧ final.cpu.regs 2 = 0x611fff00 ∧ final.cpu.regs 18 = Wipe.base ∧
   final.cpu.regs 19 = 1 ∧ final.cpu.regs 20 = 0 ∧ WotsSpills.Saved final.data 9 ∧
   Frame.Represents final.data (LaneResume.snapshot final.data) ∧
-  LeavesEntry.afterChains (wotsChains (LaneResume.snapshot final.data) false 1) = keygenF input ∧
-  ∃ prior, WotsEntry.Ready regs input prior ∧ ∀ addr, 0x611fff48 ≤ addr → final.data addr = prior.data addr
+  wotsChains (LaneResume.snapshot final.data) false 1 = wotsChains input false 0 ∧
+  ∃ prior, WotsEntry.Ready regs input origin prior ∧ ∀ addr, 0x611fff48 ≤ addr → final.data addr = prior.data addr
 
 theorem advance {fetch : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
-    {regs : Frame.Regs} {mid : Machine} {input : Buf} (returned : ChainResume.Returned regs input mid) :
-    ∃ final, RV32Memory.run fetch Frame.sampleRam 340 mid = some final ∧ Ready regs input final := by
+    {regs : Frame.Regs} {origin : Machine} {mid : Machine} {input : Buf} (returned : ChainResume.Returned regs input origin mid) :
+    ∃ final, RV32Memory.run fetch Frame.sampleRam 340 mid = some final ∧ Ready regs input origin final := by
   obtain ⟨first, ran, pc, top, base, index, last, pointers, saved, rep, source, prior, ready, high⟩ :=
     WotsBackHead.advance code.head runtime returned
   obtain ⟨live, data, buf, slots, kept, above, represented, remaining⟩ := WotsBackSlots.run code.slots runtime

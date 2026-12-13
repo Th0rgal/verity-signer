@@ -38,8 +38,8 @@ private theorem layout : ∀ idx : Fin 12, let n := idx.val.toUInt32
       Frame.sampleRam (Wipe.base + next) = true ∧ next.toNat < arena := by decide +kernel
 
 theorem advance {fetch : Fetch} (code : ∀ idx, WotsGuard.Code fetch idx)
-    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {regs input index start}
-    (head : WotsGuardHead.Ready regs input index start) (count : Nat) (bound : count ≤ 12) :
+    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {regs input origin index start}
+    (head : WotsGuardHead.Ready regs input origin index start) (count : Nat) (bound : count ≤ 12) :
     ∃ mid, RV32Memory.run fetch Frame.sampleRam (cost count) start = some mid ∧ Live start index count mid := by
   induction count with
   | zero =>

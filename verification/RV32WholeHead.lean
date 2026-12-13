@@ -109,22 +109,8 @@ theorem advance {fetch : Fetch} (state : WholeState.Code fetch) (gate : InputGat
     (flow args buf) represented packed
   exact ⟨_, (RV32Memory.run_append start 22).trans body, rfl, same, values, byte, rfl, rfl⟩
 
-def Reached (regs : Frame.Regs) (input : Buf) (final : Machine) :=
-  ∃ origin caller, WholeCall.Ready regs input origin ∧ LeafFinal.Entered regs input caller ∧
-    origin.data = SpongeClear.cleared caller.cpu.regs caller.data ∧
-    Read 0 origin (zeroF (LaneResume.snapshot caller.data) 0) final
-
-theorem first {fetch : Fetch} (state : WholeState.Code fetch) (gate : InputGate.Code fetch)
-    (code : Code fetch) (load : WholeRead.Code fetch 0) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
-    {regs input origin} (ready : WholeCall.Ready regs input origin) :
-    ∃ final, RV32Memory.run fetch LeafSeed.inner 157 origin = some final ∧ Reached regs input final := by
-  obtain ⟨caller, entry, rep, mem, _⟩ := ready.origin
-  obtain ⟨final, ran, read⟩ := advance state gate code load runtime (block := 0) ready.pc ready.args ready.stack rep
-  exact ⟨final, ran, origin, caller, ready, entry, mem, read⟩
-
 end LeanKey.Machine.WholeHead
 
 #print axioms LeanKey.Machine.WholeHead.flow
 #print axioms LeanKey.Machine.WholeHead.run
 #print axioms LeanKey.Machine.WholeHead.advance
-#print axioms LeanKey.Machine.WholeHead.first

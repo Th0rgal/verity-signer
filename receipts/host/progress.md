@@ -988,6 +988,17 @@ input. The slice proof uses cancellation, not classical choice. The linked
 dispatcher reaches `0x6006a814` with the exact arena after the leaf sponge,
 including `[28648,28666)`. This is not a complete keygen or silicon result.
 
+### 2026-12-13: all public leaves and levels entry
+
+Fresh `bash scripts/check_upstream.sh --rv32`: 982 printed axiom reports,
+2,399 instruction mutations refuted. Same RAM-only layout and pins.
+`linkedDispatch` now supplies the indexed address, expansion, WOTS chains
+and digest executions to `LeavesLoop.run`. For an authorized request it
+reaches `0x60070df0` after 1,024 leaves, then `0x600695f4` after the
+28-instruction call and frame setup. The represented arena agrees with
+`leavesF` including `[28648,47080)`. No parent execution, silicon result
+or hardware timing is claimed by this checkpoint.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

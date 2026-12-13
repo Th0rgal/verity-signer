@@ -25,10 +25,10 @@ abbrev top : UInt32 := 0x611fff00
 def slot (index : UInt32) := 3240 + 18 * index
 def delta (index : UInt32) := 18 * (index - 1)
 
-def Origin (regs : Frame.Regs) (input : Buf) (data : RV32Memory.Bytes) :=
-  ∃ prior, WotsEntry.Ready regs input prior ∧ ∀ addr, top + 76 ≤ addr → data addr = prior.data addr
+def Origin (regs : Frame.Regs) (input : Buf) (origin : Machine) (data : RV32Memory.Bytes) :=
+  ∃ prior, WotsEntry.Ready regs input origin prior ∧ ∀ addr, top + 76 ≤ addr → data addr = prior.data addr
 
-structure Head (regs : Frame.Regs) (input : Buf) (index : UInt32) (s : Machine) : Prop where
+structure Head (regs : Frame.Regs) (input : Buf) (origin : Machine) (index : UInt32) (s : Machine) : Prop where
   pc : s.cpu.pc = 0x60066726
   first : 1 ≤ index
   active : index < 36
@@ -40,12 +40,12 @@ structure Head (regs : Frame.Regs) (input : Buf) (index : UInt32) (s : Machine) 
   anchor : RV32Word.load s.data (top + 12) = 3266
   mode : RV32Word.load s.data (top + 16) = 0
   rep : Frame.Represents s.data (LaneResume.snapshot s.data)
-  source : LeavesEntry.afterChains (wotsChains (LaneResume.snapshot s.data) false index) = keygenF input
-  origin : Origin regs input s.data
+  source : wotsChains (LaneResume.snapshot s.data) false index = wotsChains input false 0
+  origin : Origin regs input origin s.data
 
-theorem setup {fetch : Fetch} (code : SetupCode fetch) {regs input mid}
-    (ready : WotsBack.Ready regs input mid) :
-    ∃ final, RV32Memory.run fetch Frame.sampleRam 9 mid = some final ∧ Head regs input 1 final := by
+theorem setup {fetch : Fetch} (code : SetupCode fetch) {regs input origin mid}
+    (ready : WotsBack.Ready regs input origin mid) :
+    ∃ final, RV32Memory.run fetch Frame.sampleRam 9 mid = some final ∧ Head regs input origin 1 final := by
   obtain ⟨pc, sp, _, idx, zero, saved, rep, source, prior, entry, high⟩ := ready
   have anchor : RV32Word.load mid.data (top + 28) = 3266 := saved 1 (by decide)
   have mode : RV32Word.load mid.data (top + 16) = 0 := saved 0 (by decide)
@@ -166,9 +166,9 @@ theorem machineRun {fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.boxP
 
 def afterLoad (index : UInt32) (buf : Buf) :=
   let value := chainF wotsRegion (by decide) buf 0 15
-  LeavesEntry.afterChains (wotsChains (copy value 740 (slot index) 18) false (index + 1))
+  wotsChains (copy value 740 (slot index) 18) false (index + 1)
 
-structure Ready (regs : Frame.Regs) (input : Buf) (index : UInt32) (s : Machine) : Prop where
+structure Ready (regs : Frame.Regs) (input : Buf) (origin : Machine) (index : UInt32) (s : Machine) : Prop where
   pc : s.cpu.pc = 0x600667b0
   first : 1 ≤ index
   active : index < 36
@@ -185,8 +185,8 @@ structure Ready (regs : Frame.Regs) (input : Buf) (index : UInt32) (s : Machine)
   mode : RV32Word.load s.data (top + 16) = 0
   stop : RV32Word.load s.data (top + 72) = 15
   rep : Frame.Represents s.data (LaneResume.snapshot s.data)
-  source : afterLoad index (copyLoop (LaneResume.snapshot s.data) (slot index) 740 18 0) = keygenF input
-  origin : Origin regs input s.data
+  source : afterLoad index (copyLoop (LaneResume.snapshot s.data) (slot index) 740 18 0) = wotsChains input false 0
+  origin : Origin regs input origin s.data
 
 theorem layout (index : UInt32) (active : index < 36) :
     Wipe.base + delta index + 3266 = Wipe.base + slot index + 8 ∧
@@ -198,8 +198,8 @@ theorem layout (index : UInt32) (active : index < 36) :
     (slot i.val.toUInt32 ≤ 65536 && (18 : UInt32) ≤ 65536 - slot i.val.toUInt32) = true) i
 
 theorem advance {fetch : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
-    {regs input index mid} (head : Head regs input index mid) :
-    ∃ final, RV32Memory.run fetch Frame.sampleRam 52 mid = some final ∧ Ready regs input index final := by
+    {regs input origin index mid} (head : Head regs input origin index mid) :
+    ∃ final, RV32Memory.run fetch Frame.sampleRam 52 mid = some final ∧ Ready regs input origin index final := by
   let live := registers mid.cpu.regs
   have run := machineRun code runtime mid.cpu.regs mid.data head.stack head.base head.mode head.anchor
   rw [← head.pc, head.current] at run
@@ -217,7 +217,7 @@ theorem advance {fetch : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe
     obtain ⟨lo, hi⟩ := Bool.and_eq_true_iff.mp fits
     simp [copy, lo, hi]
   change afterLoad index (copy (put32 (LaneResume.snapshot mid.data) 732 index) (slot index) 740 18) =
-    keygenF input at src
+    wotsChains input false 0 at src
   rw [copying] at src
   refine ⟨_, run, ⟨rfl, head.first, head.active, head.stack, head.base, rfl, head.current, rfl,
     head.pointer, head.offset, addr.trans address, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩

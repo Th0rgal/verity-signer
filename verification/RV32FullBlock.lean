@@ -20,7 +20,7 @@ structure Code (fetch : Fetch) : Prop where
   loop : FullLoop.Code fetch
   ret : LoopReturn.Code fetch
 
-structure Ready (block : Fin 5) (buf : Buf) (origin : Machine) : Prop where
+structure Ready (region : Region) (block : Fin 5) (buf : Buf) (origin : Machine) : Prop where
   pc : origin.cpu.pc = 0x600640ee
   args : WholeCall.Args origin.cpu.regs (WholeRead.offset block)
   stack : origin.cpu.regs 2 = 0x611fff30
@@ -28,13 +28,13 @@ structure Ready (block : Fin 5) (buf : Buf) (origin : Machine) : Prop where
   counter : WholeResume.Counter block origin.cpu.regs
   tag : origin.cpu.regs 20 = 1
   src : origin.cpu.regs 21 = LeafFinal.src.off
-  dst : origin.cpu.regs 18 = 28648
-  len : origin.cpu.regs 24 = 18
+  dst : origin.cpu.regs 18 = region.off
+  len : origin.cpu.regs 24 = region.len
 
 def mixed (block : Fin 5) (buf : Buf) := xorLanes LeafFinal.src 1 false (WholeRead.offset block) buf 0
 
-theorem run {fetch : Fetch} (code : Code fetch) {block : Fin 5} {buf : Buf} {origin : Machine}
-    (ready : Ready block buf origin) :
+theorem run {fetch : Fetch} (code : Code fetch) {region : Region} {block : Fin 5} {buf : Buf} {origin : Machine}
+    (ready : Ready region block buf origin) :
     ∃ final, RV32Memory.run fetch LeafSeed.inner 6349 origin = some final ∧
       FullReturn.Returned origin (mixed block buf) final := by
   obtain ⟨mid, start, read⟩ := WholeHead.advance code.state code.input code.head code.load code.lane.runtime
@@ -51,17 +51,17 @@ theorem run {fetch : Fetch} (code : Code fetch) {block : Fin 5} {buf : Buf} {ori
 abbrev Space (rom : Fetch) := SqueezeRestart.Space rom LeafSeed.inner (SqueezeSpace.narrow 0x611ffe80)
   LeafSeed.layoutRegs
 
-structure Permuted (block : Fin 5) (buf : Buf) (final : Machine) : Prop where
+structure Permuted (region : Region) (block : Fin 5) (buf : Buf) (final : Machine) : Prop where
   returned : WholeResume.Returned block final
   stack : final.cpu.regs 2 = 0x611fff30
-  dst : final.cpu.regs 18 = 28648
-  len : final.cpu.regs 24 = 18
+  dst : final.cpu.regs 18 = region.off
+  len : final.cpu.regs 24 = region.len
   rep : Frame.Represents final.data (permute (mixed block buf))
 
 theorem advance {fetch rom : Fetch} (code : Code fetch) (call : WholeResume.RoundsCode fetch)
     (rounds : SqueezeRestart.Code fetch rom) (space : Space rom)
-    {block : Fin 5} {buf : Buf} {origin : Machine} (ready : Ready block buf origin) :
-    ∃ steps final, mappedRun fetch rom LeafSeed.inner steps origin = some final ∧ Permuted block buf final := by
+    {region : Region} {block : Fin 5} {buf : Buf} {origin : Machine} (ready : Ready region block buf origin) :
+    ∃ steps final, mappedRun fetch rom LeafSeed.inner steps origin = some final ∧ Permuted region block buf final := by
   obtain ⟨mid, start, done⟩ := run code ready
   have jump := WholeResume.roundsRun call LeafSeed.inner mid.cpu.regs mid.data
   rw [← done.pc] at jump

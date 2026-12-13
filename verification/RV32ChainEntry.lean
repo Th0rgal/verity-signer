@@ -22,7 +22,7 @@ def Args (caller : Machine) :=
   caller.cpu.regs 11 = 58 ∧ caller.cpu.regs 12 = Wipe.base ∧ caller.cpu.regs 13 = 0 ∧
   caller.cpu.regs 14 = 15 ∧ Frame.Represents caller.data (LaneResume.snapshot caller.data)
 
-theorem first {regs input caller} (ready : WotsWindow.Ready regs input caller) : Args caller := by
+theorem first {regs input origin caller} (ready : WotsWindow.Ready regs input origin caller) : Args caller := by
   obtain ⟨pc, _, top, src, len, ptr, start, stop, _, _, _, _, rep, _⟩ := ready
   exact ⟨pc, top, src, len, ptr, start, stop, rep⟩
 

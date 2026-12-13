@@ -9,7 +9,7 @@ open LeanNative LeanNative.RV32Leaf LeanNative.RV32Memory LeanKey.Fast WotsNext
 
 theorem copyBack {fetch : Fetch} (code : WotsPut.Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) :
     WotsCycle.CopyBack fetch := by
-  intro regs input index mid ready
+  intro regs input origin index mid ready
   let pos : Fin 36 := ⟨index.toNat, ready.active⟩
   have same : WotsPut.slot pos = slot index := by
     unfold WotsPut.slot slot; rw [show pos.val.toUInt32 = index from UInt32.ofNat_toNat]
@@ -54,13 +54,45 @@ theorem copyBack {fetch : Fetch} (code : WotsPut.Code fetch) (runtime : Loaded f
 
 theorem run {fetch rom : Fetch} (code : WotsCycle.Code fetch) (put : WotsPut.Code fetch)
     (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) (chain : WotsRepeat.Chain fetch rom)
-    {regs : Frame.Regs} (layout : regs 2 = 0x611ffff0) {input mid} (ready : WotsBack.Ready regs input mid) :
-    ∃ steps final, mappedRun fetch rom Frame.sampleRam steps mid = some final ∧ LeafFinal.Returned regs input final := by
+    {regs : Frame.Regs} {origin : Machine} (layout : regs 2 = 0x611ffff0) {input mid} (ready : WotsBack.Ready regs input origin mid) :
+    ∃ steps final, mappedRun fetch rom Frame.sampleRam steps mid = some final ∧ WotsEntry.Returned regs input origin final := by
   obtain ⟨start, setup, head⟩ := WotsNext.setup code.setup ready
   obtain ⟨steps, final, rest, done⟩ := WotsCycle.run code runtime chain (copyBack put runtime) layout head
   exact ⟨_, final, (mapped_append (lift_mapped setup rom) steps).trans rest, done⟩
+
+structure Code (fetch : Fetch) : Prop where
+  frame : WotsFrame.Code fetch
+  mode : WotsMode.Code fetch
+  tag : WotsIndex.Code fetch
+  head : WotsHead.Code fetch
+  save : WotsHead.SaveCode fetch
+  spills : ∀ idx : Fin 9, WotsLoad.Code fetch idx
+  pointers : ∀ idx : Fin 7, WotsPointers.Code fetch idx
+  last : WotsPointers.FinalCode fetch
+  invoke : WotsInvoke.Code fetch
+  back : WotsBack.Code fetch
+  cycle : WotsCycle.Code fetch
+  put : WotsPut.Code fetch
+
+theorem call {fetch rom : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
+    (chain : WotsRepeat.Chain fetch rom) {regs : Frame.Regs} (layout : regs 2 = 0x611ffff0)
+    {input : Buf} {origin : Machine} (linked : WotsEntry.Linked regs input origin) :
+    ∃ steps final, mappedRun fetch rom Frame.sampleRam steps origin = some final ∧
+      WotsEntry.Returned regs input origin final := by
+  obtain ⟨mid, enter, ready⟩ := WotsEntry.enter code.frame code.mode runtime layout linked
+  obtain ⟨head, prep, loaded⟩ := WotsHead.advance code.tag code.head code.save runtime ready
+  obtain ⟨caller, invoke, args⟩ :=
+    WotsWindow.invoke code.spills code.pointers code.last code.invoke runtime loaded
+  obtain ⟨steps, returned, body, result⟩ := chain (ChainEntry.first args)
+  obtain ⟨start, back, copied⟩ := WotsBack.advance code.back runtime (ChainResume.first args result)
+  obtain ⟨cost, final, rest, done⟩ := run code.cycle code.put runtime chain layout copied
+  have pre := (RV32Memory.run_append ((RV32Memory.run_append enter 57).trans prep) 356).trans invoke
+  have through := (mapped_append (lift_mapped pre rom) steps).trans body
+  have tail := (mapped_append through 340).trans (lift_mapped back rom)
+  exact ⟨_, final, (mapped_append tail cost).trans rest, done⟩
 
 end LeanKey.Machine.WotsComplete
 
 #print axioms LeanKey.Machine.WotsComplete.copyBack
 #print axioms LeanKey.Machine.WotsComplete.run
+#print axioms LeanKey.Machine.WotsComplete.call

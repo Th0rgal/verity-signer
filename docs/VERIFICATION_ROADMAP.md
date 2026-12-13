@@ -217,24 +217,22 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   `linkedScoped` proves that on the authorized branch, `LaneResume.afterSqueeze`
   on the snapshot at `0x60070dd8` produces `keygenF input`. It starts with
   tree construction and finishes key generation in Lean, not in the ISA model.
-* [First leaf](../verification/RV32LeavesEntry.lean): 615 instructions
-  reach `0x60069ea6` after constructing the type-5 address for layer 2,
-  tree zero and leaf zero. The address routine cannot write the leaf frame.
-  [Seed expansion](../verification/RV32LeafSeed.lean) follows with a
+* [Leaf entry](../verification/RV32LeavesAll.lean): 43 instructions set
+  up the loop. Each iteration constructs the type-5 address for layer 2,
+  tree zero and its own index. The address routine cannot write the leaf frame.
+  [Seed expansion](../verification/RV32LeafExpand.lean) follows with a
   576-step copy from 400 to 740, an eight-instruction call and 2,450 steps
   clearing lanes and entering `xorLanes`. The source and destination pairs
   are `(700,72)` and `(3240,648)`. `linkedShortSponge` covers the same
   absorb and permutation as the first call, followed by four more
-  permutations and 648 writes. `LeafSeed.resume` reaches `0x6006a2c0`
+  permutations and 648 writes. `LeafExpand.run` reaches `0x6006a2c0`
   with the exact arena. The stack layout witness is an address calculation,
-  not a replacement of live registers with fixture values. The continuation
-  from this memory snapshot still executes WOTS chains and later leaves in Lean.
+  not a replacement of live registers with fixture values.
 * [WOTS entry](../verification/RV32WotsEntry.lean): another address call
   selects type zero. Public-key mode saves the bound 15 on the stack.
   [Index encoding](../verification/RV32WotsIndex.lean) covers indices below
   36. [First byte](../verification/RV32WotsHead.lean) connects index zero
-  to the copy from 3240 to 740 at `0x600661c0`. The post-chain public-key
-  copy and hash call have separate checks, not a path through all chains.
+  to the copy from 3240 to 740 at `0x600661c0`.
 * [First chain call](../verification/RV32WotsWindow.lean): nine stack
   pointers and eight register pointers complete the copy to `[740,758)`.
   The loop bound comes from `sp + 72`, not an assumed return value.
@@ -256,10 +254,11 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
 * [Remaining public chains](../verification/RV32WotsComplete.lean): induction
   on the remaining chain count covers the guarded input reads, 15 hashes
   per chain and guarded copy-back. `WotsComplete.run` supplies the copy-back
-  proof and `linkedDispatch` supplies the linked chain execution. The first
-  leaf caller resumes at `0x6006a2e2` with all 36 results. Signing chains
+  proof and `linkedDispatch` supplies the linked chain execution.
+  `WotsComplete.call` restores the actual entry frame and resumes at
+  `0x6006a2e2` with all 36 results for any represented input. Signing chains
   with message-dependent lengths are outside this result.
-* [Leaf hash input](../verification/RV32LeafFinal.lean): the next address
+* [Leaf hash input](../verification/RV32LeafBody.lean): the next address
   and 40-byte copy complete the 688-byte region at offset 3200.
   [WholeCall.enter](../verification/RV32WholeCall.lean) clears the sponge
   state and reaches `0x600640ee` with offset zero and final flag clear.
@@ -276,8 +275,15 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   XOR the final eight bytes and padding, then the model executes the last
   permutation. [LeafDigest.advance](../verification/RV32LeafDigest.lean)
   squeezes 18 bytes and returns at `0x6006a814` with the exact source
-  sponge result, saved registers and stack pointer. The source continuation
-  starts at leaf one, not at a completed public key.
+  sponge result, saved registers and stack pointer.
+* [All leaves](../verification/RV32LeavesLoop.lean): `LeafBody.run`
+  supplies the indexed iteration to `LeavesAll.run`. Each back edge
+  increments x25 by one and x21 by 18. The last destination ends at 47080
+  exclusive. The epilogue restores the caller at `0x60070df0`.
+  [LevelsEntry.advance](../verification/RV32LevelsEntry.lean) takes 28
+  instructions to `0x600695f4`, preserving the exact `leavesF` arena.
+  `LevelsEntry.Ready.source` evaluates the remaining levels and key
+  extension in Lean, not in the ISA model.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -350,7 +356,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Execute the remaining 1,023 leaves. Cover alternate
+   the outer caller ABI. Execute all ten parent levels. Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`
    to its return. Cover

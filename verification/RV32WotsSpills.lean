@@ -55,17 +55,17 @@ private theorem save {data : RV32Memory.Bytes} (idx : Fin 9) (prior : Saved data
   obtain ⟨slot, addr⟩ := atSlot pos idx (by omega)
   rw [slot, addr, RV32Word.load_store]
 
-def Ready (regs : Frame.Regs) (input : Buf) (count : Nat) (final : Machine) :=
+def Ready (regs : Frame.Regs) (input : Buf) (origin : Machine) (count : Nat) (final : Machine) :=
   final.cpu.pc = 0x600661c0 + 40 * count.toUInt32 ∧ final.cpu.regs 2 = 0x611fff00 ∧
   final.cpu.regs 9 = 3266 ∧ final.cpu.regs 18 = Wipe.base ∧ final.cpu.regs 20 = 0 ∧
   Saved final.data count ∧ Frame.Represents final.data (LaneResume.snapshot final.data) ∧
-  WotsHead.afterLoad (copyLoop (LaneResume.snapshot final.data) 3240 740 18 (count.toUInt32 + 1)) = keygenF input ∧
-  ∃ prior, WotsEntry.Ready regs input prior ∧ ∀ addr, 0x611fff48 ≤ addr → final.data addr = prior.data addr
+  WotsHead.afterLoad (copyLoop (LaneResume.snapshot final.data) 3240 740 18 (count.toUInt32 + 1)) = wotsChains input false 0 ∧
+  ∃ prior, WotsEntry.Ready regs input origin prior ∧ ∀ addr, 0x611fff48 ≤ addr → final.data addr = prior.data addr
 
 theorem advance {fetch : Fetch} (code : ∀ idx : Fin 9, WotsLoad.Code fetch idx)
-    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {regs : Frame.Regs} {mid : Machine} {input : Buf}
-    (ready : WotsHead.Ready regs input mid) (count : Nat) (bound : count ≤ 9) :
-    ∃ final, RV32Memory.run fetch Frame.sampleRam (21 * count) mid = some final ∧ Ready regs input count final := by
+    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {regs : Frame.Regs} {origin : Machine} {mid : Machine} {input : Buf}
+    (ready : WotsHead.Ready regs input origin mid) (count : Nat) (bound : count ≤ 9) :
+    ∃ final, RV32Memory.run fetch Frame.sampleRam (21 * count) mid = some final ∧ Ready regs input origin count final := by
   induction count with
   | zero =>
     obtain ⟨pc, top, off, base, index, rep, source, first, second, mode, rest⟩ := ready

@@ -72,22 +72,22 @@ theorem save {fetch : Fetch} (code : SaveCode fetch) (allowed : Writable) (live 
   funext reg
   by_cases same : reg = 9 <;> simp [*]
 
-def tagged (input : Buf) := put32 (LeafChains.prepared input) 732 0
+def tagged (input : Buf) := put32 input 732 0
 
 def first (input : Buf) := store (tagged input) 740 (load (tagged input) 3240)
 
 def afterLoad (buf : Buf) :=
   let value := chainF wotsRegion (by decide) buf 0 15
-  LeavesEntry.afterChains (wotsChains (copy value 740 3240 18) false 1)
+  wotsChains (copy value 740 3240 18) false 1
 
-def Ready (regs : Frame.Regs) (input : Buf) (final : Machine) :=
+def Ready (regs : Frame.Regs) (input : Buf) (origin : Machine) (final : Machine) :=
   final.cpu.pc = 0x600661c0 ∧ final.cpu.regs 2 = 0x611fff00 ∧ final.cpu.regs 9 = 3266 ∧
   final.cpu.regs 18 = Wipe.base ∧ final.cpu.regs 20 = 0 ∧ Frame.Represents final.data (first input) ∧
-  afterLoad (copyLoop (LaneResume.snapshot final.data) 3240 740 18 1) = keygenF input ∧
+  afterLoad (copyLoop (LaneResume.snapshot final.data) 3240 740 18 1) = wotsChains input false 0 ∧
   RV32Word.load final.data (0x611fff00 + 28) = 3266 ∧
   RV32Word.load final.data (0x611fff00 + 60) = Wipe.base + 2047 ∧
   RV32Word.load final.data (0x611fff00 + 16) = 0 ∧
-  ∃ prior, WotsEntry.Ready regs input prior ∧
+  ∃ prior, WotsEntry.Ready regs input origin prior ∧
     ∀ addr, 0x611fff48 ≤ addr → final.data addr = prior.data addr
 
 theorem stackStore {data : RV32Memory.Bytes} {input : Buf} (rep : Frame.Represents data input)
@@ -106,11 +106,11 @@ theorem stackStore {data : RV32Memory.Bytes} {input : Buf} (rep : Frame.Represen
   all_goals exact different _ (by decide)
 
 theorem advance {fetch : Fetch} (tag : WotsIndex.Code fetch) (code : Code fetch) (setup : SaveCode fetch)
-    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {regs : Frame.Regs} {mid : Machine} {input : Buf}
-    (ready : WotsEntry.Ready regs input mid) :
-    ∃ final, RV32Memory.run fetch Frame.sampleRam 57 mid = some final ∧ Ready regs input final := by
+    (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes) {regs : Frame.Regs} {origin : Machine} {mid : Machine} {input : Buf}
+    (ready : WotsEntry.Ready regs input origin mid) :
+    ∃ final, RV32Memory.run fetch Frame.sampleRam 57 mid = some final ∧ Ready regs input origin final := by
   have witness := ready
-  obtain ⟨pc, top, _, idx, mode, _, rep, source, _⟩ := ready
+  obtain ⟨pc, top, _, idx, mode, _, rep, _⟩ := ready
   obtain ⟨prior, enter, here, slot, count, base, stack, index, current, intact⟩ :=
     WotsIndex.refines tag runtime _ Frame.stack_witness.2.2.1 mid.cpu.regs mid.data _ rep (by rw [idx]; decide)
   rw [← pc] at enter
@@ -135,8 +135,8 @@ theorem advance {fetch : Fetch} (tag : WotsIndex.Code fetch) (code : Code fetch)
   rw [saved] at next
   refine ⟨_, (RV32Memory.run_append loaded 2).trans next, rfl, stack, ?_, base, index, represented, ?_, ?_, ?_, ?_, mid, witness, ?_⟩
   · change prior.cpu.regs 9 + prior.cpu.regs 19 = _; rw [slot, count]; rfl
-  · rw [LaneResume.recover rep] at source
-    rw [LeavesEntry.atChains, wotsChains, dite_eq_left (by decide)] at source
+  · have source : wotsChains input false 0 = wotsChains input false 0 := rfl
+    conv at source => lhs; rw [wotsChains, dite_eq_left (by decide)]
     rw [LaneResume.recover represented]
     simp only [Bool.false_eq_true, ↓reduceIte, UInt32.mul_zero, UInt32.add_zero, UInt32.zero_add] at source
     have start (buf : Buf) : copy buf 3240 740 18 = copyLoop (store buf 740 (load buf 3240)) 3240 740 18 1 := by

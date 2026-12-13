@@ -20,14 +20,16 @@ structure Partial (buf : Buf) (mid : Machine) : Prop where
   args : mid.cpu.regs 1 = 0x600657e0 ∧ mid.cpu.regs 10 = LeafFinal.src.off ∧
     mid.cpu.regs 11 = LeafFinal.src.len ∧ mid.cpu.regs 12 = 1 ∧ mid.cpu.regs 13 = 1 ∧
     mid.cpu.regs 14 = 680 ∧ mid.cpu.regs 15 = Wipe.base ∧ mid.cpu.regs 16 = 0
-  dst : mid.cpu.regs 18 = 28648
-  len : mid.cpu.regs 24 = 18
   rep : Frame.Represents mid.data buf
 
-theorem next {block : Fin 5} {buf : Buf} {before after : Machine}
-    (done : FullBlock.Permuted block buf before) (entry : WholeResume.AtXor block before after) :
+structure PartialAt (region : Region) (buf : Buf) (mid : Machine) : Prop extends Partial buf mid where
+  dst : mid.cpu.regs 18 = region.off
+  len : mid.cpu.regs 24 = region.len
+
+theorem next {region : Region} {block : Fin 5} {buf : Buf} {before after : Machine}
+    (done : FullBlock.Permuted region block buf before) (entry : WholeResume.AtXor block before after) :
     let updated := permute (FullBlock.mixed block buf)
-    if block.val < 4 then FullBlock.Ready (block + 1) updated after else Partial updated after := by
+    if block.val < 4 then FullBlock.Ready region (block + 1) updated after else PartialAt region updated after := by
   have dst := (entry.kept 18 (by decide)).trans done.dst
   have len := (entry.kept 24 (by decide)).trans done.len
   have rep := done.rep
@@ -44,15 +46,15 @@ theorem next {block : Fin 5} {buf : Buf} {before after : Machine}
       dst, len⟩
   · rename_i last
     have pos := (by decide +kernel : ∀ num : Fin 5, ¬ num.val < 4 → WholeResume.offset num + 136 = 680) block last
-    exact ⟨entry.pc, entry.stack.trans done.stack, ⟨entry.link.trans (ite_eq_right last), entry.src,
+    exact ⟨⟨entry.pc, entry.stack.trans done.stack, ⟨entry.link.trans (ite_eq_right last), entry.src,
       entry.len, entry.tag, entry.flag.trans (ite_eq_right last), entry.pos.trans pos, entry.arena, entry.lane⟩,
-      dst, len, rep⟩
+      rep⟩, dst, len⟩
 
 def tailHash (buf : Buf) := permute (xorLanes LeafFinal.src 1 true 680 buf 0)
 
 theorem run {fetch rom : Fetch} (code : Code fetch rom) (space : FullBlock.Space rom)
-    {block : Fin 5} {buf : Buf} {origin : Machine} (ready : FullBlock.Ready block buf origin) :
-    ∃ steps final tail, mappedRun fetch rom LeafSeed.inner steps origin = some final ∧ Partial tail final ∧
+    {region : Region} {block : Fin 5} {buf : Buf} {origin : Machine} (ready : FullBlock.Ready region block buf origin) :
+    ∃ steps final tail, mappedRun fetch rom LeafSeed.inner steps origin = some final ∧ PartialAt region tail final ∧
       tailHash tail = absorbF LeafFinal.src 1 buf (WholeRead.offset block) := by
   obtain ⟨steps, mid, body, done⟩ := FullBlock.advance code.block code.call code.rounds space ready
   obtain ⟨after, resume, entry⟩ := WholeResume.resume code.back code.again code.final LeafSeed.inner done.returned
@@ -77,20 +79,19 @@ theorem run {fetch rom : Fetch} (code : Code fetch rom) (space : FullBlock.Space
 termination_by 5 - block.val
 decreasing_by exact smaller
 
-def Reached (regs : Frame.Regs) (input : Buf) (final : Machine) :=
-  ∃ caller tail, LeafFinal.Entered regs input caller ∧ Partial tail final ∧
+def Reached (region : Region) (caller : Machine) (final : Machine) :=
+  ∃ tail, LeafRequest.Entered region caller ∧ PartialAt region tail final ∧
     tailHash tail = absorbF LeafFinal.src 1 (zeroF (LaneResume.snapshot caller.data) 0) 0 ∧
     ∀ addr, LeafSeed.inner addr = false → final.data addr = SpongeClear.cleared caller.cpu.regs caller.data addr
 
 theorem first {fetch rom : Fetch} (code : Code fetch rom) (space : FullBlock.Space rom)
-    {regs input origin} (ready : WholeCall.Ready regs input origin) :
-    ∃ steps final, mappedRun fetch rom LeafSeed.inner steps origin = some final ∧ Reached regs input final := by
-  obtain ⟨caller, entered, rep, memory, _⟩ := ready.origin
-  obtain ⟨steps, final, tail, ran, args, eq⟩ := run code space (block := 0) (origin := origin)
-    ⟨ready.pc, ready.args, ready.stack, rep, WholeResume.firstCounter ready, ready.tag, ready.src, ready.dst, ready.output⟩
-  refine ⟨steps, final, ran, caller, tail, entered, args, eq, ?_⟩
+    {region caller origin} (ready : LeafRequest.Ready region caller origin) :
+    ∃ steps final, mappedRun fetch rom LeafSeed.inner steps origin = some final ∧ Reached region caller final := by
+  obtain ⟨steps, final, tail, ran, args, eq⟩ := run code space (region := region) (block := 0) (origin := origin)
+    ⟨ready.pc, ready.args, ready.stack, ready.rep, ⟨ready.remaining,ready.offset,ready.len,ready.threshold⟩, ready.tag, ready.src, ready.dst, ready.output⟩
+  refine ⟨steps, final, ran, tail, ready.entry, args, eq, ?_⟩
   intro addr outside
-  rw [mappedRun_frame ran addr outside, memory]
+  rw [mappedRun_frame ran addr outside, ready.memory]
 
 end LeanKey.Machine.FullBlocks
 

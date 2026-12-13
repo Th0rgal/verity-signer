@@ -1,4 +1,5 @@
 import verification.RV32LeafFinal
+import verification.RV32LeafRequest
 
 set_option autoImplicit false
 
@@ -59,33 +60,40 @@ theorem invoke {fetch : Fetch} (code : Invoke fetch) (regs : Frame.Regs) :
   simp [RV32Leaf.run, execute, State.read, State.write, Op.eval]
   provePreserved
 
-structure Ready (regs : Frame.Regs) (input : Buf) (final : Machine) : Prop where
+end LeanKey.Machine.WholeCall
+
+namespace LeanKey.Machine.LeafRequest
+open LeanNative LeanNative.RV32Memory LeanKey.Fast
+
+structure Ready (region : Region) (caller : Machine) (final : Machine) : Prop where
   pc : final.cpu.pc = 0x600640ee
-  args : Args final.cpu.regs 0
+  args : WholeCall.Args final.cpu.regs 0
   stack : final.cpu.regs 2 = 0x611fff30
   remaining : final.cpu.regs 8 = 552
   offset : final.cpu.regs 9 = 0
-  dst : final.cpu.regs 18 = 28648
+  dst : final.cpu.regs 18 = region.off
   tag : final.cpu.regs 20 = 1
   src : final.cpu.regs 21 = 3200
   len : final.cpu.regs 22 = 688
   threshold : final.cpu.regs 23 = 135
-  output : final.cpu.regs 24 = 18
-  origin : ∃ caller, LeafFinal.Entered regs input caller ∧
-    Frame.Represents final.data (zeroF (LaneResume.snapshot caller.data) 0) ∧
-    final.data = SpongeClear.cleared caller.cpu.regs caller.data ∧
-    SpongeFrame.Accessible Frame.sampleRam caller.cpu.regs ∧ SpongeFrame.Separate caller.cpu.regs ∧
-    SpongeFrame.sp caller.cpu.regs = 0x611fff30
+  output : final.cpu.regs 24 = region.len
+  entry : Entered region caller
+  rep : Frame.Represents final.data (zeroF (LaneResume.snapshot caller.data) 0)
+  memory : final.data = SpongeClear.cleared caller.cpu.regs caller.data
+
+end LeanKey.Machine.LeafRequest
+
+namespace LeanKey.Machine.WholeCall
+open LeanNative LeanNative.RV32Leaf LeanNative.RV32Memory LeanKey.Fast
 
 theorem enter {fetch : Fetch} (clear : SpongeClear.Code fetch) (gate : Code fetch) (call : Invoke fetch)
-    {regs : Frame.Regs} (layout : regs 2 = 0x611ffff0) {input : Buf} {caller : Machine}
-    (entry : LeafFinal.Entered regs input caller) :
-    ∃ final, RV32Memory.run fetch Frame.sampleRam 2456 caller = some final ∧ Ready regs input final := by
+    {region : Region} {caller : Machine}
+    (entry : LeafRequest.Entered region caller) :
+    ∃ final, RV32Memory.run fetch Frame.sampleRam 2456 caller = some final ∧ LeafRequest.Ready region caller final := by
   have witness := entry
-  obtain ⟨pc, ⟨_, tag, src, len, dst, size, ptr⟩, position, rep, _⟩ := entry
+  obtain ⟨pc, tag, src, len, dst, size, ptr, _, position, rep⟩ := entry
   have stack : SpongeFrame.sp caller.cpu.regs = 0x611fff30 := by
-    simp [SpongeFrame.sp, position, LeavesEntry.sp, Address.caller, KeygenFrame.pushed,
-      KeygenFrame.sp, FinishFrame.pushed, FinishFrame.sp, layout]
+    rw [SpongeFrame.sp, position]; rfl
   have access : SpongeFrame.Accessible Frame.sampleRam caller.cpu.regs := by
     unfold SpongeFrame.Accessible; rw [stack]; decide +kernel
   have apart : SpongeFrame.Separate caller.cpu.regs := by
@@ -112,7 +120,7 @@ theorem enter {fetch : Fetch} (clear : SpongeClear.Code fetch) (gate : Code fetc
     (same 22 (by decide) (by decide)).trans (r22.trans (count.trans len)),
     (same 23 (by decide) (by decide)).trans threshold,
     (same 24 (by decide) (by decide)).trans (r24.trans (length.trans size)),
-    caller, witness, output, rfl, access, apart, stack⟩
+    witness, output, rfl⟩
   change last 8 = 552
   rw [saved, rest, count, len]; rfl
 

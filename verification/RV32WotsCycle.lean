@@ -1,6 +1,5 @@
 import verification.RV32WotsGuardCall
 import verification.RV32WotsExit
-import verification.RV32LeafFinal
 
 set_option autoImplicit false
 
@@ -8,7 +7,7 @@ namespace LeanKey.Machine.WotsCycle
 
 open LeanNative LeanNative.RV32Leaf LeanNative.RV32Memory LeanKey.Fast WotsNext
 
-structure Copied (regs : Frame.Regs) (input : Buf) (index : UInt32) (s : Machine) : Prop where
+structure Copied (regs : Frame.Regs) (input : Buf) (origin : Machine) (index : UInt32) (s : Machine) : Prop where
   pc : s.cpu.pc = 0x60066718
   first : 1 ≤ index
   active : index < 36
@@ -21,12 +20,12 @@ structure Copied (regs : Frame.Regs) (input : Buf) (index : UInt32) (s : Machine
   anchor : RV32Word.load s.data (top + 12) = 3266
   mode : RV32Word.load s.data (top + 16) = 0
   rep : Frame.Represents s.data (LaneResume.snapshot s.data)
-  source : LeavesEntry.afterChains (wotsChains (LaneResume.snapshot s.data) false (index + 1)) = keygenF input
-  origin : Origin regs input s.data
+  source : wotsChains (LaneResume.snapshot s.data) false (index + 1) = wotsChains input false 0
+  origin : Origin regs input origin s.data
 
-theorem next {fetch : Fetch} (code : WotsExit.Code fetch) {regs input index mid}
-    (done : Copied regs input index mid) (more : index + 1 < 36) :
-    ∃ final, RV32Memory.run fetch Frame.sampleRam 5 mid = some final ∧ Head regs input (index + 1) final := by
+theorem next {fetch : Fetch} (code : WotsExit.Code fetch) {regs input origin index mid}
+    (done : Copied regs input origin index mid) (more : index + 1 < 36) :
+    ∃ final, RV32Memory.run fetch Frame.sampleRam 5 mid = some final ∧ Head regs input origin (index + 1) final := by
   have ran := WotsExit.run code Frame.sampleRam mid.cpu.regs mid.data
   rw [← done.pc, done.current, ite_eq_right (UInt32.ne_of_lt more)] at ran
   have step : delta index + 18 = delta (index + 1) ∧ 1 ≤ index + 1 := by
@@ -49,34 +48,34 @@ theorem restore {caller : Frame.Regs} {before after : RV32Memory.Bytes}
   simpa (disch := decide) only [WotsFrame.Intact, stack, load] using intact
 
 theorem finish {fetch : Fetch} (code : WotsExit.Code fetch) (pop : WotsExit.ReturnCode fetch)
-    {regs : Frame.Regs} (layout : regs 2 = 0x611ffff0) {input index mid}
-    (done : Copied regs input index mid) (last : ¬ index + 1 < 36) :
-    ∃ final, RV32Memory.run fetch Frame.sampleRam 21 mid = some final ∧ LeafFinal.Returned regs input final := by
+    {regs : Frame.Regs} {origin : Machine} (layout : regs 2 = 0x611ffff0) {input index mid}
+    (done : Copied regs input origin index mid) (last : ¬ index + 1 < 36) :
+    ∃ final, RV32Memory.run fetch Frame.sampleRam 21 mid = some final ∧ WotsEntry.Returned regs input origin final := by
   have current : index = 35 := by
     have active := done.active
     apply UInt32.toNat_inj.mp
     simp only [UInt32.lt_iff_toNat_lt, UInt32.toNat_add, UInt32.reduceToNat] at active last ⊢
     omega
   obtain ⟨prior, entry, high⟩ := done.origin
-  obtain ⟨_, _, _, _, _, _, _, _, caller, linked, intact, saved⟩ := entry
-  have position := linked.2.2.1
-  have stack : WotsFrame.sp caller.cpu.regs = top := by
+  obtain ⟨_, _, _, _, _, _, _, linked, intact, saved⟩ := entry
+  have position := linked.stack
+  have stack : WotsFrame.sp origin.cpu.regs = top := by
     simp [WotsFrame.sp, position, LeavesEntry.sp, Address.caller, KeygenFrame.pushed,
       KeygenFrame.sp, FinishFrame.pushed, FinishFrame.sp, layout, top]
   have frame := restore stack intact high
   obtain ⟨live, ran, base, sp, abi⟩ := WotsExit.leaf code pop Frame.sampleRam mid.cpu.regs
-    caller.cpu.regs mid.data (done.current.trans current) (done.stack.trans stack.symm)
-    (by rw [done.stack]; unfold WotsFrame.Access; decide +kernel) frame linked.2.1.1 done.arena
+    origin.cpu.regs mid.data (done.current.trans current) (done.stack.trans stack.symm)
+    (by rw [done.stack]; unfold WotsFrame.Access; decide +kernel) frame linked.link done.arena
   rw [← done.pc] at ran
   have source := done.source
   rw [current, wotsChains, dite_eq_right (by decide)] at source
-  refine ⟨_, ran, rfl, base, done.rep, source, caller, linked, sp, abi, ?_⟩
+  refine ⟨_, ran, rfl, base, done.rep, source, linked, sp, abi, ?_⟩
   intro addr above
   exact (high addr (UInt32.le_trans (by decide) above)).trans (saved addr above)
 
 def CopyBack (fetch : Fetch) :=
-  ∀ {regs input index mid}, WotsGuardCall.Ready regs input index mid →
-    ∃ final, RV32Memory.run fetch Frame.sampleRam 358 mid = some final ∧ Copied regs input index final
+  ∀ {regs input origin index mid}, WotsGuardCall.Ready regs input origin index mid →
+    ∃ final, RV32Memory.run fetch Frame.sampleRam 358 mid = some final ∧ Copied regs input origin index final
 
 structure Code (fetch : Fetch) : Prop where
   setup : WotsNext.SetupCode fetch
@@ -86,8 +85,8 @@ structure Code (fetch : Fetch) : Prop where
 
 theorem run {fetch rom : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
     (chain : WotsRepeat.Chain fetch rom) (copyBack : CopyBack fetch)
-    {regs : Frame.Regs} (layout : regs 2 = 0x611ffff0) {input index mid} (head : Head regs input index mid) :
-    ∃ steps final, mappedRun fetch rom Frame.sampleRam steps mid = some final ∧ LeafFinal.Returned regs input final := by
+    {regs : Frame.Regs} {origin : Machine} (layout : regs 2 = 0x611ffff0) {input index mid} (head : Head regs input origin index mid) :
+    ∃ steps final, mappedRun fetch rom Frame.sampleRam steps mid = some final ∧ WotsEntry.Returned regs input origin final := by
   obtain ⟨steps, returned, invoked, result⟩ := WotsGuardCall.advance code.invoke runtime chain head
   obtain ⟨written, stores, copied⟩ := copyBack result
   have through := (mapped_append invoked 358).trans (lift_mapped stores rom)

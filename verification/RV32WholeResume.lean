@@ -160,9 +160,6 @@ theorem resume {f k s} (code : BackCode f) (again : WholeCall.Invoke f) (final :
     · exact pos.trans (congrArg (· + 136) counter.pos)
     · exact base.trans arena
 
-theorem firstCounter {regs input s} (ready : WholeCall.Ready regs input s) : Counter 0 s.cpu.regs :=
-  ⟨ready.remaining,ready.offset,ready.len,ready.threshold⟩
-
 theorem nextCounter {k before after} (post : Returned k before) (entry : AtXor k before after)
     (more : k.val < 4) : Counter (k+1) after.cpu.regs := by
   obtain ⟨rest,pos⟩ := (by decide +kernel : ∀ j : Fin 5, j.val < 4 →
@@ -179,6 +176,5 @@ end LeanKey.Machine.WholeResume
 #print axioms LeanKey.Machine.WholeResume.backRun
 #print axioms LeanKey.Machine.WholeResume.finalInvoke
 #print axioms LeanKey.Machine.WholeResume.resume
-#print axioms LeanKey.Machine.WholeResume.firstCounter
 #print axioms LeanKey.Machine.WholeResume.nextCounter
 #print axioms LeanKey.Machine.WholeResume.AtXor.stack

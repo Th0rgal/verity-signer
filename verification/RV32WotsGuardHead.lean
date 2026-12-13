@@ -77,7 +77,7 @@ private theorem spill {fetch live} (nr : fetchInst fetch 0x600667ca = none)
     sp, base, zero, byte, saved]
 
 theorem machineRun {fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
-    {regs input index mid} (ready : WotsNext.Ready regs input index mid) :
+    {regs input origin index mid} (ready : WotsNext.Ready regs input origin index mid) :
     let buf := LaneResume.snapshot mid.data
     let a := load buf (slot index)
     let b := load buf (slot index + 1)
@@ -138,7 +138,7 @@ theorem sameAbove (data : RV32Memory.Bytes) (byte : UInt8) (addr : UInt32) (high
     | exact UInt32.ne_of_lt (UInt32.lt_of_lt_of_le lo (by decide))
     | exact Ne.symm (UInt32.ne_of_lt (UInt32.lt_of_lt_of_le (by decide) hi))
 
-structure Ready (regs : Frame.Regs) (input : Buf) (index : UInt32) (s : Machine) : Prop where
+structure Ready (regs : Frame.Regs) (input : Buf) (origin : Machine) (index : UInt32) (s : Machine) : Prop where
   pc : s.cpu.pc = 0x600667e0
   first : 1 ≤ index
   active : index < 36
@@ -155,12 +155,12 @@ structure Ready (regs : Frame.Regs) (input : Buf) (index : UInt32) (s : Machine)
   mode : RV32Word.load s.data (top + 16) = 0
   stop : RV32Word.load s.data (top + 72) = 15
   rep : Frame.Represents s.data (LaneResume.snapshot s.data)
-  source : afterLoad index (copyLoop (LaneResume.snapshot s.data) (slot index) 740 18 1) = keygenF input
-  origin : Origin regs input s.data
+  source : afterLoad index (copyLoop (LaneResume.snapshot s.data) (slot index) 740 18 1) = wotsChains input false 0
+  origin : Origin regs input origin s.data
 
 theorem advance {fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
-    {regs input index mid} (ready : WotsNext.Ready regs input index mid) :
-    ∃ final, RV32Memory.run fetch Frame.sampleRam 24 mid = some final ∧ Ready regs input index final ∧
+    {regs input origin index mid} (ready : WotsNext.Ready regs input origin index mid) :
+    ∃ final, RV32Memory.run fetch Frame.sampleRam 24 mid = some final ∧ Ready regs input origin index final ∧
       ∀ addr, Wipe.limit ≤ addr → (addr < top + 68 ∨ top + 72 ≤ addr) → final.data addr = mid.data addr := by
   let buf := LaneResume.snapshot mid.data
   let a := load buf (slot index)

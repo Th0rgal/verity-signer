@@ -23,16 +23,16 @@ def Result (caller final : Machine) : Prop :=
   ChainFrame.Restored final.cpu.regs caller.cpu.regs ∧
   ∀ addr, 0x611fff00 ≤ addr → final.data addr = caller.data addr
 
-def Returned (regs : Frame.Regs) (input : Buf) (final : Machine) : Prop :=
+def Returned (regs : Frame.Regs) (input : Buf) (origin : Machine) (final : Machine) : Prop :=
   final.cpu.pc = 0x6006646e ∧ final.cpu.regs 10 = Wipe.base ∧ final.cpu.regs 2 = 0x611fff00 ∧
   Frame.Represents final.data (LaneResume.snapshot final.data) ∧
-  LeavesEntry.afterChains (wotsChains (copy (LaneResume.snapshot final.data) 740 3240 18) false 1) =
-    keygenF input ∧
-  ∃ caller, WotsWindow.Ready regs input caller ∧ ChainFrame.Restored final.cpu.regs caller.cpu.regs ∧
+  wotsChains (copy (LaneResume.snapshot final.data) 740 3240 18) false 1 =
+    wotsChains input false 0 ∧
+  ∃ caller, WotsWindow.Ready regs input origin caller ∧ ChainFrame.Restored final.cpu.regs caller.cpu.regs ∧
     ∀ addr, 0x611fff00 ≤ addr → final.data addr = caller.data addr
 
-theorem first {regs input caller final} (ready : WotsWindow.Ready regs input caller)
-    (result : Result caller final) : Returned regs input final := by
+theorem first {regs input origin caller final} (ready : WotsWindow.Ready regs input origin caller)
+    (result : Result caller final) : Returned regs input origin final := by
   obtain ⟨pc, base, top, rep, exactBuf, abi, high⟩ := result
   refine ⟨?_, base, top, rep, ?_, caller, ready, abi, high⟩
   · rw [pc, ready.2.1]; rfl

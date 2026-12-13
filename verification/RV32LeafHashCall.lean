@@ -42,18 +42,7 @@ theorem run {fetch : Fetch} (code : Code fetch) (allowed : Writable)
   funext r
   repeat' first | split <;> rename_i h | subst r <;> rfl | simp_all [registers]
 
-theorem first {fetch : Fetch} (code : Code fetch) (allowed : Writable)
-    (live : Reg → UInt32) (data : Bytes) (word : UInt32)
-    (sum : live 10 = word + live 21) (slot : word = 0xffff0011)
-    (dst : live 21 = 28648) (limit : live 27 = 0xffff01a1) :
-    RV32Memory.run fetch allowed 9 ⟨⟨0x6006a7fa, live⟩, data⟩ =
-      some ⟨⟨0x60064dd6, registers live⟩, data⟩ := by
-  apply run code
-  rw [sum, slot, dst, limit]
-  decide
-
 end LeanKey.Machine.LeafHashCall
 
 #print axioms LeanKey.Machine.LeafHashCall.Code
 #print axioms LeanKey.Machine.LeafHashCall.run
-#print axioms LeanKey.Machine.LeafHashCall.first

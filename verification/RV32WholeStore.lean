@@ -44,21 +44,7 @@ theorem advance {fetch : Fetch} (code : WriteLane.Code fetch) (shifts : WriteShi
   rw [computed.value] at rep
   exact ⟨_, ran, rfl, rep, mid, computed, rfl, rfl⟩
 
-def Reached (regs : Frame.Regs) (input : Buf) (final : Machine) :=
-  ∃ origin caller, WholeCall.Ready regs input origin ∧ LeafFinal.Entered regs input caller ∧
-    origin.data = SpongeClear.cleared caller.cpu.regs caller.data ∧
-    Stored 0 origin (zeroF (LaneResume.snapshot caller.data) 0) final
-
-theorem first {fetch : Fetch} (lane : WholeLane.Code fetch) (code : WriteLane.Code fetch)
-    (shifts : WriteShifts.Code fetch) {regs input mid} (ready : WholeHead.Reached regs input mid) :
-    ∃ final, RV32Memory.run fetch LeafSeed.inner 257 mid = some final ∧ Reached regs input final := by
-  obtain ⟨origin, caller, entry, hash, mem, read⟩ := ready
-  obtain ⟨combined, body, computed⟩ := WholeLane.advance lane entry.args entry.stack read
-  obtain ⟨final, stores, stored⟩ := advance code shifts lane.runtime entry.args entry.stack computed
-  exact ⟨final, (RV32Memory.run_append body 86).trans stores, origin, caller, entry, hash, mem, stored⟩
-
 end LeanKey.Machine.WholeStore
 
 #print axioms LeanKey.Machine.WholeStore.pointers
 #print axioms LeanKey.Machine.WholeStore.advance
-#print axioms LeanKey.Machine.WholeStore.first

@@ -15,7 +15,7 @@ structure Code (fetch : Fetch) : Prop where
   tail : WotsGuardTail.Code fetch
   call : WotsInvoke.NextCode fetch
 
-structure Ready (regs : Frame.Regs) (input : Buf) (index : UInt32) (s : Machine) : Prop where
+structure Ready (regs : Frame.Regs) (input : Buf) (origin : Machine) (index : UInt32) (s : Machine) : Prop where
   pc : s.cpu.pc = 0x60066ab4
   first : 1 ≤ index
   active : index < 36
@@ -32,13 +32,13 @@ structure Ready (regs : Frame.Regs) (input : Buf) (index : UInt32) (s : Machine)
   anchor : RV32Word.load s.data (top + 12) = 3266
   mode : RV32Word.load s.data (top + 16) = 0
   rep : Frame.Represents s.data (LaneResume.snapshot s.data)
-  source : LeavesEntry.afterChains (wotsChains (copy (LaneResume.snapshot s.data) 740 (slot index) 18)
-    false (index + 1)) = keygenF input
-  origin : Origin regs input s.data
+  source : wotsChains (copy (LaneResume.snapshot s.data) 740 (slot index) 18)
+    false (index + 1) = wotsChains input false 0
+  origin : Origin regs input origin s.data
 
 theorem advance {fetch rom : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
-    (chain : WotsRepeat.Chain fetch rom) {regs input index start} (head : Head regs input index start) :
-    ∃ steps final, mappedRun fetch rom Frame.sampleRam steps start = some final ∧ Ready regs input index final := by
+    (chain : WotsRepeat.Chain fetch rom) {regs input origin index start} (head : Head regs input origin index start) :
+    ∃ steps final, mappedRun fetch rom Frame.sampleRam steps start = some final ∧ Ready regs input origin index final := by
   obtain ⟨mid, setup, ready⟩ := WotsNext.advance code.index runtime head
   obtain ⟨first, beginCopy, one, _⟩ := WotsGuardHead.advance code.head runtime ready
   obtain ⟨last, sweep, live⟩ := WotsGuardLoop.advance code.middle runtime one 12 (by decide)

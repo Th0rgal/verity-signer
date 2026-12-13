@@ -76,7 +76,7 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32SqueezeCycle RV32SqueezePermute RV32SqueezeRestart RV32SqueezeSpace RV32SqueezeFull
            RV32SpongeReturn RV32SpongeScope RV32LeavesCall RV32LeavesFrame RV32LeavesSetup RV32LeavesEntry
            RV32LeafCopyBlock RV32LeafCopy RV32LeafCalls RV32LeafSeed
-           RV32LeafPublicCopyCode RV32LeafPublicCopy RV32LeafHashCall RV32LeafChains
+           RV32LeafPublicCopyCode RV32LeafPublicCopy RV32LeafHashCall RV32LeafRequest
            RV32WotsFrame RV32WotsMode RV32WotsEntry RV32WotsIndex RV32WotsHead
            RV32WotsLoad RV32WotsPointers RV32WotsInvoke RV32WotsSpills RV32WotsWindow
            RV32ChainFrame RV32ChainSetup RV32ChainEntry RV32ChainCall RV32ChainWord RV32ChainHash
@@ -92,7 +92,9 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32FullLast RV32FullCombine RV32FullWrite RV32FullNext RV32FullLoop RV32FullReturn RV32FullBlock RV32FullBlocks
            RV32ResidualHead RV32ResidualTail RV32ResidualPack RV32ResidualRead RV32ResidualStore RV32ResidualEntry
            RV32ResidualZero RV32ResidualMask RV32ResidualCombine RV32ResidualLoop RV32ResidualReturn
-           RV32LeafSqueeze RV32LeafDigest)
+           RV32LeafSqueeze RV32LeafDigest
+           RV32LeavesBack RV32LeavesPop RV32LeafIndex RV32LeavesLoop RV32LeavesAll
+           RV32LeafAddress RV32LeafExpand RV32LeafValues RV32LeafBody RV32LevelsCall RV32LevelsFrame RV32LevelsEntry)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2
