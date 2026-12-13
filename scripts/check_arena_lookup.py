@@ -1,12 +1,12 @@
 """Replay linked checked accesses and the bounded ascending copy from Work."""
 
 from hashlib import sha256
-import os
 from pathlib import Path
 import subprocess
 import tempfile
 
 from check_arena_runtime import NATIVE, ROOT, axiom_guard, extract_definitions
+from check_rv32_scalar import fresh_source, source_guard
 
 
 NAME = 'l_LeanKey_Fast_load'
@@ -39,6 +39,13 @@ def build(out, *, entry=NAME):
     return out / 'work.elf'
 
 
+def check_work(elf, proof, names):
+    source = 'LeanKey/Fast/Work.lean'
+    lean, env = fresh_source(elf.parent, source, ROOT)
+    proof.append(source_guard(source, 'LeanKey.Fast', names))
+    subprocess.run([*lean, '--stdin'], cwd=ROOT, env=env, input='\n'.join(proof), text=True, check=True)
+
+
 def replay(elf):
     digest = sha256(elf.read_bytes()).hexdigest()
     if digest != EXPECTED:
@@ -64,9 +71,7 @@ def replay(elf):
     roots = ['linked_load', 'fallback_required', 'linked_store', 'flag_position_required',
              'copy_source', 'overlap_reads_prior_write', 'linked_copy', 'copy_operand_required', 'linked_overlap']
     proof.extend(['end LeanKey.CheckedLookup', axiom_guard(['LeanKey.CheckedLookup.' + name for name in roots])])
-    env = dict(os.environ, LEAN_PATH=os.pathsep.join(str(repo / '.lake/build/lib/lean') for repo in (ROOT, NATIVE)))
-    subprocess.run(['lean', '-DwarningAsError=true', '--stdin'], cwd=ROOT, env=env,
-                   input='\n'.join(proof), text=True, check=True)
+    check_work(elf, proof, ['load', 'store', 'copyLoop'])
     print(f'Work ELF {digest}: Fast.load and Fast.store, 96 rejected mutations')
     print('Fast.copyLoop: 144 rejected mutations, 62 accepted off-path mutations')
 

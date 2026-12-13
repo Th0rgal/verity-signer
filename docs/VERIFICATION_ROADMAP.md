@@ -1,5 +1,15 @@
 # Verification roadmap
 
+Carbon review follow-up (`4a15f8b` in lean-native): `reject_denied` and
+`reject_wrong_base` distinguish the invalid-range flag permission failure
+from reaching byte offset 236 without executing it. `linked_all` preserves
+the caller frame and, when initially present, code backing. Fresh source
+elaboration and module identity checks now cover all three Work replays.
+The copy replay changes bit zero at each of 238 byte positions: 164 are
+rejected and 74 off-path changes pass both schedule checks. Two additional
+operand mutants refute the actual source and destination rejection branches.
+The ABS test arena, loading, first exit and ISA fidelity remain separate.
+
 Follow the [verified signer execution plan](VERIFIED_SIGNER_PLAN.md) for new
 work. Preserve the software-only PC-level results below as historical evidence.
 Compiler PR #258 at `4b5090f` proves `RV32WriteLoop.source_correct` for

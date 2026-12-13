@@ -1,12 +1,11 @@
 """Validate the linked put32 function and replay RV32 boundary witnesses."""
 
 from hashlib import sha256
-import os
 from pathlib import Path
 import subprocess
 import tempfile
 
-from check_arena_lookup import PUT32, NATIVE, ROOT, axiom_guard, build, extract_definitions
+from check_arena_lookup import PUT32, NATIVE, ROOT, axiom_guard, build, check_work, extract_definitions
 
 
 EXPECTED = 'd4905392594c1892cc41c8c53531134fc1016efd087851c97090abf0a6155dbd'
@@ -29,9 +28,7 @@ def replay(elf):
         proof.append(f'example : bigEndianPlan.check {PUT32}PC ({PUT32}Bytes.modify {offset} (· ^^^ {mask})) '
                      '0x40000 policy 16 = false := by decide +kernel')
     proof.extend(['end LeanKey.CheckedWord', axiom_guard(['LeanKey.CheckedWord.' + name for name in roots])])
-    env = dict(os.environ, LEAN_PATH=os.pathsep.join(str(repo / '.lake/build/lib/lean') for repo in (ROOT, NATIVE)))
-    subprocess.run(['lean', '-DwarningAsError=true', '--stdin'], cwd=ROOT, env=env,
-                   input='\n'.join(proof), text=True, check=True)
+    check_work(elf, proof, ['store', 'put32'])
     print(f'Fast.put32 ELF {digest}: all offsets and words, {len(mutations)} rejected mutations')
 
 

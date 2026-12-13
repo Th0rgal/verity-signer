@@ -10,6 +10,13 @@ supported feature must need no new handwritten machine-execution proof.
 
 ## What to read
 
+Review update: Carbon's earlier `07c3637` range audit correctly identified
+that the wrapped offset test stopped before subtraction. The new witnesses
+reach both remaining-space comparisons, distinguish altered length operands
+by their next PC, and keep the original displaced-store test. `4a15f8b`
+adds invalid-range permission and pointer outcomes. See the roadmap for
+the expanded replay coverage. This is a response, not independent sign-off.
+
 | Record | Purpose |
 | --- | --- |
 | [Project plan](../PLAN.md) and [charter](../AGENTS.md) | Scheme pin, profile, engineering rules and Q1 to Q4 review gates |

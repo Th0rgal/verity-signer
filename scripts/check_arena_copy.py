@@ -1,12 +1,11 @@
 """Rebuild and validate the outer Work.copy fixture across all range cases."""
 
 from hashlib import sha256
-import os
 from pathlib import Path
 import subprocess
 import tempfile
 
-from check_arena_lookup import COPY, NATIVE, ROOT, axiom_guard, build, extract_definitions
+from check_arena_lookup import COPY, NATIVE, ROOT, axiom_guard, build, check_work, extract_definitions
 
 
 EXPECTED = 'a716f0de6880545d190b45e4c846171f2f7e3176d828ab601c79ceecd640bee6'
@@ -22,7 +21,8 @@ def replay(elf):
              'import LeanNative.Proofs.AxiomCone', 'namespace LeanKey.CheckedRange',
              extract_definitions(elf, [COPY], None), (ROOT / 'verification/ArenaSource.lean.in').read_text(),
              (ROOT / 'verification/ArenaRange.lean.in').read_text()]
-    for offset in [*range(28), *range(54, 78)]:
+    exits = [*range(28), *range(54, 78)]
+    for offset in exits:
         proof.append(f'example : checkExits {COPY}PC ({COPY}Bytes.modify {offset} (· ^^^ 1)) '
                      '0x40000 0x40000 0 65536 646 1 = false := by decide +kernel')
     extra = [*range(28, 34), *range(78, 96), *range(116, 130), *range(142, 152),
@@ -30,12 +30,19 @@ def replay(elf):
     for offset in extra:
         proof.append(f'example : RV32ForwardBytes.checkPairImage {COPY}PC '
                      f'({COPY}Bytes.modify {offset} (· ^^^ 1)) 0x40000 0x40000 0 16 = false := by decide +kernel')
-    roots = ['linked_reject', 'linked_empty', 'overflow_rejected', 'linked_pair', 'linked_all', 'overlap']
+    skipped = sorted(set(range(238)) - set(exits) - set(extra))
+    proof.append(f'example : {COPY}Bytes.length = 238 := by decide +kernel')
+    for offset in skipped:
+        proof.append(f'example : let changed := {COPY}Bytes.modify {offset} (· ^^^ 1); '
+                     f'checkExits {COPY}PC changed 0x40000 0x40000 0 65536 646 1 = true ∧ '
+                     f'RV32ForwardBytes.checkPairImage {COPY}PC changed 0x40000 0x40000 0 16 = true '
+                     ':= by decide +kernel')
+    roots = ['linked_reject', 'linked_empty', 'overflow_rejected', 'linked_pair', 'linked_all', 'overlap',
+             'source_guard_required', 'destination_guard_required']
     proof.extend(['end LeanKey.CheckedRange', axiom_guard(['LeanKey.CheckedRange.' + name for name in roots])])
-    env = dict(os.environ, LEAN_PATH=os.pathsep.join(str(repo / '.lake/build/lib/lean') for repo in (ROOT, NATIVE)))
-    subprocess.run(['lean', '-DwarningAsError=true', '--stdin'], cwd=ROOT, env=env,
-                   input='\n'.join(proof), text=True, check=True)
-    print(f'Fast.copy ELF {digest}: {52 + len(extra)} rejected mutations across all range cases')
+    check_work(elf, proof, ['load', 'store', 'copyLoop', 'copy'])
+    print(f'Fast.copy ELF {digest}: {len(exits) + len(extra)} rejected mutations, '
+          f'{len(skipped)} accepted off-path mutations')
 
 
 if __name__ == '__main__':
