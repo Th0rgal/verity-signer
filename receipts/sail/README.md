@@ -1,4 +1,4 @@
-# RV32 Sail comparison, 2026-12-12
+# RV32 Sail comparison, 2026-12-13
 
 **Checked:** `verification/SailValues.lean` compares the two linked branch
 function fields with `encdec_bop_backwards`, the branch predicate and PC
@@ -17,8 +17,19 @@ use the generated sign extension for every 12-bit immediate. `candi_fields`
 checks `decode16` for all 512 combinations of compressed register and mask
 against Sail's register mapping and two-stage sign extension. `candi_expansion`
 checks the generated expansion to ANDI. The halfword layout is supplied here,
-not extracted from the Sail decoder. All 17 printed roots
-used at most `propext, Quot.sound` on Lean 4.36.0.
+not extracted from the Sail decoder.
+
+`clw_fields` compares the byte decoder on all 2,048 combinations of compact
+source, destination and immediate with Sail's register map and scaled offset.
+The encoding comes from `model/extensions/C/zca_insts.sail:53`. `clw_expansion`
+checks the generated expansion to a four-byte LOAD, not its memory action.
+`clw_mutant` distinguishes offset bits 6 and 2. `mul_fields` checks function
+fields 0 and 3. `mul_effect` compares the generated ordered reads and write
+for MUL and MULHU with the validator's operators for arbitrary registers.
+The signed low product and unsigned high product agree for all operand pairs.
+The first low-product proof used `BitVec.ofInt_toInt`, which introduced
+`Classical.choice`. A direct modular proof replaced it. All 24 printed roots
+use at most `propext, Quot.sound` on Lean 4.36.0.
 
 **Not checked:** equivalence of the entire Sail model, instruction dispatcher,
 trap handling, effects interpreter, fetch, link address, ELP or device. The
@@ -40,7 +51,7 @@ Linux aarch64 archive SHA256 `bdb1d68ca6b3a9eb74c409e42e54f71e77418debe3376dabda
 its `bin` on PATH and `SAIL_DIR` set to its `share/sail`. Put Lean 4.36.0
 binaries directly on PATH, not the generated project's default 4.29.0.
 Requires CMake, `patch`, Python 3 and the Codex `apply_patch` CLI.
-Use sibling lean-native `486c851cfb7070046e8694ae0a157a6019ee13f2`.
+Use sibling lean-native `93993d599477f231bf1a540a0cee646e41a4b4f5`.
 
 ```bash
 set -euo pipefail
@@ -65,7 +76,9 @@ bash "$key/scripts/check_sail_values.sh" "$PWD"
 The full sequence passed from a fresh Sail checkout, including the six file
 original hash checks, 84 build jobs and ten original proof roots. Rechecking
 the existing generated model with the extended fragment passed all 17 roots
-and an additional hash check for `Sail/Common.lean`. LeanKey and lean-native
+and an additional hash check for `Sail/Common.lean`. The subsequent C.LW
+and multiplication replay passed 88 generated-library jobs and 24 roots,
+also checking `Arithmetic.lean` and `MextInsts.lean`. LeanKey and lean-native
 were existing local checkouts. The generated library warns about an
 ambiguous `PreSail` namespace in `Sail/Sail.lean`.
 

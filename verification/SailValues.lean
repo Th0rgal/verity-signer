@@ -1,5 +1,5 @@
 import SailFragment
-import LeanNative.Semantics.RV32Leaf
+import LeanNative.Semantics.RV32Memory
 
 set_option autoImplicit false
 
@@ -81,6 +81,25 @@ theorem candi_fields : ∀ compact : Fin 8, ∀ imm : Fin 64,
     let mask := sign_extend (m := 32) (sign_extend (m := 12) (BitVec.ofNat 6 imm.val))
     decode16 half = some (.candi dst.toFin (UInt32.ofBitVec mask)) := by decide +kernel
 
+theorem clw_expansion (imm : BitVec 5) (src dst : LeanRV32D.cregidx) :
+    execute_C_LW imm src dst = .ExecuteAs (.LOAD (zero_extend (m := 12) (imm ++ 0#2),
+      creg2reg_idx src, creg2reg_idx dst, false, 4)) := rfl
+
+def clwBytes (src dst imm : Nat) : Fetch :=
+  let half := 0x4000 + imm / 2 % 8 * 1024 + src * 128 + imm % 2 * 64 + imm / 16 * 32 + dst * 4
+  fun addr => if addr = 0 then some half.toUInt8 else if addr = 1 then some (half / 256).toUInt8 else none
+
+set_option maxHeartbeats 12000000 in
+theorem clw_fields : ∀ src dst : Fin 8, ∀ imm : Fin 32,
+    let .Regidx base := creg2reg_idx (.Cregidx (BitVec.ofNat 3 src.val))
+    let .Regidx dest := creg2reg_idx (.Cregidx (BitVec.ofNat 3 dst.val))
+    let off := zero_extend (m := 32) (BitVec.ofNat 5 imm.val ++ 0#2)
+    LeanNative.RV32Memory.compactAt (clwBytes src.val dst.val imm.val) 0 =
+      some ⟨base.toFin, dest.toFin, UInt32.ofBitVec off⟩ := by decide +kernel
+
+theorem clw_mutant : LeanNative.RV32Memory.compactAt (clwBytes 2 3 16) 0 ≠
+    some ⟨10, 11, 4⟩ := by decide +kernel
+
 theorem sltiu_effect (src dst : LeanRV32D.regidx) (imm : BitVec 12) :
     execute_ITYPE imm src dst .SLTIU = (do
       let bound := UInt32.ofBitVec (sign_extend (m := 32) imm)
@@ -122,6 +141,49 @@ theorem shift_effect (src dst : LeanRV32D.regidx) (amount : Fin 32) :
       pure RETIRE_SUCCESS) := by
   simp only [← (shift_values _ amount).1, ← (shift_values _ amount).2]
   exact ⟨rfl, rfl⟩
+
+theorem mul_fields :
+    encdec_mul_op_backwards 0#3 = pure ⟨.Low, .Signed, .Signed⟩ ∧
+    encdec_mul_op_backwards 3#3 = pure ⟨.High, .Unsigned, .Unsigned⟩ := ⟨rfl, rfl⟩
+
+theorem mul_low (left right : BitVec 32) :
+    mult_to_bits_half .Signed .Signed left right .Low =
+      (Op.mul.eval (UInt32.ofBitVec left) (UInt32.ofBitVec right)).toBitVec := by
+  have truncate (num : Int) : ((BitVec.ofInt 65 num).extractLsb' 0 64).extractLsb 31 0 =
+      BitVec.ofInt 32 num := by
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.extractLsb_toNat, BitVec.extractLsb'_toNat, BitVec.toNat_ofInt,
+      Nat.shiftRight_zero]
+    omega
+  change ((BitVec.ofInt 65 (left.toInt * right.toInt)).extractLsb' 0 64).extractLsb 31 0 = _
+  have recover (word : BitVec 32) : BitVec.ofInt 32 word.toInt = word := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_ofInt, BitVec.toInt]
+    have bound := word.isLt
+    split <;> omega
+  rw [truncate, BitVec.ofInt_mul, recover, recover]
+  rfl
+
+theorem mul_high (left right : BitVec 32) :
+    mult_to_bits_half .Unsigned .Unsigned left right .High =
+      (Op.mulhu.eval (UInt32.ofBitVec left) (UInt32.ofBitVec right)).toBitVec := by
+  change ((BitVec.ofInt 65 ((left.toNat : Int) * right.toNat)).extractLsb' 0 64).extractLsb 63 32 =
+    BitVec.ofNat 32 (left.toNat * right.toNat / 2^32)
+  rw [← Int.natCast_mul, BitVec.ofInt_natCast]
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.extractLsb_toNat, BitVec.extractLsb'_toNat, BitVec.toNat_ofNat,
+    Nat.shiftRight_eq_div_pow]
+  omega
+
+theorem mul_effect (src1 src2 dst : LeanRV32D.regidx) (high : Bool) :
+    execute_MUL src2 src1 dst (if high then ⟨.High, .Unsigned, .Unsigned⟩
+      else ⟨.Low, .Signed, .Signed⟩) = (do
+      let left ← rX_bits src1
+      let right ← rX_bits src2
+      let op : Op := if high then .mulhu else .mul
+      wX_bits dst (op.eval (UInt32.ofBitVec left) (UInt32.ofBitVec right)).toBitVec
+      pure RETIRE_SUCCESS) := by
+  cases high <;> simp only [Bool.false_eq_true, ↓reduceIte, ← mul_low, ← mul_high] <;> rfl
 
 theorem jr_expansion (src : LeanRV32D.regidx) :
     execute_C_JR src = .ExecuteAs (.JALR (0#12, src, .Regidx 0#5)) := by rfl
@@ -167,10 +229,17 @@ end LeanKey.SailValues
 #print axioms LeanKey.SailValues.andi_effect
 #print axioms LeanKey.SailValues.candi_fields
 #print axioms LeanKey.SailValues.candi_expansion
+#print axioms LeanKey.SailValues.clw_expansion
+#print axioms LeanKey.SailValues.clw_fields
+#print axioms LeanKey.SailValues.clw_mutant
 #print axioms LeanKey.SailValues.sltiu_effect
 #print axioms LeanKey.SailValues.compressed_shifts
 #print axioms LeanKey.SailValues.shift_values
 #print axioms LeanKey.SailValues.shift_effect
 #print axioms LeanKey.SailValues.jr_expansion
+#print axioms LeanKey.SailValues.mul_fields
+#print axioms LeanKey.SailValues.mul_low
+#print axioms LeanKey.SailValues.mul_high
+#print axioms LeanKey.SailValues.mul_effect
 #print axioms LeanKey.SailValues.return_target
 #print axioms LeanKey.SailValues.return_effect

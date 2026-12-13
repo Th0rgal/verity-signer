@@ -218,7 +218,9 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
 * [Sail values](../verification/SailValues.lean): generated RV32 unsigned
   comparison and zero-extended SLTU values agree for all input words. Checked
   actions also cover ANDI, SLTIU and logical immediate shifts, including the
-  compressed shift expansions. The
+  compressed shift expansions. MUL and MULHU register actions agree on all
+  operands. C.LW covers all 2,048 field combinations and expansion, not LOAD
+  effects. The
   branch PC lemma checks the choice of displacement against these predicates,
   not the full Sail step. See [generation changes](../receipts/sail/README.md).
 
