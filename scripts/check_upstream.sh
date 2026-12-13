@@ -55,7 +55,7 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32RoundsColumnValue RV32ColumnLayout RV32RoundsColumn RV32RoundsPointer
            RV32ByteLayout RV32RoundsByte RV32RoundsBytes RV32RoundsTailRead RV32ThetaEntry
            RV32ThetaBlock RV32ThetaValue RV32ThetaFinish RV32ThetaParity RV32ThetaXor RV32ThetaLane
-           RV32ThetaStores RV32ThetaWrite)
+           RV32ThetaStores RV32ThetaWrite RV32RhoStart RV32RhoIndex RV32RhoSaved RV32RhoEntry)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2

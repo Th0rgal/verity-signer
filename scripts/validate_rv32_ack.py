@@ -24,7 +24,7 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32LoopStores', 'RV32LoopReturn', 'RV32RoundsCall', 'RV32RoundsFrame',
                   'RV32RoundsSetup', 'RV32RoundsGate', 'RV32RoundsRead', 'RV32RoundsPack',
                   'RV32PackedWord', 'RV32RoundsWord', 'RV32RoundsByte', 'RV32RoundsTailRead',
-                  'RV32ThetaBlock', 'RV32ThetaFinish', 'RV32ThetaXor', 'RV32ThetaStores']
+                  'RV32ThetaBlock', 'RV32ThetaFinish', 'RV32ThetaXor', 'RV32ThetaStores', 'RV32RhoStart']
 
 ROUND_RANGES = [(0x6006244e, 0x6006248a, 'roundsFrame'),
                 (0x6006248e, 0x600624e4, 'roundsSetup'),
@@ -45,6 +45,9 @@ TAIL_RANGES = [(0x60062b7e, 0x60062c62, 'roundsTailRead'), (0x60062c62, 0x60062c
 
 THETA_RANGES = [(0x60062c6e, 0x60062d4c, 'ThetaBlock'), (0x60062d4c, 0x60062d74, 'ThetaFinish'),
                 (0x60062d74, 0x60062dd8, 'ThetaXor'), (0x60062dd8, 0x60062e5a, 'ThetaStores')]
+
+RHO_RANGES = [(0x60062e5a, 0x60062e64, 'RhoStart'), (0x60062f34, 0x60062f5c, 'RhoStart')]
+PERMUTATION_RANGES = ROUND_RANGES + COLUMN_RANGES + BYTE_RANGES + TAIL_RANGES + THETA_RANGES + RHO_RANGES
 
 
 def indexed_proof(namespace, ranges):
@@ -157,7 +160,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32ThetaWrite\n'
+        imports += 'import verification.RV32RhoEntry\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -276,7 +279,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
                                   'decide +kernel')
         certificates['roundsTailRead'] = ('RoundsTailRead.Code witness', 'decide +kernel')
         certificates['roundsBox'] = ('CopyBlock.Call witness 0x60062c62', 'decide +kernel')
-        for _, _, name in THETA_RANGES:
+        for _, _, name in THETA_RANGES + RHO_RANGES:
             certificates[name] = (f'{name}.Code witness', 'decide +kernel')
         certificates['laneSweep'] = ('LaneSweep.Layout witness', '''simp only [LaneSweep.Layout,
     LaneSweep.check, LaneSweep.parts, LaneSweep.Part.next, LaneSweep.Part.loadPC,
@@ -356,7 +359,8 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             certificates[f'box{index}'] = (f'BoxSeries.Code witness {index}', 'decide +kernel')
         for name, (claim, proof) in certificates.items():
             if extended_mutant is None or name == extended_mutant:
-                if name.startswith(('rounds', 'Theta')) or name in ('domain', 'laneSweep', 'inputGate', 'inputLoad', *TAIL_MODULES):
+                if name.startswith(('rounds', 'Theta', 'Rho')) or name in (
+                        'domain', 'laneSweep', 'inputGate', 'inputLoad', *TAIL_MODULES):
                     source += '\nset_option maxRecDepth 4096 in\nset_option maxHeartbeats 2000000 in\n'
                 source += f'\ntheorem linked_{name} : {claim} := by\n  {proof}\n'
     if not mutant:
@@ -489,7 +493,7 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.run witness allowed steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        ThetaWrite.Ready regs input final ∨
+        RhoEntry.Ready regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   have stack := layout.prior
@@ -536,9 +540,11 @@ theorem linkedDispatch (allowed : RV32Memory.Writable) (permits : Wipe.Permits a
     obtain ⟨rotated, rotate, parity⟩ := ThetaParity.advance linked_ThetaBlock linked_ThetaFinish
       permits layout theta
     have mixed := (RV32Memory.run_append readTail 103).trans rotate
-    obtain ⟨final, write, scratch⟩ := ThetaWrite.advance linked_ThetaXor linked_ThetaStores
+    obtain ⟨updated, write, scratch⟩ := ThetaWrite.advance linked_ThetaXor linked_ThetaStores
       linkedFirstLane.block.clear.runtime permits layout parity
-    exact ⟨_, final, (RV32Memory.run_append mixed 103).trans write, .inl ⟨authorized, scratch⟩⟩
+    have written := (RV32Memory.run_append mixed 103).trans write
+    obtain ⟨final, loopStart, indices⟩ := RhoEntry.advance linked_RhoStart layout scratch
+    exact ⟨_, final, (RV32Memory.run_append written 16).trans loopStart, .inl ⟨authorized, indices⟩⟩
   · exact ⟨steps, mid, ran, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {allowed : RV32Memory.Writable} {regs : Frame.Regs}
@@ -622,7 +628,7 @@ def main():
         raise SystemExit('ELF changed while extracting address or signF')
     keygen_prefix = keygen_body[:0x60070dd8 - keygen_pc]
     xor_prefix = xor_body[:0x60064dd4 - xor_pc]
-    rounds_prefix = rounds_body[:THETA_RANGES[-1][1] - rounds_pc]
+    rounds_prefix = rounds_body[:PERMUTATION_RANGES[-1][1] - rounds_pc]
     keygen = dict(xor_pc=xor_pc, xor_code=xor_prefix, rounds_pc=rounds_pc, rounds_code=rounds_prefix,
                   keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,
                   address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc,
@@ -656,7 +662,7 @@ def main():
         bind_coherent(env, coherent_pc, coherent_code)
         bind_wipe(env, box_pc, box_code, wipe_pc, wipe_code)
         bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, **keygen)
-        for begin, end, certificate in ROUND_RANGES + COLUMN_RANGES + BYTE_RANGES + TAIL_RANGES + THETA_RANGES:
+        for begin, end, certificate in PERMUTATION_RANGES:
             cursor = begin
             while cursor < end:
                 index = cursor - rounds_pc

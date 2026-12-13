@@ -157,6 +157,9 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   computes `rotF (col buf 1 ...) 1`. It combines this with lane zero and
   column four, then stores all eight bytes of scratch lane 25. At `0x60062e5a`
   the entire arena represents the first `trp` update. No claim for a whole round.
+* [Lane indices](../verification/RV32RhoEntry.lean): the linked loop entry
+  reloads the preserved multiplier and reaches `0x60062f5c`. The high-word
+  multiplication and shifts implement division by five for all UInt32 inputs.
 * [Source continuation](../verification/RV32LaneResume.lean): `snapshot` reads
   the 65,536 arena bytes of a modeled memory, not the original Lean input.
   `linkedDispatch` proves that on the authorized branch, `ThetaWrite.resume`
@@ -232,7 +235,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue keygen at `0x60062e5a` through the remaining
+   the outer caller ABI. Continue keygen at `0x60062f5c` through the remaining
    lanes of `trp` and body of `roundsF`. Bind the two read-only jump tables
    at `0x60074354` and `0x600743ac` to their non-executable ELF segment before
    relying on dynamic targets. Cover alternate

@@ -52,8 +52,9 @@ No inference to native code execution or physical confirmation is made.
 
 Use sibling checkouts, Lean 4.36.0, LLVM 18 and the offline adapter prerequisites.
 The emitter baseline is lean-native `b393177b82659de01014e83f2f5b37c35ff841f2`.
-For validation use its proof-only extension `253149e1b1b79ef5b41c71848a4e0ffe8aa33f44`
-([PR 235](https://github.com/Th0rgal/lean-native/pull/235), stacked on
+For validation use its proof-only extension `7bd4a430c5d9f2e9b97ff34d19a8aaf8b5648887`
+([PR 236](https://github.com/Th0rgal/lean-native/pull/236), stacked on
+[PR 235](https://github.com/Th0rgal/lean-native/pull/235),
 [PR 234](https://github.com/Th0rgal/lean-native/pull/234),
 [PR 233](https://github.com/Th0rgal/lean-native/pull/233),
 [PR 232](https://github.com/Th0rgal/lean-native/pull/232) and
@@ -655,6 +656,18 @@ rebuilt during that run. No claim of one clean mutation run at this pin.
 The next two jump tables sit in a separate read-only `PT_LOAD` at
 `0x600742d4` (file offset `0x14114`, length `0x130`), not in the executable
 fetch segment. This replay makes no assumption about their targets.
+
+### Lane index arithmetic, offline only
+
+At `7bd4a43` a fresh `bash scripts/check_upstream.sh --rv32` passed with
+500 printed roots. The authorized path now reaches `0x60062f5c` after
+16 more instructions. The multiplier reloaded from `sp + 372` survived
+the spills and scratch write. For every UInt32 the high product with
+`0xcccccccd` shifted right twice is division by five, and the wrapped
+multiply-add gives eight times the remainder. Changing the multiplier
+to `0xcccccccc` fails at five. A separate targeted run rejected one
+low-bit instruction mutation at each of the 16 sites. No table lookup
+or further scratch update is part of this acceptance.
 
 ### Constructive verifier experiment, not part of acceptance
 

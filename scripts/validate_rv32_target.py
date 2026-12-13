@@ -13,14 +13,57 @@ SYMBOL = 'l_LeanKey_Fast_Journal_target'
 DEFAULT = ROOT / 'plugins/bao1x/build/adapter/layout.elf'
 
 
-def extract(path, symbol=SYMBOL, length=6, *, binding='GLOBAL'):
+def _read_elf(path):
     raw = path.read_bytes()
-    if raw[:7] != b'\x7fELF\x01\x01\x01' or struct.unpack_from('<HHI', raw, 16) != (2, 243, 1):
+    if len(raw) < 52 or raw[:7] != b'\x7fELF\x01\x01\x01' or struct.unpack_from('<HHI', raw, 16) != (2, 243, 1):
         raise ValueError('expected little-endian ELF32 RISC-V executable')
     table, = struct.unpack_from('<I', raw, 28)
     stride, count = struct.unpack_from('<HH', raw, 42)
     if stride != 32 or not 0 < count < 65535 or table + count * stride > len(raw):
         raise ValueError('invalid program headers')
+    return raw, struct.iter_unpack('<8I', memoryview(raw)[table:table + count * stride])
+
+
+def _mapped_bytes(raw, headers, addr, length, *, readonly):
+    required_flags = 4 if readonly else 5
+    offsets = []
+    file_extents = []
+    for kind, offset, virtual, physical, size, memory, flags, _ in headers:
+        if kind != 1:
+            continue
+        if size > memory or offset + size > len(raw) or max(virtual, physical) + memory > 2**32:
+            raise ValueError('invalid PT_LOAD extent')
+        if not any(base < addr + length and addr < base + memory for base in (virtual, physical)):
+            if readonly and size:
+                file_extents.append((offset, offset + size))
+            continue
+        if flags != required_flags or physical != virtual or not virtual <= addr <= virtual + size - length:
+            if readonly:
+                raise ValueError('range must be wholly in identity-mapped read-only file bytes')
+            raise ValueError('function must be wholly in identity-mapped RX file bytes')
+        offsets.append(offset + addr - virtual)
+    if len(offsets) != 1:
+        mapping = 'read-only' if readonly else 'executable'
+        raise ValueError(f'missing or ambiguous {mapping} mapping')
+    start = offsets[0]
+    if readonly:
+        if start % 4:
+            raise ValueError('unaligned read-only file offset')
+        if any(lo < start + length and start < hi for lo, hi in file_extents):
+            raise ValueError('ambiguous read-only file mapping')
+    return hashlib.sha256(raw).hexdigest(), addr, start, raw[start:start + length]
+
+
+def extract_readonly(path, addr, length):
+    if (type(addr) is not int or type(length) is not int or addr < 0 or addr % 4
+            or length <= 0 or length % 4 or addr + length > 2**32):
+        raise ValueError('invalid read-only address or length')
+    raw, headers = _read_elf(path)
+    return _mapped_bytes(raw, headers, addr, length, readonly=True)
+
+
+def extract(path, symbol=SYMBOL, length=6, *, binding='GLOBAL'):
+    raw, headers = _read_elf(path)
     listing = subprocess.check_output(['llvm-readelf-18', '--wide', '--symbols', '-'], input=raw).decode()
     matches = [line.split() for line in listing.splitlines() if line.split()[-1:] == [symbol]]
     if len(matches) != 1 or matches[0][2:6] != [str(length), 'FUNC', binding, 'DEFAULT'] or not matches[0][6].isdigit():
@@ -28,23 +71,7 @@ def extract(path, symbol=SYMBOL, length=6, *, binding='GLOBAL'):
     pc = int(matches[0][1], 16)
     if pc % 2 or length <= 0 or pc + length > 2**32:
         raise ValueError('invalid PC')
-    offsets = []
-    for index in range(count):
-        kind, offset, virtual, physical, size, memory, flags, _ = struct.unpack_from(
-            '<8I', raw, table + index * stride)
-        if kind != 1:
-            continue
-        if size > memory or offset + size > len(raw) or max(virtual, physical) + memory > 2**32:
-            raise ValueError('invalid PT_LOAD extent')
-        if not any(base < pc + length and pc < base + memory for base in (virtual, physical)):
-            continue
-        if flags != 5 or physical != virtual or not virtual <= pc <= virtual + size - length:
-            raise ValueError('function must be wholly in identity-mapped RX file bytes')
-        offsets.append(offset + pc - virtual)
-    if len(offsets) != 1:
-        raise ValueError('missing or ambiguous executable mapping')
-    start = offsets[0]
-    return hashlib.sha256(raw).hexdigest(), pc, start, raw[start:start + length]
+    return _mapped_bytes(raw, headers, pc, length, readonly=False)
 
 
 def prove(pc, code):
