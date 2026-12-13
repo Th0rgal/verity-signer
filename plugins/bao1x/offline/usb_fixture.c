@@ -9,6 +9,12 @@ int fixture_enable(void) {
     return ep_enable(3u, DIR_SEND, 512u, 2u);
 }
 
+void fixture_bootstrap(void) {
+    ep0_queue_status(1u, 0u, DIR_SEND);
+    g_initial_status = g_ep0_status;
+    g_ep0_status = 0u;
+}
+
 void fixture_init(void) {
     g_configured = 1u;
     g_evt_ccs = 1u;

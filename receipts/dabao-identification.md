@@ -108,3 +108,33 @@ Boot1 validates the application signature, not a byte-for-byte host readback.
 No boot or reset command was sent. The separate one-way developer-mode count
 is still unknown. The temporary serial ACL was removed and the Orb grant revoked.
 This is not evidence of code execution, USB enumeration by the application or signing.
+
+## 2026-12-13: physical WOTS chain and recovery
+
+The operator authorized application-only developer boots and unavoidable developer and early
+boot counter advances. Bootwait remained enabled. The original staged probe failed to enumerate:
+Linux USB 3-1 logged descriptor read errors -110 and -71 before boot1 returned after 34.090 s.
+The revised driver tracks the controller's initial address-zero status separately from host
+control transfers. Only this bootstrap descriptor may retire with setup tag mismatch (193).
+The first normal completion expires that exception before ring reuse. Simulated EP0 tests cover
+late, missing, and erroneous initial completion and rejection of tag mismatch on a host transfer.
+
+After the offline chain build, `bash plugins/bao1x/offline/probe.sh` produced ELF SHA-256
+`2a285b14fdb5aeae0fef8c1177086258e7357d082711d34e5fdc11b6ba9a588d`.
+`python3 -B scripts/run_chain_probe.py --stage-sha256 f4a0d43be7fcd00439e25829007e664258a7e7a2c15763855007f58db29f25c0`
+replaces the developer application and boots it. It requires CDC access again after each USB
+enumeration. This is a public-input 15-step WOTS chain, not a signature or journal test.
+The elapsed interval includes USB. The observed response equals the independent Python chain.
+
+```text
+payload f4a0d43be7fcd00439e25829007e664258a7e7a2c15763855007f58db29f25c0 UF2 6322730f4bf2287ca2fa431d5fc525c1fa17d4c3e55288da0c51ad8e3ba4cc61 blocks 50
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+confirmed blocks 50
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+boot command sent once
+ttyACM0 LeanKey PQ Wallet USB device 8 after 1.279s
+probe reply 23c5dbf731799cea624fc0a476f6d38bb1d3, request round trip 0.026246s
+ttyACM0 Baochip-1x USB device 10 after 3.950s
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+PASS public chain and recovery
+```

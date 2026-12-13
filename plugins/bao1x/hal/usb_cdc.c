@@ -130,6 +130,7 @@ static uint8_t g_dtr;
 static uint8_t g_cur_iface;
 static uintptr_t g_ep0_data;
 static uintptr_t g_ep0_status;
+static uintptr_t g_initial_status;
 static uintptr_t g_tx_pending;
 static uintptr_t g_rx_pending;
 static uint8_t g_tx_failed;
@@ -608,7 +609,7 @@ void usb_cdc_init(void) {
     UDC_REG(REG_USBCMD) |= (1u << 1);
     if (!reset_ready()) return;
 
-    g_ep0_data = g_ep0_status = 0u;
+    g_initial_status = g_ep0_data = g_ep0_status = 0u;
     mem_zero32((volatile uint32_t *)CRG_UDC_MEMBASE, (5u * 4096u) / 4u);
 
     UDC_REG(REG_DEVCONFIG) = 0x80u | 3u; /* High-Speed / Full-Speed */
@@ -666,6 +667,8 @@ void usb_cdc_init(void) {
         return;
     }
     ep0_queue_status(1u, 0u, DIR_SEND);
+    g_initial_status = g_ep0_status;
+    g_ep0_status = 0u;
     udc_update_speed();
 
     spin_approx_ms(120);
@@ -719,7 +722,11 @@ void usb_cdc_poll(void) {
         } else if (trb_type == TRB_EVT_XFER) {
             uint32_t comp_code = (dw2 >> 24) & 0xFFu;
             uint32_t residual  = dw2 & 0x1FFFFu;
-            if (pei == 0u) {
+            if (pei == 0u && g_initial_status && dw0 == g_initial_status) {
+                if (dw1 || residual || (comp_code != 1u && comp_code != 193u)) g_tx_failed = 1u;
+                g_initial_status = 0u;
+            } else if (pei == 0u) {
+                g_initial_status = 0u;
                 uintptr_t *pending = g_ep0_data ? &g_ep0_data : &g_ep0_status;
                 if (!*pending || dw0 != *pending || dw1 || comp_code != 1u || residual)
                     g_tx_failed = 1u;

@@ -43,7 +43,8 @@ def configured():
 
 def control_transfers():
     for mode in ('wrap', 'overlap', 'data-only', 'reordered', 'duplicate', 'error', 'residual',
-                 'high-address', 'unexpected', 'reconfigure'):
+                 'high-address', 'unexpected', 'reconfigure', 'initial-late', 'initial-error',
+                 'initial-missing', 'host-tag-error'):
         cpu = configured()
         count = 0
 
@@ -55,7 +56,22 @@ def control_transfers():
             cpu.mem_write(STATUS, pack('<I', 8))
             call(cpu, 'usb_cdc_poll')
 
-        if mode == 'reconfigure':
+        if mode.startswith('initial-'):
+            call(cpu, 'fixture_bootstrap')
+            event(0x01000680, 64 << 16, 0, 40)
+            if mode != 'initial-missing':
+                event(EP0, result=(4 if mode == 'initial-error' else 193) << 24)
+            event(EP0 + 16)
+            event(EP0 + 32)
+            if mode == 'initial-missing':
+                for index in range(7):
+                    event(0x01000680, 64 << 16, 0, 40)
+                    event(EP0 + ((3 + 2 * index) % 15) * 16)
+                    event(EP0 + ((4 + 2 * index) % 15) * 16)
+        elif mode == 'host-tag-error':
+            event(0x01000680, 64 << 16, 0, 40)
+            event(EP0, result=193 << 24)
+        elif mode == 'reconfigure':
             event(0x10900, 0, 0, 40)
         elif mode == 'unexpected':
             event(EP0)
@@ -82,7 +98,7 @@ def control_transfers():
                 else:
                     event(status if mode == 'reordered' else data, int(mode == 'high-address'),
                           ((4 if mode == 'error' else 1) << 24) | int(mode == 'residual'))
-        if call(cpu, 'usb_cdc_is_configured') != int(mode == 'wrap'):
+        if call(cpu, 'usb_cdc_is_configured') != int(mode in ('wrap', 'initial-late', 'initial-missing')):
             raise AssertionError(f'wrong EP0 session state: {mode}')
         print(f'PASS EP0 {mode}')
 
