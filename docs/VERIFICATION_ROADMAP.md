@@ -48,6 +48,11 @@ At `91b0976`, `Placed.failure`, `uget_outcome`, `uset_outcome` and the
 rejection corollaries cover standalone helper permissions and exact states.
 The runtime replay includes last-byte access with minimal permissions and
 both high-word mutants. These claims do not transfer to inlined accesses.
+At `e4b05f7`, `RV32PairSource.Recurrence.represents` treats overlapping
+descending `USize` operations on one array. `RV32PairWindow.loaded_run`
+and `indices` separately establish count and address arithmetic on linked
+RV32IM test ELF `a55a6ebfb128e23cb7cede7b7d0f033f8c9cbed45ca9b67b89d08e57b9ca0f22`.
+The source and arithmetic edges are not yet a whole-loop theorem.
 The independent
 [host cost replay](../receipts/host/signature-cost.md) checks the public capture,
 not the authorization path or silicon clocks.

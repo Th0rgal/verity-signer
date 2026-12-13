@@ -341,7 +341,13 @@ Code backing is preserved if established initially. The replay rejects 17
 mutations, including an altered shift whose wrong output is kernel-checked.
 The upstream `--packet --mutations` suite reuses the scanner on unrelated
 two-field encoders, rejecting 12 mutations. Neither ELF is the live signer.
-Next validate paired-register index windows and compose additional callers. The
+At `e4b05f7`, `python3 -B scripts/check_rv32_pair_arena.py` in lean-native
+rebuilds independent `USize` copy and XOR kernels. The source proof now
+allows arbitrary overlap under sequential descending semantics. Separate
+machine proofs check both paired index windows of all four linked entries
+and reject 136 targeted mutations. Next compose entry, byte operations,
+loop edges and return with the source recurrence. This test ELF allocates
+its own arena and does not identify any live signer call site. The
 standalone helper review led to `91b0976`: valid-input permission failure
 is characterized exactly, distinct from guard rejection. The runtime replay
 now checks a represented 65,536-byte array at its final byte, a denied store
