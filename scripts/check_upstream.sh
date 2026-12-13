@@ -71,8 +71,9 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32ChiTailCode RV32ChiTail RV32ChiSave RV32ChiSpills RV32ChiSweep RV32ChiKeep
            RV32IotaLoad RV32IotaSwitch RV32IotaTable RV32IotaCases RV32IotaDefault RV32IotaValue
            RV32IotaStoreCode RV32IotaStores RV32IotaDispatch RV32Iota RV32Permutation
-           RV32SqueezeSetup RV32SqueezeEntry RV32SqueezeRead RV32SqueezeLast RV32SqueezeWindow
-           RV32SqueezeState RV32SqueezePack RV32SqueezeByte RV32SqueezeTail RV32SqueezeLoop
+           RV32SqueezeSetup RV32SqueezeRead RV32SqueezeLast RV32SqueezeWindow RV32SqueezeState
+           RV32SqueezeEntry RV32SqueezePack RV32SqueezeByte RV32SqueezeTail RV32SqueezeLoop
+           RV32SqueezeCycle RV32SqueezePermute RV32SqueezeRestart RV32SqueezeSpace RV32SqueezeFull
            RV32SpongeReturn RV32SpongeScope RV32LeavesCall RV32LeavesFrame RV32LeavesSetup RV32LeavesEntry
            RV32LeafCopyBlock RV32LeafCopy RV32LeafCalls RV32LeafSeed)
 elif (( $# )); then

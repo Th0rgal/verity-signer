@@ -87,25 +87,25 @@ theorem one_byte_region (input : Buf) :
       rdz sample region 1 ≠ at_ sample 701 ∧ rdz sample region 1 ≠ rdz sample region 0 := by
   simp (disch := decide) [rdz, rd_at, store_at]
 
-def Pair (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf)
+def Pair (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
     (final : RV32Memory.Machine) : Prop :=
   final.cpu.pc = 0x60064396 ∧ Frame.Represents final.data (state input) ∧
   LanePack.Values final.data (sp regs) (state input) 0 ∧
   final.cpu.regs 24 = (inB (state input) KeygenSponge.src 31 true 0 0).toUInt32 ∧
   final.cpu.regs 19 = (inB (state input) KeygenSponge.src 31 true 0 1).toUInt32 ∧
-  ∃ prior, InputDispatch.Loaded regs data input prior ∧ final.data = prior.data ∧
+  ∃ prior, InputDispatch.Loaded regs outputRegion input prior ∧ final.data = prior.data ∧
     final.cpu.regs = result prior.cpu.regs prior.data
 
 theorem dispatch {fetch : Fetch} (first : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
     (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
-    (regs : Frame.Regs) (stack : InputDispatch.Stack allowed regs) (data : RV32Memory.Bytes)
+    (regs : Frame.Regs) (stack : InputDispatch.Stack allowed regs) (outputRegion : LeanKey.Fast.Region)
     (input : Buf) {origin : RV32Memory.Machine}
-    (entry : FirstBlock.AtXor regs data input origin)
+    (entry : FirstLane.Entry regs outputRegion input origin)
     (gate : InputGate.Code fetch) (code : Code fetch) :
     ∃ steps final, RV32Memory.run fetch allowed steps origin = some final ∧
-      Pair regs data input final := by
+      Pair regs outputRegion input final := by
   obtain ⟨steps, mid, ran, loaded⟩ := InputDispatch.dispatch first layout allowed permits regs stack
-    data input entry gate code.reads.1
+    outputRegion input entry gate code.reads.1
   have witness := loaded
   obtain ⟨pc, same, values, byte, prior, lane, _, last⟩ := loaded
   obtain ⟨_, src, size, base, _, _, one, _⟩ := StateRead.live lane

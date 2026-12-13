@@ -20,10 +20,10 @@ theorem source {data : RV32Memory.Bytes} {input : Buf} (rep : Frame.Represents d
   dsimp only
   rw [rep _ inside, byte, uget_at, off fits small]
 
-theorem first {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
-    {final : RV32Memory.Machine} (reached : FirstLane.LoadedByte regs data input final) :
+theorem first {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {final : RV32Memory.Machine} (reached : FirstLane.LoadedByte regs outputRegion input final) :
     (final.cpu.regs 10).toUInt64 =
-      byte (zeroF (KeygenSponge.prepared input) 0) 0 0 (by decide) (by decide) := by
+      byte (zeroF input 0) 0 0 (by decide) (by decide) := by
   have rep := reached.2.2.1
   have loaded := source rep 0 0 (by decide) (by decide)
   have zero := rep 0 (by decide)

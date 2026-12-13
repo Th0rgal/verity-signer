@@ -50,7 +50,9 @@ def Linked (regs : Frame.Regs) (input : Buf) (final : Machine) :=
   final.cpu.pc = 0x600640ee ∧ ShortAbsorb.Args final.cpu.regs ∧
   Frame.Represents final.data (zeroF (prepared input) 0) ∧
   ∃ prior, Entered regs input prior ∧ SpongeClear.Ready prior.cpu.regs final.cpu.regs ∧
-    final.data = SpongeClear.cleared prior.cpu.regs prior.data
+    final.data = SpongeClear.cleared prior.cpu.regs prior.data ∧
+    SpongeFrame.Accessible Frame.sampleRam prior.cpu.regs ∧ SpongeFrame.Separate prior.cpu.regs ∧
+    SpongeFrame.sp prior.cpu.regs = 0x611fff30
 
 theorem advance {fetch : Fetch} (code : Code fetch) {regs : Frame.Regs} (top : regs 2 = 0x611ffff0)
     {input : Buf} {mid : Machine} (linked : LeavesEntry.Linked regs input mid) :
@@ -75,9 +77,64 @@ theorem advance {fetch : Fetch} (code : Code fetch) {regs : Frame.Regs} (top : r
   rw [← pc] at clear
   obtain ⟨final, body, values, kept⟩ := ShortAbsorb.enter code.block.gate code.block.short _ _ _
     prior.cpu.regs last _ ((RV32Memory.run_append ran 2438).trans clear) dom src len ready
-  exact ⟨_, body, rfl, values, output, prior, witness, kept, rfl⟩
+  exact ⟨_, body, rfl, values, output, prior, witness, kept, rfl, access, apart, stack⟩
+
+def layoutRegs := Frame.sampleRegs 0x611fffb0
+
+def inner := SqueezeSpace.window 0x611ffe80
+
+theorem space : SqueezeEntry.Stack inner layoutRegs ∧ SpongeScope.Outside inner (SqueezeEntry.sp layoutRegs) :=
+  SpongeScope.layout layoutRegs _ rfl (.inr rfl)
+
+theorem region : Wipe.Permits inner ∧ RhoTable.Protected inner ∧ IotaTable.Protected inner ∧
+    ∀ addr, inner addr = true → Frame.sampleRam addr = true := by
+  refine ⟨?_, by decide +kernel, by decide +kernel, ?_⟩
+  · intro addr lo hi; exact decide_eq_true ⟨lo, UInt32.lt_trans hi (by decide)⟩
+  · intro addr inside
+    obtain ⟨lo, hi⟩ := of_decide_eq_true inside
+    exact decide_eq_true ⟨lo, UInt32.lt_trans hi (by decide)⟩
+
+theorem project {regs : Frame.Regs} {input : Buf} {mid : Machine}
+    (linked : Linked regs input mid) : FirstLane.Entry layoutRegs dst (prepared input) mid := by
+  obtain ⟨pc, args, rep, prior, entered, ready, _, _, _, position⟩ := linked
+  obtain ⟨_, values, _⟩ := entered
+  obtain ⟨stack, _, _, _, _, _, _, offset, size⟩ := ready
+  refine ⟨pc, args, rep, ?_, offset.trans values.2.2.2.2.1, size.trans values.2.2.2.2.2.1⟩
+  exact stack.trans position
+
+def expanded (input : Buf) := sponge 31 KeygenSponge.src dst (prepared input)
+
+def Returned (regs : Frame.Regs) (input : Buf) (final : Machine) :=
+  final.cpu.pc = 0x6006a2c0 ∧ final.cpu.regs 10 = Wipe.base ∧ final.cpu.regs 2 = LeavesEntry.sp regs ∧
+  Frame.Represents final.data (expanded input) ∧ LeavesEntry.afterSeeds (LaneResume.snapshot final.data) = keygenF input ∧
+  ∃ prior origin, Entered regs input prior ∧ Linked regs input origin ∧
+    SpongeReturn.Restored final.cpu.regs prior.cpu.regs ∧
+    ∀ addr, inner addr = false → final.data addr = origin.data addr
+
+theorem resume {fetch rom : Fetch} (code : SpongeReturn.Code fetch)
+    (protectedBytes : ∀ addr, rom addr ≠ none → Frame.sampleRam addr = false)
+    {regs : Frame.Regs} {input : Buf} {origin last : Machine} {cost : Nat}
+    (entry : Linked regs input origin) (ran : mappedRun fetch rom inner cost origin = some last)
+    (done : SqueezeLoop.Exit (SqueezeEntry.sp layoutRegs) (expanded input) last) :
+    ∃ final, mappedRun fetch rom Frame.sampleRam (cost + 16) origin = some final ∧ Returned regs input final := by
+  have witness := entry
+  obtain ⟨_, _, _, prior, entered, _, cleared, access, apart, position⟩ := entry
+  have same : SqueezeEntry.sp layoutRegs = SpongeFrame.sp prior.cpu.regs := position.symm
+  obtain ⟨final, body, pc, ptr, stack, rep, abi, frame⟩ := SpongeScope.restore code space.2 region.2.2.2
+    protectedBytes same apart access cleared ran done
+  refine ⟨final, body, ?_, ptr, stack.trans entered.2.2.1, rep, ?_, prior, origin, entered, witness, abi, frame⟩
+  · rw [pc, entered.2.1.1]; rfl
+  · rw [LaneResume.recover rep]
+    have source := entered.2.2.2.2.1
+    rw [LaneResume.recover entered.2.2.2.1] at source
+    rw [afterCopy, shakeAt, hashWork, dite_eq_left (by decide)] at source
+    exact source
 
 end LeanKey.Machine.LeafSeed
 
 #print axioms LeanKey.Machine.LeafSeed.enter
 #print axioms LeanKey.Machine.LeafSeed.advance
+#print axioms LeanKey.Machine.LeafSeed.space
+#print axioms LeanKey.Machine.LeafSeed.region
+#print axioms LeanKey.Machine.LeafSeed.project
+#print axioms LeanKey.Machine.LeafSeed.resume

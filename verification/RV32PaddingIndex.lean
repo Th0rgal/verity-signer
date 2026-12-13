@@ -6,8 +6,8 @@ namespace LeanKey.Machine.PaddingIndex
 
 open LeanNative LeanKey.Fast LeanKey.Upstream
 
-theorem live {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
-    {final : RV32Memory.Machine} (read : EightBytes.Read regs data input final) :
+theorem live {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {final : RV32Memory.Machine} (read : EightBytes.Read regs outputRegion input final) :
     final.cpu.regs 27 = 0 ∧ RV32Word.load final.data (LaneDispatch.sp regs + 120) = 72 := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, six, sixth, r8, memory⟩ := read
   obtain ⟨_, _, _, _, _, _, _, _, _, top, _, _, slots, five, fifth, r6, _⟩ := sixth

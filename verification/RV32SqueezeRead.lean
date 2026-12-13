@@ -52,8 +52,8 @@ def registers (live : Reg → UInt32) (data : Bytes) (r : Reg) : UInt32 :=
   else if r = 20 then (data ptr).toUInt32 else if r = 8 then ptr
   else Wipe.called live 0x600658d4 r
 
-theorem shift (i : Fin 50) : i.val.toUInt32 >>> 16 = 0 := by
-  exact (by decide +kernel : ∀ j : Fin 50, j.val.toUInt32 >>> 16 = 0) i
+theorem shift (i : Fin 136) : i.val.toUInt32 >>> 16 = 0 := by
+  exact (by decide +kernel : ∀ j : Fin 136, j.val.toUInt32 >>> 16 = 0) i
 
 set_option maxHeartbeats 3000000 in
 set_option maxRecDepth 8192 in
@@ -122,7 +122,7 @@ theorem run {fetch : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.box
   simp [registers, Wipe.called, *]
 
 theorem runAt {fetch : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
-    (allowed : Writable) (live : Reg → UInt32) (data : Bytes) (i : Fin 50)
+    (allowed : Writable) (live : Reg → UInt32) (data : Bytes) (i : Fin 136)
     (index : live 24 = i.val.toUInt32) (base : live 20 = live 18) (access : Access allowed live) :
     RV32Memory.run fetch allowed 79 ⟨⟨0x6006583e, live⟩, data⟩ =
       some ⟨⟨0x600658d4, registers live data⟩, saved live data⟩ :=

@@ -7,7 +7,7 @@ namespace LeanKey.Machine.SqueezeByte
 
 open LeanNative.RV32Leaf LeanKey.Fast SqueezePack _root_.Spec.Fast
 
-def Inputs (live : Reg → UInt32) (buf : Buf) (i : Fin 50) : Prop :=
+def Inputs (live : Reg → UInt32) (buf : Buf) (i : Fin 136) : Prop :=
   let b := fun k => (at_ buf (i.val / 8 * 8 + k)).toUInt32
   live 20 = b 0 ∧ live 26 = b 1 ∧ live 27 = b 2 ∧ live 19 = b 3 ∧
   live 22 = b 4 ∧ live 23 = b 5 ∧ live 21 = b 6 ∧ live 18 = b 7
@@ -55,7 +55,7 @@ private theorem extract (b : Nat → UInt8) (k : Fin 8) :
       rename_i bit
     omega
 
-theorem selected (live : Reg → UInt32) (buf : Buf) (i : Fin 50)
+theorem selected (live : Reg → UInt32) (buf : Buf) (i : Fin 136)
     (index : live 24 = i.val.toUInt32) (inputs : Inputs live buf i) (hp : i.val.toUInt32 < 136) :
     selectedByte (lowWord live) (highWord live) (live 24) = sb buf i.val.toUInt32 hp := by
   let b := fun k => at_ buf (i.val / 8 * 8 + k)

@@ -211,7 +211,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32LeafSeed\n'
+        imports += 'import verification.RV32LeafSeed\nimport verification.RV32SqueezeSpace\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -339,6 +339,9 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
         certificates['IotaTable'] = ('IotaTable.Table linkedROM', 'decide +kernel')
         certificates['IotaProtected'] = ('IotaTable.Protected Frame.sampleRam', 'decide +kernel')
         certificates['roundsReturn'] = ('RoundsReturn.Code witness', 'decide +kernel')
+        certificates['SqueezeCycle'] = ('SqueezeCycle.Code witness', 'decide +kernel')
+        certificates['SqueezeResume'] = ('SqueezeCycle.ResumeCode witness', 'decide +kernel')
+        certificates['SqueezeFinish'] = ('fetchInst witness 0x60065952 = some (.compact .add 20 0 18)', 'decide +kernel')
         certificates['leavesAddress'] = ('LeavesSetup.CallCode witness', 'decide +kernel')
         certificates['LeafCopies'] = ('∀ index : Fin 32, LeafCopy.Code witness index', 'decide +kernel')
         for site in ('SeedSponge', 'SecondAddress', 'WotsChains', 'ThirdAddress'):
@@ -561,10 +564,94 @@ theorem linkedInputRead (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : B
   SecondRead.lane linkedFirstLane linked_laneSweep linked_inputGate linked_inputZero
     ⟨linked_second, linked_secondZero, linked_inputLoad⟩ regs data input rep index active ready region off len fin
 
+theorem linkedRoundsBody : Permutation.Code witness linkedROM := by
+  have thetaCode : RoundTheta.Code witness := ⟨linkedFirstLane.block.clear.runtime, linked_roundsGate,
+    linked_roundsRead, linked_roundsPack, linkedRoundsColumn, linkedRoundsBytes, linked_roundsTailRead,
+    linked_roundsBox, linked_ThetaBlock, linked_ThetaFinish, linked_ThetaXor, linked_ThetaStores⟩
+  have piCode : PiSweep.Code witness linkedROM := ⟨linkedFirstLane.block.clear.runtime,
+    linked_RhoStart, linked_RhoFirst, linkedRhoLayout, linked_RhoSwitch, linked_RhoCases,
+    linked_RhoDefault, linked_RhoTable, linked_PiIndex, linked_PiGate, linked_PiBlock,
+    linked_PiSelect, linked_PiRotate, linked_PiStores, linked_PiBack⟩
+  have chiCode : ChiSweep.Code witness := ⟨linkedFirstLane.block.clear.runtime, linked_ChiIndex,
+    linked_ChiLow, linked_ChiHigh, linked_ChiCurrent, linked_ChiLeft, linked_ChiRight, linked_ChiTail⟩
+  have iotaCode : IotaDispatch.Code witness linkedROM := ⟨linkedFirstLane.block.clear.runtime,
+    linked_IotaLoad, linked_IotaSwitch, linked_IotaTable, linked_IotaCases, linked_IotaDefault⟩
+  exact ⟨thetaCode, piCode, linked_ChiHead,
+    linked_ChiHeadStores, chiCode, iotaCode, linked_IotaStores⟩
+
+theorem linkedSqueeze : SqueezeFull.Code witness linkedROM :=
+  ⟨linked_SqueezeSetup, ⟨linkedFirstLane.block.clear.runtime, linked_SqueezeRead, linked_SqueezeLast,
+    linked_SqueezePack, linked_SqueezeTail⟩, ⟨linked_SqueezeCycle, linked_SqueezeFinish, linked_SqueezeResume,
+    linked_roundsFrame, linked_roundsSetup, linkedRoundsBody, linked_roundsReturn⟩⟩
+
+open LeanNative LeanKey.Fast in
+theorem linkedPermutation {localRam : RV32Memory.Writable} {regs : Frame.Regs}
+    (layout : RoundsStack.Stack localRam regs) (permits : Wipe.Permits localRam)
+    (safe : RhoTable.Protected localRam) (constants : IotaTable.Protected localRam)
+    {dst : Region} {input : Buf} {origin : RV32Memory.Machine}
+    (entry : FirstLane.Entry regs dst input origin) :
+    ∃ steps final, RV32Memory.mappedRun witness linkedROM localRam steps origin = some final ∧
+      Permutation.Linked regs dst input final := by
+  have stack := layout.prior
+  obtain ⟨steps, mid, ran, read⟩ := EightBytes.dispatch linkedFirstLane linked_laneSweep
+    localRam permits regs stack dst input entry linked_inputGate
+    ⟨linked_second, linked_secondZero, linked_inputLoad⟩ linked_third ⟨linked_fourth, linked_fifth⟩
+    ⟨linked_sixthGate, linked_sixthLoad, linked_sixthRestore⟩ linked_SeventhGate linked_SeventhLoad
+    linked_EighthGate linked_EighthLoad
+  obtain ⟨prepared, next, ready⟩ := PadValue.advance linked_PadHead stack read
+  obtain ⟨packed, packing, result⟩ := PackValue.advance linked_PackBlock stack ready
+  obtain ⟨combined, xorStep, computed⟩ := XorValue.advance linked_LaneXor stack result
+  obtain ⟨written, stores, stored⟩ := WriteLane.advance linked_WriteLane linked_WriteShifts
+    linkedFirstLane.block.clear.runtime permits stack computed
+  have preparedRun := (RV32Memory.run_append ran 8).trans next
+  have operands := (RV32Memory.run_append preparedRun 61).trans packing
+  have lane := (RV32Memory.run_append operands 25).trans xorStep
+  have writtenRun := (RV32Memory.run_append lane 86).trans stores
+  have loopCode : Loop.Code witness := ⟨linked_LoopReadStart, linked_LoopByte, linked_LoopReadGate,
+    ⟨linked_LoopInFirst, linked_LoopInMiddle, linked_LoopInLast, linked_LoopZero, linked_LoopPack,
+      linked_LoopXor, linkedFirstLane.block.clear.runtime⟩, linked_LoopStores, linked_LoopBack⟩
+  obtain ⟨done, absorbed, returned⟩ := Absorbed.advance linked_LoopGate linked_LoopSetup loopCode
+    linked_LoopReturn permits stack stored
+  have through := (RV32Memory.run_append writtenRun 5847).trans absorbed
+  obtain ⟨rounds, call, args⟩ := Absorbed.call linked_roundsCall localRam returned
+  have called := (RV32Memory.run_append through 3).trans call
+  obtain ⟨entered, frame, ready⟩ := RoundsEntry.advance linked_roundsFrame stack args
+  have pushed := (RV32Memory.run_append called 16).trans frame
+  obtain ⟨cost, final, roundRun, done⟩ := Permutation.advance linked_roundsSetup linkedRoundsBody
+    linked_roundsReturn safe constants permits layout ready
+  have permuted := (RV32Memory.mapped_append (RV32Memory.lift_mapped pushed linkedROM) cost).trans roundRun
+  exact ⟨_, final, permuted, done⟩
+
+open LeanNative LeanKey.Fast in
+theorem linkedShortSponge {localRam narrow : RV32Memory.Writable} {regs : Frame.Regs}
+    (space : SqueezeRestart.Space linkedROM localRam narrow regs)
+    (permits : Wipe.Permits localRam) (safe : RhoTable.Protected localRam) (constants : IotaTable.Protected localRam)
+    {dst : Region} {input : Buf} {origin : RV32Memory.Machine}
+    (entry : FirstLane.Entry regs dst input origin) (positive : 0 < dst.len) :
+    ∃ steps final, RV32Memory.mappedRun witness linkedROM localRam steps origin = some final ∧
+      SqueezeLoop.Exit (SqueezeEntry.sp regs) (sponge 31 KeygenSponge.src dst input) final := by
+  obtain ⟨_, _, permuted, done⟩ := linkedPermutation space.stack.prior permits safe constants entry
+  obtain ⟨cycles, exit, squeezed, result⟩ := SqueezeFull.linked linkedSqueeze permits space positive done
+  exact ⟨_, exit, (RV32Memory.mapped_append permuted cycles).trans squeezed, result⟩
+
+open LeanNative in
+theorem linkedSpace {regs : Frame.Regs} {lane : UInt32}
+    (layout : SqueezeEntry.Stack (SqueezeSpace.window lane) regs) (position : LaneDispatch.sp regs = lane)
+    (sites : lane = 0x611ffec0 ∨ lane = 0x611ffe80)
+    (inc : ∀ addr, SqueezeSpace.window lane addr = true → Frame.sampleRam addr = true)
+    (protectedBytes : ∀ addr, linkedROM addr ≠ none → Frame.sampleRam addr = false) :
+    SqueezeRestart.Space linkedROM (SqueezeSpace.window lane) (SqueezeSpace.narrow lane) regs := by
+  apply SqueezeSpace.layout layout position sites
+  intro addr mapped
+  apply Bool.eq_false_iff.mpr
+  intro ok
+  exact Bool.false_ne_true ((protectedBytes addr mapped).symm.trans (inc addr ok))
+
 open LeanNative LeanKey.Fast LeanKey.Upstream _root_.Spec.Fast in
 theorem linkedScoped (allowed localRam : RV32Memory.Writable) (regs : Frame.Regs)
     (outer : FirstBlock.Stack allowed regs) (outerPermits : Wipe.Permits allowed)
-    (layout : SqueezeEntry.Stack localRam regs) (outside : SpongeScope.Outside localRam (SqueezeEntry.sp regs))
+    {narrow : RV32Memory.Writable} (space : SqueezeRestart.Space linkedROM localRam narrow regs)
+    (outside : SpongeScope.Outside localRam (SqueezeEntry.sp regs))
     (permits : Wipe.Permits localRam) (safe : RhoTable.Protected localRam) (constants : IotaTable.Protected localRam)
     (inc : ∀ addr, localRam addr = true → allowed addr = true)
     (protectedBytes : ∀ addr, linkedROM addr ≠ none → allowed addr = false) (data : RV32Memory.Bytes)
@@ -577,53 +664,7 @@ theorem linkedScoped (allowed localRam : RV32Memory.Writable) (regs : Frame.Regs
   obtain ⟨prefixSteps, origin, prefixRun, decision⟩ := FirstBlock.dispatch linkedFirstLane.block allowed
     outerPermits regs outer data input rep ptr
   rcases decision with ⟨authorized, entry⟩ | denied
-  · have stack := layout.prior.prior
-    obtain ⟨steps, mid, ran, read⟩ := EightBytes.dispatch linkedFirstLane linked_laneSweep
-      localRam permits regs stack data input entry linked_inputGate
-      ⟨linked_second, linked_secondZero, linked_inputLoad⟩ linked_third ⟨linked_fourth, linked_fifth⟩
-      ⟨linked_sixthGate, linked_sixthLoad, linked_sixthRestore⟩ linked_SeventhGate linked_SeventhLoad
-      linked_EighthGate linked_EighthLoad
-    obtain ⟨prepared, next, ready⟩ := PadValue.advance linked_PadHead stack read
-    obtain ⟨packed, packing, result⟩ := PackValue.advance linked_PackBlock stack ready
-    obtain ⟨combined, xorStep, computed⟩ := XorValue.advance linked_LaneXor stack result
-    obtain ⟨written, stores, stored⟩ := WriteLane.advance linked_WriteLane linked_WriteShifts
-      linkedFirstLane.block.clear.runtime permits stack computed
-    have preparedRun := (RV32Memory.run_append ran 8).trans next
-    have operands := (RV32Memory.run_append preparedRun 61).trans packing
-    have lane := (RV32Memory.run_append operands 25).trans xorStep
-    have writtenRun := (RV32Memory.run_append lane 86).trans stores
-    have loopCode : Loop.Code witness := ⟨linked_LoopReadStart, linked_LoopByte, linked_LoopReadGate,
-      ⟨linked_LoopInFirst, linked_LoopInMiddle, linked_LoopInLast, linked_LoopZero, linked_LoopPack,
-        linked_LoopXor, linkedFirstLane.block.clear.runtime⟩, linked_LoopStores, linked_LoopBack⟩
-    obtain ⟨done, absorbed, returned⟩ := Absorbed.advance linked_LoopGate linked_LoopSetup loopCode
-      linked_LoopReturn permits stack stored
-    have through := (RV32Memory.run_append writtenRun 5847).trans absorbed
-    obtain ⟨rounds, call, args⟩ := Absorbed.call linked_roundsCall localRam returned
-    have called := (RV32Memory.run_append through 3).trans call
-    obtain ⟨entered, frame, ready⟩ := RoundsEntry.advance linked_roundsFrame stack args
-    have pushed := (RV32Memory.run_append called 16).trans frame
-    have thetaCode : RoundTheta.Code witness := ⟨linkedFirstLane.block.clear.runtime, linked_roundsGate,
-      linked_roundsRead, linked_roundsPack, linkedRoundsColumn, linkedRoundsBytes, linked_roundsTailRead,
-      linked_roundsBox, linked_ThetaBlock, linked_ThetaFinish, linked_ThetaXor, linked_ThetaStores⟩
-    have piCode : PiSweep.Code witness linkedROM := ⟨linkedFirstLane.block.clear.runtime,
-      linked_RhoStart, linked_RhoFirst, linkedRhoLayout, linked_RhoSwitch, linked_RhoCases,
-      linked_RhoDefault, linked_RhoTable, linked_PiIndex, linked_PiGate, linked_PiBlock,
-      linked_PiSelect, linked_PiRotate, linked_PiStores, linked_PiBack⟩
-    have chiCode : ChiSweep.Code witness := ⟨linkedFirstLane.block.clear.runtime, linked_ChiIndex,
-      linked_ChiLow, linked_ChiHigh, linked_ChiCurrent, linked_ChiLeft, linked_ChiRight, linked_ChiTail⟩
-    have iotaCode : IotaDispatch.Code witness linkedROM := ⟨linkedFirstLane.block.clear.runtime,
-      linked_IotaLoad, linked_IotaSwitch, linked_IotaTable, linked_IotaCases, linked_IotaDefault⟩
-    have roundCode : Permutation.Code witness linkedROM := ⟨thetaCode, piCode, linked_ChiHead,
-      linked_ChiHeadStores, chiCode, iotaCode, linked_IotaStores⟩
-    obtain ⟨cost, final, roundRun, done⟩ := Permutation.advance linked_roundsSetup roundCode
-      linked_roundsReturn safe constants permits layout.prior ready
-    have permuted := (RV32Memory.mapped_append (RV32Memory.lift_mapped pushed linkedROM) cost).trans roundRun
-    obtain ⟨loop, init, live⟩ := SqueezeEntry.advance linked_SqueezeSetup layout done
-    have squeeze : SqueezeLoop.Code witness := ⟨linkedFirstLane.block.clear.runtime,
-      linked_SqueezeRead, linked_SqueezeLast, linked_SqueezePack, linked_SqueezeTail⟩
-    obtain ⟨cycles, exit, squeezed, result⟩ := SqueezeLoop.linked squeeze permits layout live
-    have body := (RV32Memory.run_append init cycles).trans squeezed
-    have inner := (RV32Memory.mapped_append permuted _).trans (RV32Memory.lift_mapped body linkedROM)
+  · obtain ⟨_, _, inner, result⟩ := linkedShortSponge space permits safe constants (FirstLane.initial entry) (by decide)
     obtain ⟨out, full, resumed, _⟩ := SpongeScope.resume linked_SpongeReturn outer outside inc
       protectedBytes entry inner result
     exact ⟨_, out, (RV32Memory.mapped_append (RV32Memory.lift_mapped prefixRun linkedROM) _).trans full,
@@ -635,7 +676,7 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM Frame.sampleRam steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        LeafSeed.Linked regs input final ∨
+        LeafSeed.Returned regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   obtain ⟨layout, outside⟩ := SpongeScope.witness regs top
@@ -644,8 +685,12 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     intro addr mapped
     unfold linkedROM at mapped
     exact SpongeScope.rom _ (by rfl) addr mapped
+  have position : LaneDispatch.sp regs = 0x611ffec0 := by
+    simp [LaneDispatch.sp, XorFrame.sp, FirstLane.caller, SpongeFrame.pushed, SpongeFrame.sp,
+      Address.caller, KeygenFrame.pushed, KeygenFrame.sp, FinishFrame.pushed, FinishFrame.sp, top]
+  have first := linkedSpace layout position (.inl rfl) inc protectedBytes
   obtain ⟨steps, mid, ran, decision⟩ := linkedScoped Frame.sampleRam SpongeScope.inner regs
-    (FirstBlock.stack_witness regs top) Frame.stack_witness.2.2.1 layout outside permits safe
+    (FirstBlock.stack_witness regs top) Frame.stack_witness.2.2.1 first outside permits safe
     constants inc protectedBytes data input rep ptr
   rcases decision with ⟨authorized, returned⟩ | denied
   · have code : LeavesEntry.Code witness := ⟨linked_LeavesCall, linked_LeavesFrame, linked_LeavesSetup,
@@ -654,8 +699,12 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
       (LeavesEntry.witness regs top) returned
     obtain ⟨last, seed, ready⟩ := LeafSeed.advance ⟨linked_LeafCopies, linked_LeafSeedSponge, linkedFirstBlock⟩ top done
     have throughSeed := (RV32Memory.run_append body 3034).trans seed
-    exact ⟨_, last, (RV32Memory.mapped_append ran (615 + 3034)).trans (RV32Memory.lift_mapped throughSeed linkedROM),
-      .inl ⟨authorized, ready⟩⟩
+    have start := (RV32Memory.mapped_append ran (615 + 3034)).trans (RV32Memory.lift_mapped throughSeed linkedROM)
+    obtain ⟨writable, rho, iota, widen⟩ := LeafSeed.region
+    have second := linkedSpace LeafSeed.space.1 rfl (.inr rfl) widen protectedBytes
+    obtain ⟨cost, out, spongeRun, result⟩ := linkedShortSponge second writable rho iota (LeafSeed.project ready) (by decide)
+    obtain ⟨returned, full, finished⟩ := LeafSeed.resume linked_SpongeReturn protectedBytes ready spongeRun result
+    exact ⟨_, returned, (RV32Memory.mapped_append start (cost + 16)).trans full, .inl ⟨authorized, finished⟩⟩
   · exact ⟨steps, mid, ran, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {allowed : RV32Memory.Writable} {regs : Frame.Regs}
@@ -691,6 +740,9 @@ theorem linkedRhoDefault (regs : Frame.Regs) (data : RV32Memory.Bytes)
 #print axioms linkedInputRead
 #print axioms linkedDispatch
 #print axioms linkedScoped
+#print axioms linkedPermutation
+#print axioms linkedShortSponge
+#print axioms linkedSpace
 #print axioms linkedOutside
 #print axioms linked_LoopXor
 #print axioms linked_LoopBack
@@ -700,7 +752,7 @@ theorem linkedRhoDefault (regs : Frame.Regs) (data : RV32Memory.Bytes)
         check_axioms(output, ['simultaneous', 'linked_laneSweep'])
     if bridge:
         check_axioms(output, ['linkedFirstBlock', 'linkedFirstLane', 'linkedStateRead',
-                              'linkedInputRead', 'linkedDispatch', 'linkedScoped', 'linkedOutside', 'linked_LoopXor',
+                              'linkedInputRead', 'linkedDispatch', 'linkedScoped', 'linkedPermutation', 'linkedShortSponge', 'linkedSpace', 'linkedOutside', 'linked_LoopXor',
                               'linked_LoopBack', 'linkedRhoLayout', 'linkedRho', 'linkedRhoDefault'])
 
 

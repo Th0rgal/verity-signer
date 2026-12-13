@@ -38,8 +38,8 @@ theorem access {allowed : RV32Memory.Writable} {regs : Frame.Regs}
   have s7 := slot seven
   exact ⟨s1, prior.first.inner.2.2.2.2.1, s2, s3, s5, s4, s6, s7⟩
 
-theorem stack_pointer {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
-    {mid : RV32Memory.Machine} (packed : PackValue.Packed regs data input mid) :
+theorem stack_pointer {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {mid : RV32Memory.Machine} (packed : PackValue.Packed regs outputRegion input mid) :
     mid.cpu.regs 2 = sp regs := by
   obtain ⟨_, _, _, _, prev, ready, _, result⟩ := packed
   obtain ⟨_, _, earlier, read, _, head⟩ := ready
@@ -48,18 +48,18 @@ theorem stack_pointer {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf
   simpa [PackBlock.result, PackBlock.block, PackBlock.lower, PackBlock.upper, PackBlock.last, update]
     using (show prev.cpu.regs 2 = sp regs by rw [head]; exact top)
 
-def Computed (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf)
+def Computed (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
     (final : RV32Memory.Machine) : Prop :=
   final.cpu.pc = 0x600646ba ∧ Frame.Represents final.data (state input) ∧
   pair (final.cpu.regs 8) (final.cpu.regs 22) = ld (state input) 0 (by decide) ^^^
     lw (state input) KeygenSponge.src 31 true 0 0 ∧
-  ∃ mid, PackValue.Packed regs data input mid ∧ final.data = mid.data ∧
+  ∃ mid, PackValue.Packed regs outputRegion input mid ∧ final.data = mid.data ∧
     final.cpu.regs = LaneXor.result mid.cpu.regs mid.data
 
 theorem advance {fetch : Fetch} (code : LaneXor.Code fetch) {allowed : RV32Memory.Writable}
-    {regs : Frame.Regs} (stack : EightBytes.Stack allowed regs) {data : RV32Memory.Bytes}
-    {input : Buf} {mid : RV32Memory.Machine} (packed : PackValue.Packed regs data input mid) :
-    ∃ final, RV32Memory.run fetch allowed 25 mid = some final ∧ Computed regs data input final := by
+    {regs : Frame.Regs} (stack : EightBytes.Stack allowed regs) {outputRegion : LeanKey.Fast.Region}
+    {input : Buf} {mid : RV32Memory.Machine} (packed : PackValue.Packed regs outputRegion input mid) :
+    ∃ final, RV32Memory.run fetch allowed 25 mid = some final ∧ Computed regs outputRegion input final := by
   have top := stack_pointer packed
   have witness := packed
   obtain ⟨pc, joined, arena, values, _⟩ := packed

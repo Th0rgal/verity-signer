@@ -6,8 +6,8 @@ namespace LeanKey.Machine.PadOffsets
 
 open LeanNative LeanKey.Fast LeanKey.Upstream LaneDispatch MoreReads
 
-theorem live {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
-    {final : RV32Memory.Machine} (ready : PadValue.Ready regs data input final) :
+theorem live {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {final : RV32Memory.Machine} (ready : PadValue.Ready regs outputRegion input final) :
     RV32Word.load final.data (LaneDispatch.sp regs + 16) = 1 ∧ final.cpu.regs 26 = 2 ∧
     final.cpu.regs 18 = 3 ∧ final.cpu.regs 23 = 4 ∧ final.cpu.regs 19 = 5 ∧
     final.cpu.regs 24 = 6 ∧ final.cpu.regs 20 = 7 ∧

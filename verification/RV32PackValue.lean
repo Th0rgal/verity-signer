@@ -31,17 +31,17 @@ theorem access {allowed : RV32Memory.Writable} {regs : Frame.Regs}
   exact ⟨stack.prior.prior.prior.access.1, stack.prior.prior.slot, stack.prior.prior.prior.access.2,
     stack.seventh.2.2, stack.eighth.2.1, stack.eighth.1, stack.prior.access.2.2⟩
 
-def Packed (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf)
+def Packed (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
     (final : RV32Memory.Machine) : Prop :=
   final.cpu.pc = 0x60064554 ∧ joined final.cpu.regs = lw (state input) KeygenSponge.src 31 true 0 0 ∧
   Frame.Represents final.data (state input) ∧ LanePack.Values final.data (sp regs) (state input) 0 ∧
-  ∃ mid, PadValue.Ready regs data input mid ∧ final.data = mid.data ∧
+  ∃ mid, PadValue.Ready regs outputRegion input mid ∧ final.data = mid.data ∧
     final.cpu.regs = PackBlock.result mid.cpu.regs mid.data
 
 theorem advance {fetch : Fetch} (code : Code fetch) {allowed : RV32Memory.Writable}
-    {regs : Frame.Regs} (stack : EightBytes.Stack allowed regs) {data : RV32Memory.Bytes}
-    {input : Buf} {mid : RV32Memory.Machine} (ready : PadValue.Ready regs data input mid) :
-    ∃ final, RV32Memory.run fetch allowed 61 mid = some final ∧ Packed regs data input final := by
+    {regs : Frame.Regs} (stack : EightBytes.Stack allowed regs) {outputRegion : LeanKey.Fast.Region}
+    {input : Buf} {mid : RV32Memory.Machine} (ready : PadValue.Ready regs outputRegion input mid) :
+    ∃ final, RV32Memory.run fetch allowed 61 mid = some final ∧ Packed regs outputRegion input final := by
   obtain ⟨off1, off2, off3, off4, off5, off6, off7, end7⟩ := PadOffsets.live ready
   have witness := ready
   obtain ⟨pc, b0, prev, read, mem, head⟩ := ready

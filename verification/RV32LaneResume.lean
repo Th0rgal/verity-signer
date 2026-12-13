@@ -37,8 +37,8 @@ def afterAbsorb (mixed : Buf) := afterPermute (permute mixed)
 
 def resume (current : Buf) := afterAbsorb (xorLanes KeygenSponge.src 31 true 0 current 1)
 
-theorem keygen {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
-    {final : RV32Memory.Machine} (stored : WriteLane.Stored regs data input final) :
+theorem keygen {regs : Frame.Regs} {input : Buf}
+    {final : RV32Memory.Machine} (stored : WriteLane.Stored regs KeygenSponge.dst (KeygenSponge.prepared input) final) :
     resume (snapshot final.data) = keygenF input := by
   rw [recover stored.2.1, KeygenSponge.source, sponge,
     ShortAbsorb.source _ _ _ (by decide), xorLanes, dite_eq_left (by decide)]
@@ -48,8 +48,8 @@ open OracleComp OracleSpec leanSphincs.Model
 
 theorem signing (oracle : QueryImpl RandomPermutationOracles Id)
     (forward : ∀ state, oracle (.inr (.forward state)) = leanSphincs.Keccak.keccakF1600 state)
-    {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf} {final : RV32Memory.Machine}
-    (stored : WriteLane.Stored regs data input final) :
+    {regs : Frame.Regs} {input : Buf} {final : RV32Memory.Machine}
+    (stored : WriteLane.Stored regs KeygenSponge.dst (KeygenSponge.prepared input) final) :
     signedBytes (signF (resume (snapshot final.data))) = simulateQ oracle (do
       let keys ← leanSphincs.Spec.keygen (bytesAt input 400 32) 10
       leanSphincs.Spec.sign keys.2 (bytesAt input 500 36)) := by

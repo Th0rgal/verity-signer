@@ -13,38 +13,36 @@ def offset : Slot → UInt32
   | .dst => 160
   | .len => 136
 
-def expected : Slot → UInt32
+def expected (outputRegion : Region) : Slot → UInt32
   | .link => 0x600657e0
-  | .dst => KeygenSponge.dst.off
-  | .len => KeygenSponge.dst.len
+  | .dst => outputRegion.off
+  | .len => outputRegion.len
 
-private theorem swept (slot : Slot) {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
-    {mid : RV32Memory.Machine} (lane : LoadedLane regs data input mid) :
-    RV32Word.load mid.data (sp regs + offset slot) = expected slot := by
+private theorem swept (slot : Slot) {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {mid : RV32Memory.Machine} (lane : LoadedLane regs outputRegion input mid) :
+    RV32Word.load mid.data (sp regs + offset slot) = expected outputRegion slot := by
   obtain ⟨_, _, _, _, initial, first, _, memory⟩ := lane
   obtain ⟨_, _, _, prior, indexed, _, firstMem⟩ := first
   obtain ⟨_, _, _, _, top, frame, atXor, _, spill⟩ := indexed
-  obtain ⟨_, args, _, middle, before, _, entered, sponge, kept, live, _⟩ := atXor
+  obtain ⟨_, args, _, position, dst, len⟩ := atXor
   have same : XorFrame.sp frame.cpu.regs = sp regs := by
     unfold XorFrame.sp
-    rw [live.1, SpongeFrame.sp, kept 2 (by decide), entered.2.2.1]; rfl
+    rw [position]; rfl
   change prior.cpu.regs 2 = sp regs at top
   rw [memory]
   simp only [parts, List.foldl_cons, List.foldl_nil, LaneSweep.write, extra]
   simp (disch := (cases slot <;> decide +kernel)) only [firstMem, LaneLoad.saved, top, XorFrame.load_other,
     spill, FirstLane.spilled, XorSetup.saved, XorFrame.pushed, ↓reduceIte, same]
   rw [← same]
-  obtain ⟨_, _, _, _, _, _, _, dst, len⟩ := live
-  obtain ⟨_, _, _, _, lo, hi, _⟩ := sponge
   obtain ⟨link, _, _, dest, _, _, _, _, _, size, _⟩ := XorFrame.saved_intact frame.cpu.regs _
   cases slot with
   | link => exact link.trans args.1
-  | dst => exact dest.trans (dst.trans lo)
-  | len => exact size.trans (len.trans hi)
+  | dst => exact dest.trans dst
+  | len => exact size.trans len
 
-theorem computed (slot : Slot) {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
-    {final : RV32Memory.Machine} (computed : XorValue.Computed regs data input final) :
-    RV32Word.load final.data (sp regs + offset slot) = expected slot := by
+theorem computed (slot : Slot) {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {final : RV32Memory.Machine} (computed : XorValue.Computed regs outputRegion input final) :
+    RV32Word.load final.data (sp regs + offset slot) = expected outputRegion slot := by
   obtain ⟨_, _, _, packed, pack, mx, rx⟩ := computed
   obtain ⟨_, _, _, _, padded, ready, mp, _⟩ := pack
   obtain ⟨_, _, eight, read, mh, _⟩ := ready
@@ -68,10 +66,10 @@ theorem computed (slot : Slot) {regs : Frame.Regs} {data : RV32Memory.Bytes} {in
   simp (disch := (cases slot <;> decide +kernel)) only [m2, m1, InputGate.saved, top, XorFrame.load_other]
   exact swept slot lane
 
-theorem saved (slot : Slot) {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
-    {mid : RV32Memory.Machine} (stored : WriteLane.Stored regs data input mid)
+theorem saved (slot : Slot) {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {mid : RV32Memory.Machine} (stored : WriteLane.Stored regs outputRegion input mid)
     (apart : LaneSweep.Apart (sp regs)) :
-    RV32Word.load mid.data (sp regs + offset slot) = expected slot := by
+    RV32Word.load mid.data (sp regs + offset slot) = expected outputRegion slot := by
   obtain ⟨_, _, prior, witness, _, memory⟩ := stored
   have keep (m : RV32Memory.Bytes) (k : UInt32) (b : UInt8) (below : Wipe.base + k < Wipe.limit) :
       RV32Word.load (RV32Memory.put m (Wipe.base + k) b) (sp regs + offset slot) =
@@ -84,7 +82,7 @@ theorem saved (slot : Slot) {regs : Frame.Regs} {data : RV32Memory.Bytes} {input
     all_goals exact ite_eq_right (Ne.symm (same _ (by decide)))
   rw [memory]
   simpa (disch := decide) only [StoreValue.written, keep] using
-    (computed slot witness : RV32Word.load prior.data (sp regs + offset slot) = expected slot)
+    (computed slot witness : RV32Word.load prior.data (sp regs + offset slot) = expected outputRegion slot)
 
 end LeanKey.Machine.LaneLink
 

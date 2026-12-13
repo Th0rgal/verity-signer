@@ -48,6 +48,9 @@ if __name__ == '__main__':
     check_block(base, image, 'SqueezeLast', [(0x600658d4, 0x600658f4)])
     check_block(base, image, 'SqueezePack', [(0x600658f4, 0x6006593a)])
     check_block(base, image, 'SqueezeTail', [(0x60065832, 0x6006583e), (0x6006593a, 0x6006594c)])
+    check_block(base, image, 'SqueezeCycle', [(0x60065820, 0x6006582c), (0x6006594c, 0x60065952)])
+    check_block(base, image, 'SqueezeCycle', [(0x6006582c, 0x6006583e)], 'ResumeCode')
+    check_block(base, image, 'SqueezeCycle', [(0x60065952, 0x60065954)], 'MoveCode')
     check_block(base, image, 'SpongeReturn', [(0x60065954, 0x60065974)])
     key_digest, base, _, image = extract(DEFAULT, 'l_LeanKey_Fast_keygenF', 0x31da)
     if key_digest != digest:

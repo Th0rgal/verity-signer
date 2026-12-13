@@ -96,18 +96,18 @@ theorem stack_witness (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) :
       KeygenFrame.pushed, KeygenFrame.sp, FinishFrame.pushed, FinishFrame.sp, top]
   rw [position]; unfold Access; decide +kernel
 
-def Triple (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf)
+def Triple (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
     (final : RV32Memory.Machine) : Prop :=
   let byte := fun pos => (inB (state input) KeygenSponge.src 31 true 0 pos).toUInt32
   final.cpu.pc = 0x60064282 ∧ Frame.Represents final.data (state input) ∧
   LanePack.Values final.data (sp regs) (state input) 0 ∧
   final.cpu.regs 24 = byte 0 ∧ final.cpu.regs 19 = byte 1 ∧
   RV32Word.load final.data (sp regs + 12) = byte 2 ∧
-  ∃ mid, SecondRead.Pair regs data input mid ∧ final.cpu.regs = result mid.cpu.regs mid.data ∧
+  ∃ mid, SecondRead.Pair regs outputRegion input mid ∧ final.cpu.regs = result mid.cpu.regs mid.data ∧
     final.data = saved mid.cpu.regs mid.data (rdz (state input) KeygenSponge.src 2)
 
-theorem live {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
-    {mid : RV32Memory.Machine} (pair : SecondRead.Pair regs data input mid) :
+theorem live {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {mid : RV32Memory.Machine} (pair : SecondRead.Pair regs outputRegion input mid) :
     mid.cpu.regs 2 = sp regs ∧ mid.cpu.regs 21 = 700 ∧ mid.cpu.regs 22 = 72 ∧
     mid.cpu.regs 25 = 0 ∧ mid.cpu.regs 26 = 2 ∧ mid.cpu.regs 20 = 3 ∧ mid.cpu.regs 23 = 4 := by
   obtain ⟨_, _, _, _, _, prev, loaded, _, last⟩ := pair
@@ -118,14 +118,14 @@ theorem live {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
 
 theorem dispatch {fetch : Fetch} (first : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
     (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
-    (regs : Frame.Regs) (stack : Stack allowed regs) (data : RV32Memory.Bytes)
+    (regs : Frame.Regs) (stack : Stack allowed regs) (outputRegion : LeanKey.Fast.Region)
     (input : Buf) {origin : RV32Memory.Machine}
-    (entry : FirstBlock.AtXor regs data input origin)
+    (entry : FirstLane.Entry regs outputRegion input origin)
     (gate : InputGate.Code fetch) (second : SecondRead.Code fetch) (code : Code fetch) :
     ∃ steps final, RV32Memory.run fetch allowed steps origin = some final ∧
-      Triple regs data input final := by
+      Triple regs outputRegion input final := by
   obtain ⟨steps, mid, ran, pair⟩ := SecondRead.dispatch first layout allowed permits regs stack.prior
-    data input entry gate second
+    outputRegion input entry gate second
   obtain ⟨top, src, len, base, two, _⟩ := live pair
   obtain ⟨step, same, firstByte, secondByte⟩ := refines code second.reads first.block.clear.runtime
     permits (Or.inl pair.1) mid.cpu.regs (by rw [top]; exact stack.access)

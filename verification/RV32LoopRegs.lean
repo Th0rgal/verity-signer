@@ -11,8 +11,8 @@ theorem restored (regs : Frame.Regs) (data : RV32Memory.Bytes) :
     packed 25 = RV32Word.load data (regs 2 + 116) ∧ packed 21 = RV32Word.load data (regs 2 + 20) := by
   simp [PackBlock.result, PackBlock.block, PackBlock.lower, PackBlock.upper, PackBlock.last, update, value]
 
-theorem live {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
-    {final : RV32Memory.Machine} (stored : WriteLane.Stored regs data input final) :
+theorem live {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {final : RV32Memory.Machine} (stored : WriteLane.Stored regs outputRegion input final) :
     final.cpu.regs 2 = sp regs ∧ final.cpu.regs 25 = 0 ∧ final.cpu.regs 21 = 700 := by
   obtain ⟨_, _, mid, computed, writes, _⟩ := stored
   have top := (LanePointers.live computed).1

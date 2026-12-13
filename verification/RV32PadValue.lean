@@ -22,18 +22,18 @@ theorem refines (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf) (reg
   simp only [UInt32.add_zero] at interior
   rw [index, size, domain, raw, interior, low]
 
-def Ready (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf)
+def Ready (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
     (final : RV32Memory.Machine) : Prop :=
   final.cpu.pc = 0x600644ac ∧
   final.cpu.regs 11 = (inB (state input) KeygenSponge.src 31 true 0 0).toUInt32 ∧
-  ∃ mid, EightBytes.Read regs data input mid ∧ final.data = mid.data ∧
+  ∃ mid, EightBytes.Read regs outputRegion input mid ∧ final.data = mid.data ∧
     final.cpu.regs = PadHead.registers mid.cpu.regs mid.data
 
 theorem advance {fetch : Fetch} (code : PadHead.Code fetch)
     {allowed : RV32Memory.Writable} {regs : Frame.Regs} (stack : EightBytes.Stack allowed regs)
-    {data : RV32Memory.Bytes} {input : Buf} {mid : RV32Memory.Machine}
-    (read : EightBytes.Read regs data input mid) :
-    ∃ final, RV32Memory.run fetch allowed 8 mid = some final ∧ Ready regs data input final := by
+    {outputRegion : LeanKey.Fast.Region} {input : Buf} {mid : RV32Memory.Machine}
+    (read : EightBytes.Read regs outputRegion input mid) :
+    ∃ final, RV32Memory.run fetch allowed 8 mid = some final ∧ Ready regs outputRegion input final := by
   obtain ⟨index, size⟩ := PaddingIndex.live read
   have witness := read
   obtain ⟨pc, _, _, first, _, _, _, _, _, _, _, top, _⟩ := read

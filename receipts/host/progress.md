@@ -876,6 +876,26 @@ copy sites and 29 call-site instructions. The three calls after seed
 expansion are local certificates, not yet reachable from the proved prefix.
 No board operations were performed.
 
+### 2026-12-13: linked multi-block squeeze and WOTS seed return
+
+`bash scripts/check_upstream.sh --rv32` passed from a fresh proof directory
+with 729 printed axiom reports and 544 instruction mutation refutations.
+The 15 additional checks exercise the cycle, resume and final move, including
+five shared tail sites. These counts are checks, not unique PCs. Initial
+generalizations of `SqueezeSetup.run` and `SqueezeTail.run` pulled in
+`Classical.choice`; both were replaced before acceptance. The clean audit
+uses only `propext` and `Quot.sound` or subsets. Upstream heads were
+rechecked and unchanged. The validator and fixture pins above still apply.
+
+`linkedShortSponge` abstracts the prepared input and destination rather than
+assuming a keygen continuation inside the loop. Its two applications write
+50 and 648 bytes. The latter consumes four full rate blocks and 104 bytes.
+`SqueezeRestart.restart` preserves the output count, negated count and
+offset guard in memory across the actual modeled permutation, rather than
+assuming a register-only ABI also protects memory. `LeafSeed.resume` returns
+to `0x6006a2c0`; the continuation applies to the actual post-call snapshot.
+No device execution, persistent write or arbitrary-message signing is claimed.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms

@@ -1,5 +1,9 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Herschel-wots": "verification/RV32WotsFrame.lean, RV32WotsIndex.lean and RV32WotsPointers.lean",
+  "James-wots": "verification/RV32WotsMode.lean and RV32WotsLoad*.lean",
+  "Herschel-stack": "verification/RV32SqueezeSpace.lean",
+  "James-leaf-hash": "verification/RV32LeafHashCall.lean",
   "James-rate": "verification/RV32SqueezeByte.lean, RV32SqueezeTail.lean and RV32SqueezePermute.lean",
   "Herschel-rate": "verification/RV32SqueezeSetup.lean and RV32SqueezeCycle.lean",
   "Herschel-squeeze-cycle": "verification/RV32SqueezeCycle.lean",

@@ -197,12 +197,17 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   restores the stack pointer and 13 saved registers (ra, s0 through s11),
   returns the arena pointer and reaches the masked caller address. This is
   not a frame theorem for arbitrary surrounding memory or gp and tp.
-* [Squeeze](../verification/RV32SqueezeLoop.lean): the xor and permutation
-  returns restore the destination and length. For each of 50 iterations,
+* [Squeeze](../verification/RV32SqueezeFull.lean): the xor and permutation
+  returns restore the destination and length. For each output byte,
   [loads](../verification/RV32SqueezeState.lean) read the aligned lane,
   [packing](../verification/RV32SqueezeByte.lean) selects `Fast.sb` on
   either side of the signed branch and the store implements `Fast.wr`.
-  The loop exits at `0x60065954` without entering a second permutation.
+  The output index and position within the 136-byte rate are independent.
+  [At a boundary](../verification/RV32SqueezeRestart.lean), the linked code
+  either exits or calls the 24-round permutation with narrower write access
+  to protect the three live stack words. `refines` covers all positive
+  destination lengths that fit a `Region`, given the stated machine layout.
+  This does not generalize the input path beyond domain 31 and `(700,72)`.
 * [Sponge return](../verification/RV32SpongeScope.lean): `linkedScoped`
   excludes the caller's save area from inner writes, then widens permissions
   under a read-only ROM condition. The 16-step epilogue restores the stack
@@ -218,8 +223,12 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   [Seed expansion](../verification/RV32LeafSeed.lean) follows with a
   576-step copy from 400 to 740, an eight-instruction call and 2,450 steps
   clearing lanes and entering `xorLanes`. The source and destination pairs
-  are `(700,72)` and `(3240,648)`. These are machine arguments, not a
-  claim that the output has already been computed.
+  are `(700,72)` and `(3240,648)`. `linkedShortSponge` covers the same
+  absorb and permutation as the first call, followed by four more
+  permutations and 648 writes. `LeafSeed.resume` reaches `0x6006a2c0`
+  with the exact arena. The stack layout witness is an address calculation,
+  not a replacement of live registers with fixture values. The continuation
+  from this memory snapshot still executes WOTS chains and later leaves in Lean.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -292,7 +301,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Complete the WOTS seed expansion and chain loop.
+   the outer caller ABI. Complete the WOTS chain loop.
    Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`

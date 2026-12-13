@@ -57,9 +57,8 @@ theorem run {fetch : Fetch} (code : Code fetch) (runtime : Loaded fetch Wipe.box
   · subst reg; rfl
   simp [registers, Wipe.called, zero, ten, fifteen, eighteen, eight]
 
-theorem offsets (index : Fin 50) :
-    (index.val.toUInt32 ||| 7) = (index.val.toUInt32 &&& 0xfffffff8) + 7 ∧
-    0xffff01b0 + (index.val.toUInt32 + 1) ≠ 1 := by
+theorem offsets (index : Fin 136) :
+    (index.val.toUInt32 ||| 7) = (index.val.toUInt32 &&& 0xfffffff8) + 7 := by
   revert index; decide +kernel
 
 end LeanKey.Machine.SqueezeLast

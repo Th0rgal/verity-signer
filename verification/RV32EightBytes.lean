@@ -28,7 +28,7 @@ def result (regs : Frame.Regs) (data : RV32Memory.Bytes) :=
   let mid := SeventhLoad.registers (SeventhGate.registers regs data) output
   EighthLoad.registers (EighthGate.registers mid output) output
 
-def Read (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf)
+def Read (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
     (final : RV32Memory.Machine) : Prop :=
   let byte := fun pos => (inB (state input) KeygenSponge.src 31 true 0 pos).toUInt32
   let slot := fun pos => RV32Word.load final.data (sp regs + pos)
@@ -37,11 +37,11 @@ def Read (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf)
   final.cpu.regs 21 = byte 0 ∧ slot 8 = byte 1 ∧ slot 12 = byte 2 ∧
   final.cpu.regs 8 = byte 3 ∧ slot 4 = byte 4 ∧ final.cpu.regs 9 = byte 5 ∧
   final.cpu.regs 16 = byte 6 ∧ final.cpu.regs 10 = byte 7 ∧ final.cpu.regs 2 = sp regs ∧
-  ∃ mid, SixthRead.Read regs data input mid ∧ final.cpu.regs = result mid.cpu.regs mid.data ∧
+  ∃ mid, SixthRead.Read regs outputRegion input mid ∧ final.cpu.regs = result mid.cpu.regs mid.data ∧
     final.data = SeventhGate.saved mid.cpu.regs mid.data
 
-theorem operands {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
-    {final : RV32Memory.Machine} (read : Read regs data input final) :
+theorem operands {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {final : RV32Memory.Machine} (read : Read regs outputRegion input final) :
     let word := fun pos => RV32Word.load final.data (final.cpu.regs 2 + pos)
     let reg := final.cpu.regs
     LanePack.pack (word 60) (word 56) (word 44) (word 40) (word 36) (word 32) (word 28) (word 24) =
@@ -56,11 +56,11 @@ theorem operands {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
 
 theorem advance {fetch : Fetch} (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes)
     {allowed : RV32Memory.Writable} (permits : Wipe.Permits allowed)
-    {regs : Frame.Regs} (stack : Stack allowed regs) {data : RV32Memory.Bytes} {input : Buf}
-    {mid : RV32Memory.Machine} (read : SixthRead.Read regs data input mid)
+    {regs : Frame.Regs} (stack : Stack allowed regs) {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {mid : RV32Memory.Machine} (read : SixthRead.Read regs outputRegion input mid)
     (gate7 : SeventhGate.Code fetch) (load7 : SeventhLoad.Code fetch)
     (gate8 : EighthGate.Code fetch) (load8 : EighthLoad.Code fetch) :
-    ∃ final, RV32Memory.run fetch allowed 58 mid = some final ∧ Read regs data input final := by
+    ∃ final, RV32Memory.run fetch allowed 58 mid = some final ∧ Read regs outputRegion input final := by
   have witness := read
   obtain ⟨pc, arena, values, b0, b1, b2, b3, b4, b5, top, base, src, saved, _⟩ := read
   let output := SeventhGate.saved mid.cpu.regs mid.data
@@ -126,17 +126,17 @@ theorem advance {fetch : Fetch} (runtime : Loaded fetch Wipe.boxPC Wipe.boxBytes
 
 theorem dispatch {fetch : Fetch} (first : FirstLane.Code fetch) (layout : LaneSweep.Layout fetch)
     (allowed : RV32Memory.Writable) (permits : Wipe.Permits allowed)
-    (regs : Frame.Regs) (stack : Stack allowed regs) (data : RV32Memory.Bytes)
+    (regs : Frame.Regs) (stack : Stack allowed regs) (outputRegion : LeanKey.Fast.Region)
     (input : Buf) {origin : RV32Memory.Machine}
-    (entry : FirstBlock.AtXor regs data input origin)
+    (entry : FirstLane.Entry regs outputRegion input origin)
     (gate : InputGate.Code fetch) (second : SecondRead.Code fetch) (third : ThirdRead.Code fetch)
     (more : MoreReads.Code fetch) (code : SixthRead.Code fetch)
     (gate7 : SeventhGate.Code fetch) (load7 : SeventhLoad.Code fetch)
     (gate8 : EighthGate.Code fetch) (load8 : EighthLoad.Code fetch) :
     ∃ steps final, RV32Memory.run fetch allowed steps origin = some final ∧
-      Read regs data input final := by
+      Read regs outputRegion input final := by
   obtain ⟨steps, mid, ran, read⟩ := SixthRead.dispatch first layout allowed permits regs stack.prior
-    data input entry gate second third more code
+    outputRegion input entry gate second third more code
   obtain ⟨final, next, done⟩ := advance first.block.clear.runtime permits stack read gate7 load7 gate8 load8
   exact ⟨_, final, (RV32Memory.run_append ran 58).trans next, done⟩
 

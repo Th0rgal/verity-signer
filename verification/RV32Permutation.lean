@@ -93,31 +93,28 @@ theorem call {fetch rom : Fetch} (setup : RoundsSetup.Code fetch) (code : Code f
   refine ⟨_, final, (mapped_append ran 17).trans (lift_mapped ret rom), link, result, restored, abi, ?_⟩
   rw [same]; exact permuted
 
-def Linked (regs : Frame.Regs) (input : Buf) (final : Machine) :=
+def Linked (regs : Frame.Regs) (outputRegion : Region) (input : Buf) (final : Machine) :=
   final.cpu.pc = 0x600657ea ∧ final.cpu.regs 2 = LaneDispatch.sp regs + 176 ∧
-  final.cpu.regs 10 = Wipe.base ∧ LaneResume.afterPermute (LaneResume.snapshot final.data) = keygenF input ∧
-  ∃ caller, Absorbed.AtRounds regs input caller ∧ Returned caller.cpu.regs
+  final.cpu.regs 10 = Wipe.base ∧
+  ∃ caller, Absorbed.AtRounds regs outputRegion input caller ∧ Returned caller.cpu.regs
     (xorLanes KeygenSponge.src 31 true 0 (LaneDispatch.state input) 0) final
 
 theorem advance {fetch rom : Fetch} (setup : RoundsSetup.Code fetch) (code : Code fetch rom)
     (pop : RoundsReturn.Code fetch) {allowed : Writable} (safe : RhoTable.Protected allowed)
     (constants : IotaTable.Protected allowed) (permits : Wipe.Permits allowed) {regs : Frame.Regs}
-    (stack : Stack allowed regs) {mid : Machine} {input : Buf} (ready : RoundsEntry.Ready regs input mid) :
-    ∃ steps final, mappedRun fetch rom allowed steps mid = some final ∧ Linked regs input final := by
+    (stack : Stack allowed regs) {mid : Machine} {outputRegion : Region} {input : Buf} (ready : RoundsEntry.Ready regs outputRegion input mid) :
+    ∃ steps final, mappedRun fetch rom allowed steps mid = some final ∧ Linked regs outputRegion input final := by
   obtain ⟨caller, prior, _, saved, link⟩ := RoundsSaves.entry ready
-  obtain ⟨pc, _, top, base, zero, _, rep, keygen, _⟩ := ready
+  obtain ⟨pc, _, top, base, zero, _, rep, _⟩ := ready
   have frame : sp regs = caller.cpu.regs 2 - 432 := by rw [prior.2.2.1]; rfl
   obtain ⟨steps, final, ran, done⟩ := call setup code pop safe constants permits stack pc top base zero rep saved frame
   refine ⟨steps, final, ran, done.1.trans (by rw [link]; rfl), done.2.2.1.trans prior.2.2.1,
-    done.2.1, ?_, caller, prior, done⟩
-  rw [LaneResume.recover rep] at keygen
-  rw [LaneResume.recover done.2.2.2.2]
-  exact keygen
+    done.2.1, caller, prior, done⟩
 
-theorem squeezeArgs {regs : Frame.Regs} {input : Buf} {final : Machine}
-    (linked : Linked regs input final) : final.cpu.regs 18 = 432 ∧ final.cpu.regs 24 = 50 := by
-  obtain ⟨_, _, _, _, caller, prior, _, _, _, restored, _⟩ := linked
-  obtain ⟨_, _, _, _, _, _, _, dst, len⟩ := prior
+theorem squeezeArgs {regs : Frame.Regs} {outputRegion : Region} {input : Buf} {final : Machine}
+    (linked : Linked regs outputRegion input final) : final.cpu.regs 18 = outputRegion.off ∧ final.cpu.regs 24 = outputRegion.len := by
+  obtain ⟨_, _, _, caller, prior, _, _, _, restored, _⟩ := linked
+  obtain ⟨_, _, _, _, _, _, dst, len⟩ := prior
   obtain ⟨_, _, _, off, _, _, _, _, _, size, _⟩ := restored
   exact ⟨off.trans dst, size.trans len⟩
 

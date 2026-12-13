@@ -20,12 +20,12 @@ theorem ofIntact {caller : Frame.Regs} {data : RV32Memory.Bytes}
     show -(432 : UInt32) = 0xfffffe50 by decide, UInt32.add_assoc, UInt32.reduceAdd]
     using intact
 
-theorem entry {regs : Frame.Regs} {input : Buf} {mid : RV32Memory.Machine}
-    (ready : RoundsEntry.Ready regs input mid) :
-    ∃ prior, Absorbed.AtRounds regs input prior ∧
+theorem entry {regs : Frame.Regs} {outputRegion : Region} {input : Buf} {mid : RV32Memory.Machine}
+    (ready : RoundsEntry.Ready regs outputRegion input mid) :
+    ∃ prior, Absorbed.AtRounds regs outputRegion input prior ∧
       mid.data = XorFrame.saved prior.cpu.regs prior.data ∧
       Saved (sp regs) mid.data prior.cpu.regs ∧ prior.cpu.regs 1 = 0x600657ea := by
-  obtain ⟨_, _, _, _, _, _, _, _, prior, called, stored, intact⟩ := ready
+  obtain ⟨_, _, _, _, _, _, _, prior, called, stored, intact⟩ := ready
   have saves := ofIntact intact
   rw [called.2.2.1] at saves
   exact ⟨prior, called, stored, saves, called.2.1⟩

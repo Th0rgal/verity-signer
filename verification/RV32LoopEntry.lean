@@ -31,11 +31,10 @@ def first (input : Buf) := st (state input) 0
 
 theorem advance {fetch : Fetch} (gate : LoopGate.Code fetch) (setup : LoopSetup.Code fetch)
     {allowed : RV32Memory.Writable} {regs : Frame.Regs} (stack : EightBytes.Stack allowed regs)
-    {data : RV32Memory.Bytes} {input : Buf} {mid : RV32Memory.Machine}
-    (stored : WriteLane.Stored regs data input mid) :
+    {outputRegion : LeanKey.Fast.Region} {input : Buf} {mid : RV32Memory.Machine}
+    (stored : WriteLane.Stored regs outputRegion input mid) :
     ∃ final, RV32Memory.run fetch allowed 14 mid = some final ∧
       Ready (sp regs) 1 (first input) final ∧
-      LaneResume.resume (LaneResume.snapshot final.data) = keygenF input ∧
       final.data = LoopSetup.saved (LoopGate.registers mid.cpu.regs mid.data) mid.data ∧
       final.cpu.regs = LoopSetup.registers (LoopGate.registers mid.cpu.regs mid.data) mid.data := by
   have frame := stack.prior.prior.prior.prior.prior.first.inner
@@ -52,14 +51,11 @@ theorem advance {fetch : Fetch} (gate : LoopGate.Code fetch) (setup : LoopSetup.
     rw [LoopSetup.saved, show entering 2 = sp regs from top,
       LaneSweep.unchanged apart (by decide) (Frame.arena_bound pos fits)]
     exact stored.2.1 pos fits
-  refine ⟨_, (RV32Memory.run_append test 10).trans next, ?_, ?_, rfl, rfl⟩
+  refine ⟨_, (RV32Memory.run_append test 10).trans next, ?_, rfl, rfl⟩
   · refine ⟨rfl, same, ?_⟩
     simp (disch := decide +kernel) [LoopSetup.registers, entering, LoopGate.registers, top,
       base, src, index, size, LoopSetup.saved, XorFrame.load_other, RV32Word.load_store,
       tag, flag, start, Wipe.base]
-  · have keygen := LaneResume.keygen stored
-    rw [LaneResume.recover stored.2.1] at keygen
-    exact (congrArg LaneResume.resume (LaneResume.recover same)).trans keygen
 
 end LeanKey.Machine.LoopEntry
 

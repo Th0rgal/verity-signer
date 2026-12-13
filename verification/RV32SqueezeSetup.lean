@@ -1,10 +1,11 @@
 import verification.RV32Wipe
+import LeanKey.Fast.Sponge
 
 set_option autoImplicit false
 
 namespace LeanKey.Machine.SqueezeSetup
 
-open LeanNative LeanNative.RV32Leaf LeanNative.RV32Memory
+open LeanNative LeanNative.RV32Leaf LeanNative.RV32Memory LeanKey.Fast
 
 def Spill (fetch : Fetch) (pc : UInt32) (src : Reg) (off : UInt32) : Prop :=
   fetchInst fetch pc = none ∧ storeAt fetch pc = none ∧ stackAt fetch pc = some ⟨true, src, off⟩
@@ -37,35 +38,57 @@ def Access (allowed : Writable) (sp : UInt32) : Prop :=
   wordAllowed allowed (sp + 20) = true ∧ wordAllowed allowed (sp + 12) = true ∧
   wordAllowed allowed (sp + 16) = true
 
-def saved (data : RV32Memory.Bytes) (sp : UInt32) : RV32Memory.Bytes :=
-  let data := RV32Word.store data (sp + 20) 0xffff01b0
-  let data := RV32Word.store data (sp + 12) 50
-  RV32Word.store data (sp + 16) (0 - 50)
+def saved (data : RV32Memory.Bytes) (sp : UInt32) (dst : Region) : RV32Memory.Bytes :=
+  let data := RV32Word.store data (sp + 20) (0xffff0000 + dst.off)
+  let data := RV32Word.store data (sp + 12) dst.len
+  RV32Word.store data (sp + 16) (0 - dst.len)
 
-def registers (live : Reg → UInt32) (r : Reg) : UInt32 :=
-  if r = 9 then 1 else if r = 10 then 0 - 50 else if r = 11 then 0xffffffff
+def registers (live : Reg → UInt32) (dst : Region) (r : Reg) : UInt32 :=
+  if r = 9 then 1 else if r = 10 then 0 - dst.len else if r = 11 then 0xffffffff
   else if r = 18 ∨ r = 13 ∨ r = 20 then Wipe.base
-  else if r = 25 then Wipe.base + 432 else if r = 24 then 0 else if r = 12 then 50
+  else if r = 25 then Wipe.base + dst.off else if r = 24 then 0 else if r = 12 then dst.len
   else live r
 
 set_option maxHeartbeats 1500000 in
 theorem run {fetch : Fetch} (code : Code fetch) (allowed : Writable) (live : Reg → UInt32)
-    (data : RV32Memory.Bytes) (offset : live 18 = 432) (size : live 24 = 50)
+    (data : RV32Memory.Bytes) (dst : Region) (positive : 0 < dst.len)
+    (offset : live 18 = dst.off) (size : live 24 = dst.len)
     (base : live 10 = Wipe.base) (access : Access allowed (live 2)) :
     RV32Memory.run fetch allowed 20 ⟨⟨0x600657ea, live⟩, data⟩ =
-      some ⟨⟨0x6006583e, registers live⟩, saved data (live 2)⟩ := by
+      some ⟨⟨0x6006583e, registers live dst⟩, saved data (live 2) dst⟩ := by
+  have nz : dst.len ≠ 0 := (UInt32.ne_of_lt positive).symm
+  have shiftZero : dst.off >>> 16 = 0 := by
+    apply UInt32.toNat_inj.mp
+    rw [UInt32.toNat_shiftRight, Nat.shiftRight_eq_div_pow]
+    change dst.off.toNat / 65536 = 0
+    have fits : dst.off.toNat + dst.len.toNat ≤ 65536 := dst.fits
+    change 0 < dst.len.toNat at positive
+    omega
+  have maskOn (v : UInt32) : v &&& 0xffffffff = v := by
+    apply UInt32.toBitVec_inj.mp
+    apply BitVec.eq_of_getLsbD_eq
+    intro bit bound
+    rw [UInt32.toBitVec_and, BitVec.getLsbD_and]
+    change (_ && (BitVec.allOnes 32).getLsbD bit) = _
+    iterate 32
+      cases bit
+      · exact Bool.and_true _
+      rename_i bit
+    omega
   obtain ⟨moveBase, branch, length, clear, lui, copyBase, pointer, high, addOffset, shift,
     setBase, nonzero, mask, masked, spill20, spill12, negate, spill16, one, jump⟩ := code
   rw [reg_next _ moveBase, reg_next _ branch]
-  simp [execute, State.read, State.write, Op.eval, size, base]
-  rw [reg_next _ length, reg_next _ clear, reg_next _ lui, reg_next _ copyBase, reg_next _ pointer,
-    reg_next _ high, reg_next _ addOffset, reg_next _ shift, reg_next _ setBase, reg_next _ nonzero,
-    reg_next _ mask, reg_next _ masked, stack_next _ spill20.1 spill20.2.1 spill20.2.2 (by exact access.1),
+  simp [execute, State.read, State.write, Op.eval, size, base, nz]
+  rw [reg_next _ length, reg_next _ clear, reg_next _ lui, reg_next _ copyBase, reg_next _ pointer]
+  simp [execute, State.read, State.write, Op.eval, size, offset]
+  rw [reg_next _ high, reg_next _ addOffset, reg_next _ shift, reg_next _ setBase]
+  simp [execute, State.read, State.write, Op.eval, offset, show UInt32.ofNat (16 : Fin 32).val = 16 from rfl, shiftZero]
+  rw [reg_next _ nonzero, reg_next _ mask, reg_next _ masked]
+  simp [execute, State.read, State.write, Op.eval, maskOn]
+  rw [stack_next _ spill20.1 spill20.2.1 spill20.2.2 (by exact access.1),
     stack_next _ spill12.1 spill12.2.1 spill12.2.2 (by exact access.2.1), reg_next _ negate,
     stack_next _ spill16.1 spill16.2.1 spill16.2.2 (by exact access.2.2), reg_next _ one, reg_next _ jump]
-  simp [RV32Memory.run, stackExec, StackOp.address, execute, Op.eval, State.read, State.write,
-    size, offset, saved]
-  refine ⟨?_, rfl⟩
+  simp [RV32Memory.run, stackExec, StackOp.address, execute, Op.eval, State.read, State.write, saved]
   funext r
   by_cases r0 : r = 0
   · subst r; rfl

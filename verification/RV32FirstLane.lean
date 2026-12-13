@@ -69,26 +69,39 @@ theorem preserved {allowed : RV32Memory.Writable} {regs : Frame.Regs} (space : S
     try simp only [UInt32.add_assoc, UInt32.reduceAdd]
     exact different _ (by decide)
 
-def Indexed (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf)
+def Entry (regs : Frame.Regs) (dst : Region) (input : Buf) (origin : RV32Memory.Machine) :=
+  origin.cpu.pc = 0x600640ee ∧ ShortAbsorb.Args origin.cpu.regs ∧
+  Frame.Represents origin.data (zeroF input 0) ∧ origin.cpu.regs 2 = caller regs 2 ∧
+  origin.cpu.regs 18 = dst.off ∧ origin.cpu.regs 24 = dst.len
+
+theorem initial {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf} {origin : RV32Memory.Machine}
+    (entry : FirstBlock.AtXor regs data input origin) :
+    Entry regs KeygenSponge.dst (KeygenSponge.prepared input) origin := by
+  obtain ⟨pc, args, arena, middle, before, _, entered, sponge, kept, live, _⟩ := entry
+  refine ⟨pc, args, arena, ?_, live.2.2.2.2.2.2.2.1.trans sponge.2.2.2.2.1,
+    live.2.2.2.2.2.2.2.2.trans sponge.2.2.2.2.2.1⟩
+  rw [live.1, SpongeFrame.sp, kept 2 (by decide), entered.2.2.1]; rfl
+
+def Indexed (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
     (final : RV32Memory.Machine) : Prop :=
   final.cpu.pc = 0x6006413e ∧ final.cpu.regs 10 = Wipe.base ∧ final.cpu.regs 27 = 0 ∧
-  Frame.Represents final.data (zeroF (KeygenSponge.prepared input) 0) ∧
+  Frame.Represents final.data (zeroF input 0) ∧
   final.cpu.regs 2 = XorFrame.sp (caller regs) ∧
-  ∃ prior, FirstBlock.AtXor regs data input prior ∧
+  ∃ prior, FirstLane.Entry regs outputRegion input prior ∧
     final.cpu.regs = XorIndex.indexed (XorSetup.ready (XorFrame.pushed prior.cpu.regs)) ∧
     final.data = spilled prior.cpu.regs prior.data
 
 theorem indexed_dispatch {fetch : Fetch} (code : Code fetch) (allowed : RV32Memory.Writable)
     (regs : Frame.Regs) (stack : Stack allowed regs)
-    (data : RV32Memory.Bytes) (input : Buf) {origin : RV32Memory.Machine}
-    (entry : FirstBlock.AtXor regs data input origin) :
+    (outputRegion : LeanKey.Fast.Region) (input : Buf) {origin : RV32Memory.Machine}
+    (entry : FirstLane.Entry regs outputRegion input origin) :
     ∃ steps final, RV32Memory.run fetch allowed steps origin = some final ∧
-      Indexed regs data input final := by
+      Indexed regs outputRegion input final := by
   have original := entry
-  obtain ⟨pc, args, arena, middle, before, _, entered, _, kept, live, _⟩ := entry
+  obtain ⟨pc, args, arena, position, _⟩ := entry
   have same : XorFrame.sp origin.cpu.regs = XorFrame.sp (caller regs) := by
     unfold XorFrame.sp
-    rw [live.1, SpongeFrame.sp, kept 2 (by decide), entered.2.2.1]; rfl
+    rw [position]
   have space : Space allowed origin.cpu.regs := by
     unfold Space XorFrame.Accessible; rw [same]; exact stack.inner
   obtain ⟨_, _, _, _, _, _, base, lane⟩ := args
@@ -105,20 +118,20 @@ theorem indexed_dispatch {fetch : Fetch} (code : Code fetch) (allowed : RV32Memo
     same, origin, original, rfl, rfl⟩
   all_goals simp [XorIndex.indexed, XorSetup.ready, XorFrame.pushed, lane]
 
-def LoadedByte (regs : Frame.Regs) (data : RV32Memory.Bytes) (input : Buf)
+def LoadedByte (regs : Frame.Regs) (outputRegion : LeanKey.Fast.Region) (input : Buf)
     (final : RV32Memory.Machine) : Prop :=
   final.cpu.pc = 0x60064146 ∧ final.cpu.regs 10 = 0 ∧
-  Frame.Represents final.data (zeroF (KeygenSponge.prepared input) 0) ∧
-  ∃ prior, Indexed regs data input prior ∧ final.cpu.regs = LaneLoad.result prior.cpu.regs 0 ∧
+  Frame.Represents final.data (zeroF input 0) ∧
+  ∃ prior, Indexed regs outputRegion input prior ∧ final.cpu.regs = LaneLoad.result prior.cpu.regs 0 ∧
     final.data = LaneLoad.saved prior.data (prior.cpu.regs 2) 96 60 Wipe.base
 
 theorem dispatch {fetch : Fetch} (code : Code fetch) (allowed : RV32Memory.Writable)
     (permits : Wipe.Permits allowed) (regs : Frame.Regs) (stack : Stack allowed regs)
-    (data : RV32Memory.Bytes) (input : Buf) {origin : RV32Memory.Machine}
-    (entry : FirstBlock.AtXor regs data input origin) :
+    (outputRegion : LeanKey.Fast.Region) (input : Buf) {origin : RV32Memory.Machine}
+    (entry : FirstLane.Entry regs outputRegion input origin) :
     ∃ steps final, RV32Memory.run fetch allowed steps origin = some final ∧
-      LoadedByte regs data input final := by
-  obtain ⟨steps, prior, ran, indexed⟩ := indexed_dispatch code allowed regs stack data input entry
+      LoadedByte regs outputRegion input final := by
+  obtain ⟨steps, prior, ran, indexed⟩ := indexed_dispatch code allowed regs stack outputRegion input entry
   have pc := indexed.1
   have addr := indexed.2.1
   have arena := indexed.2.2.2.1
@@ -151,6 +164,8 @@ theorem dispatch {fetch : Fetch} (code : Code fetch) (allowed : RV32Memory.Writa
     exact different _ _ (Frame.arena_bound pos inside) (by decide)
 
 end LeanKey.Machine.FirstLane
+
+#print axioms LeanKey.Machine.FirstLane.initial
 
 #print axioms LeanKey.Machine.FirstLane.stack_witness
 #print axioms LeanKey.Machine.FirstLane.preserved

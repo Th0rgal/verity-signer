@@ -1,5 +1,5 @@
 import verification.RV32Permutation
-import verification.RV32SqueezeSetup
+import verification.RV32SqueezeState
 
 set_option autoImplicit false
 
@@ -46,33 +46,27 @@ theorem unchanged {allowed : Writable} {regs : Frame.Regs} (stack : Stack allowe
   · simpa only [UInt32.add_zero] using different 0 (by decide)
   all_goals exact different _ (by decide)
 
-def Ready (regs : Frame.Regs) (input : Buf) (final : Machine) :=
-  final.cpu.pc = 0x6006583e ∧ final.cpu.regs 2 = sp regs ∧
-  Frame.Represents final.data (permute (xorLanes KeygenSponge.src 31 true 0 (LaneDispatch.state input) 0)) ∧
-  LaneResume.afterPermute (LaneResume.snapshot final.data) = keygenF input ∧
-  ∃ prior, Permutation.Linked regs input prior ∧ final.cpu.regs = SqueezeSetup.registers prior.cpu.regs ∧
-    final.data = SqueezeSetup.saved prior.data (sp regs)
+def absorbed (input : Buf) := permute (xorLanes KeygenSponge.src 31 true 0 (LaneDispatch.state input) 0)
 
 theorem advance {fetch : Fetch} (code : SqueezeSetup.Code fetch) {allowed : Writable}
     {regs : Frame.Regs} (stack : Stack allowed regs) {input : Buf} {mid : Machine}
-    (linked : Permutation.Linked regs input mid) :
-    ∃ final, RV32Memory.run fetch allowed 20 mid = some final ∧ Ready regs input final := by
+    {dst : Region} (positive : 0 < dst.len) (linked : Permutation.Linked regs dst input mid) :
+    ∃ final, RV32Memory.run fetch allowed 20 mid = some final ∧
+      SqueezeState.Ready (sp regs) dst 0 0 (absorbed input) final := by
   obtain ⟨offset, size⟩ := Permutation.squeezeArgs linked
-  have witness := linked
-  obtain ⟨pc, top, base, keygen, caller, _, _, _, _, _, rep⟩ := linked
+  obtain ⟨pc, top, base, caller, _, _, _, _, _, rep⟩ := linked
   change mid.cpu.regs 2 = sp regs at top
   have access : SqueezeSetup.Access allowed (mid.cpu.regs 2) := by
     rw [top]; exact ⟨stack.words 2, stack.words 0, stack.words 1⟩
-  have ran := SqueezeSetup.run code allowed mid.cpu.regs mid.data offset size base access
+  have ran := SqueezeSetup.run code allowed mid.cpu.regs mid.data dst positive offset size base access
   rw [← pc, top] at ran
-  have intact : Frame.Represents (SqueezeSetup.saved mid.data (sp regs))
-      (permute (xorLanes KeygenSponge.src 31 true 0 (LaneDispatch.state input) 0)) := by
+  have intact : Frame.Represents (SqueezeSetup.saved mid.data (sp regs) dst) (absorbed input) := by
     intro pos fits
     have below := Frame.arena_bound pos fits
-    simp (disch := decide) only [SqueezeSetup.saved, unchanged stack _ _ _ _ below, rep pos fits]
-  refine ⟨_, ran, rfl, top, intact, ?_, mid, witness, rfl, rfl⟩
-  rw [LaneResume.recover rep] at keygen
-  exact (congrArg LaneResume.afterPermute (LaneResume.recover intact)).trans keygen
+    simp (disch := decide) only [SqueezeSetup.saved, unchanged stack _ _ _ _ below, rep pos fits, absorbed]
+  refine ⟨_, ran, rfl, top, rfl, rfl, rfl, rfl, ?_, positive, SqueezeState.setup .., intact⟩
+  change Wipe.base + dst.off = Wipe.base + (dst.off + 0)
+  rw [UInt32.add_zero]
 
 end LeanKey.Machine.SqueezeEntry
 

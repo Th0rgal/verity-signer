@@ -20,8 +20,8 @@ theorem sweep (data : RV32Memory.Bytes) (top offset : UInt32) (source : UInt32 �
 def Saved (data : RV32Memory.Bytes) (top : UInt32) : Prop :=
   Positions data top 0 ∧ RV32Word.load data (top + 116) = 0 ∧ RV32Word.load data (top + 120) = 72
 
-theorem first {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
-    {final : RV32Memory.Machine} (loaded : InputDispatch.Loaded regs data input final) :
+theorem first {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {final : RV32Memory.Machine} (loaded : InputDispatch.Loaded regs outputRegion input final) :
     Saved final.data (sp regs) := by
   obtain ⟨_, _, _, _, prior, lane, saved, _⟩ := loaded
   obtain ⟨top, _, size, base, _⟩ := StateRead.live lane
@@ -34,8 +34,8 @@ theorem first {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
   simpa (disch := decide +kernel) only [Positions, InputGate.saved, top, XorFrame.load_other]
     using positions
 
-theorem third {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
-    {final : RV32Memory.Machine} (read : ThirdRead.Triple regs data input final) :
+theorem third {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {final : RV32Memory.Machine} (read : ThirdRead.Triple regs outputRegion input final) :
     Saved final.data (sp regs) := by
   obtain ⟨_, _, _, _, _, _, mid, pair, _, saved⟩ := read
   have top := (ThirdRead.live pair).1
@@ -46,8 +46,8 @@ theorem third {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
   simpa (disch := decide +kernel) only [Saved, Positions, ThirdRead.saved, ThirdGate.saved,
     top, XorFrame.load_other] using before
 
-theorem fifth_read {regs : Frame.Regs} {data : RV32Memory.Bytes} {input : Buf}
-    {final : RV32Memory.Machine} (read : FiveBytes.Read regs data input final) :
+theorem fifth_read {regs : Frame.Regs} {outputRegion : LeanKey.Fast.Region} {input : Buf}
+    {final : RV32Memory.Machine} (read : FiveBytes.Read regs outputRegion input final) :
     Saved final.data (sp regs) ∧ final.cpu.regs 2 = sp regs ∧ final.cpu.regs 21 = 700 ∧
       final.cpu.regs 22 = 72 := by
   obtain ⟨_, _, _, _, _, _, _, _, mid, triple, last, saved⟩ := read
