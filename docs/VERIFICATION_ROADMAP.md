@@ -212,6 +212,14 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
   `linkedScoped` proves that on the authorized branch, `LaneResume.afterSqueeze`
   on the snapshot at `0x60070dd8` produces `keygenF input`. It starts with
   tree construction and finishes key generation in Lean, not in the ISA model.
+* [First leaf](../verification/RV32LeavesEntry.lean): 615 instructions
+  reach `0x60069ea6` after constructing the type-5 address for layer 2,
+  tree zero and leaf zero. The address routine cannot write the leaf frame.
+  [Seed expansion](../verification/RV32LeafSeed.lean) follows with a
+  576-step copy from 400 to 740, an eight-instruction call and 2,450 steps
+  clearing lanes and entering `xorLanes`. The source and destination pairs
+  are `(700,72)` and `(3240,648)`. These are machine arguments, not a
+  claim that the output has already been computed.
 * [Crypto returns](../verification/RV32CryptoReturn.lean): `resume` starts
   at either return site with the callee's represented output, correct arena
   pointers, saved words and live registers. Any nonzero flag returns the
@@ -284,7 +292,7 @@ trusted equivalences. The USB host cannot supply a trusted confirmation.
    pinned scheme. Do not count it as acceptance against the current pin.
 2. Relate instruction decode and transitions to generated RV32 Sail, including
    compressed returns. Establish the fetch mapping from the final image and
-   the outer caller ABI. Continue from the first sponge return into the tree.
+   the outer caller ABI. Complete the WOTS seed expansion and chain loop.
    Cover alternate
    paths at `0x600643d8`, `0x600642c6`, `0x60064448` and `0x60064492`, lane
    absorption, permutation, squeeze and tree construction. Connect `signF`

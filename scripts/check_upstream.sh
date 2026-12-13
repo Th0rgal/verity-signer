@@ -73,7 +73,8 @@ if [[ $# == 1 && $1 == --rv32 ]]; then
            RV32IotaStoreCode RV32IotaStores RV32IotaDispatch RV32Iota RV32Permutation
            RV32SqueezeSetup RV32SqueezeEntry RV32SqueezeRead RV32SqueezeLast RV32SqueezeWindow
            RV32SqueezeState RV32SqueezePack RV32SqueezeByte RV32SqueezeTail RV32SqueezeLoop
-           RV32SpongeReturn RV32SpongeScope)
+           RV32SpongeReturn RV32SpongeScope RV32LeavesCall RV32LeavesFrame RV32LeavesSetup RV32LeavesEntry
+           RV32LeafCopyBlock RV32LeafCopy RV32LeafCalls RV32LeafSeed)
 elif (( $# )); then
     echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2

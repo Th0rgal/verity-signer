@@ -33,7 +33,8 @@ PREFIX_MODULES = ['RV32AddressFrame', 'RV32AddressSetup', 'RV32CopyBlock',
                   'RV32ChiRight', 'RV32ChiTailCode', 'RV32IotaLoad', 'RV32IotaSwitch',
                   'RV32IotaTable', 'RV32IotaCases', 'RV32IotaDefault', 'RV32IotaStoreCode',
                   'RV32RoundsReturn', 'RV32SqueezeSetup', 'RV32SqueezeRead', 'RV32SqueezeLast',
-                  'RV32SqueezePack', 'RV32SqueezeTail', 'RV32SpongeReturn']
+                  'RV32SqueezePack', 'RV32SqueezeTail', 'RV32SpongeReturn', 'RV32LeavesCall',
+                  'RV32LeavesFrame', 'RV32LeavesSetup']
 
 ROUND_RANGES = [(0x6006244e, 0x6006248a, 'roundsFrame'),
                 (0x6006248e, 0x600624e4, 'roundsSetup'),
@@ -196,7 +197,7 @@ theorem linkedWipe : entry = {pc} ∧ image = {list(code)} := by decide +kernel
 def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant=False,
                extended_mutant=None, *, keygen_pc, keygen_code, address_pc, address_code, seal_pc,
                seal_code, sign_pc, sponge_pc, sponge_code, memset_pc, memset_code,
-               xor_pc, xor_code, rounds_pc, rounds_code, round_tables, bridge=False):
+               xor_pc, xor_code, rounds_pc, rounds_code, round_tables, leaves_pc, leaves_code, bridge=False):
     extended = not mutant or extended_mutant is not None
     imports = ('import verification.RV32KeygenFrame\nimport verification.RV32KeygenInit\n'
                'import verification.RV32CryptoReject\nimport verification.RV32Reject\n'
@@ -210,7 +211,7 @@ def bind_frame(env, base, body, box_pc, box_code, finish_pc, finish_code, mutant
     if extended:
         imports += ''.join(f'import verification.{module}\n' for module in PREFIX_MODULES)
     if bridge:
-        imports += 'import verification.RV32SpongeScope\n'
+        imports += 'import verification.RV32LeafSeed\n'
     def chunks(code):
         return [list(code[i:i + 32]) for i in range(0, len(code), 32)]
     source = f'''import verification.RV32Frame
@@ -222,6 +223,7 @@ def linkedFinish : List (List UInt8) := {chunks(finish_code)}
 def linkedAddress : List (List UInt8) := {chunks(address_code)}
 def linkedKeygen : List (List UInt8) := {chunks(keygen_code)}
 def linkedSponge : List (List UInt8) := {chunks(sponge_code)}
+def linkedLeaves : List (List UInt8) := {chunks(leaves_code)}
 def linkedXor : List (List UInt8) := {chunks(xor_code)}
 def linkedRounds : List (List UInt8) := {chunks(rounds_code)}
 def linkedROM : Fetch := fun addr => ({list(round_tables)} : List UInt8)[(addr - 0x60074354).toNat]?
@@ -240,6 +242,9 @@ def witness : Fetch := fun addr =>
   else if {sponge_pc} ≤ addr ∧ addr < {sponge_pc + len(sponge_code)} then
     let offset := (addr - {sponge_pc}).toNat
     (linkedSponge[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
+  else if {leaves_pc} ≤ addr ∧ addr < {leaves_pc + len(leaves_code)} then
+    let offset := (addr - {leaves_pc}).toNat
+    (linkedLeaves[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
   else if {xor_pc} ≤ addr ∧ addr < {xor_pc + len(xor_code)} then
     let offset := (addr - {xor_pc}).toNat
     (linkedXor[offset / 32]?).bind (fun chunk => chunk[offset % 32]?)
@@ -334,7 +339,12 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
         certificates['IotaTable'] = ('IotaTable.Table linkedROM', 'decide +kernel')
         certificates['IotaProtected'] = ('IotaTable.Protected Frame.sampleRam', 'decide +kernel')
         certificates['roundsReturn'] = ('RoundsReturn.Code witness', 'decide +kernel')
-        for name in ('SqueezeSetup', 'SqueezeRead', 'SqueezeLast', 'SqueezePack', 'SqueezeTail', 'SpongeReturn'):
+        certificates['leavesAddress'] = ('LeavesSetup.CallCode witness', 'decide +kernel')
+        certificates['LeafCopies'] = ('∀ index : Fin 32, LeafCopy.Code witness index', 'decide +kernel')
+        for site in ('SeedSponge', 'SecondAddress', 'WotsChains', 'ThirdAddress'):
+            certificates[f'Leaf{site}'] = (f'LeafCalls.{site}.Code witness', 'decide +kernel')
+        for name in ('SqueezeSetup', 'SqueezeRead', 'SqueezeLast', 'SqueezePack', 'SqueezeTail', 'SpongeReturn',
+                     'LeavesCall', 'LeavesFrame', 'LeavesSetup'):
             certificates[name] = (f'{name}.Code witness', 'decide +kernel')
         certificates['RhoFirst'] = ('RhoByte.First witness', 'decide +kernel')
         for site, (_, _, name) in enumerate(RHO_LAYOUT_RANGES, start=1):
@@ -419,7 +429,7 @@ theorem linkedAdmission : Admission.entry = {finish_pc + 12} ∧
             certificates[f'box{index}'] = (f'BoxSeries.Code witness {index}', 'decide +kernel')
         for name, (claim, proof) in certificates.items():
             if extended_mutant is None or name == extended_mutant:
-                if name.startswith(('rounds', 'Theta', 'Rho', 'Pi', 'Chi', 'Iota', 'Squeeze')) or name in (
+                if name.startswith(('rounds', 'Theta', 'Rho', 'Pi', 'Chi', 'Iota', 'Squeeze', 'Leav', 'Leaf')) or name in (
                         'domain', 'laneSweep', 'inputGate', 'inputLoad', *TAIL_MODULES):
                     source += '\nset_option maxRecDepth 4096 in\nset_option maxHeartbeats 2000000 in\n'
                 source += f'\ntheorem linked_{name} : {claim} := by\n  {proof}\n'
@@ -625,16 +635,28 @@ theorem linkedDispatch (regs : Frame.Regs) (top : regs 2 = 0x611ffff0) (data : R
     (input : Buf) (rep : Frame.Represents data input) (ptr : regs 10 = Wipe.base) :
     ∃ steps final, RV32Memory.mappedRun witness linkedROM Frame.sampleRam steps ⟨⟨Frame.entry, regs⟩, data⟩ = some final ∧
       (Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
-        SpongeScope.Returned regs input final ∨
+        LeafSeed.Linked regs input final ∨
        ¬ Authorized (bytesAt input 500 36) (regs 11) (regs 12) (regs 13, regs 14) (regs 15, regs 16) ∧
         RefusalReturn regs data final) := by
   obtain ⟨layout, outside⟩ := SpongeScope.witness regs top
   obtain ⟨permits, safe, constants, inc⟩ := SpongeScope.region
-  refine linkedScoped Frame.sampleRam SpongeScope.inner regs (FirstBlock.stack_witness regs top)
-    Frame.stack_witness.2.2.1 layout outside permits safe constants inc ?_ data input rep ptr
-  intro addr mapped
-  unfold linkedROM at mapped
-  exact SpongeScope.rom _ (by rfl) addr mapped
+  have protectedBytes : ∀ addr, linkedROM addr ≠ none → Frame.sampleRam addr = false := by
+    intro addr mapped
+    unfold linkedROM at mapped
+    exact SpongeScope.rom _ (by rfl) addr mapped
+  obtain ⟨steps, mid, ran, decision⟩ := linkedScoped Frame.sampleRam SpongeScope.inner regs
+    (FirstBlock.stack_witness regs top) Frame.stack_witness.2.2.1 layout outside permits safe
+    constants inc protectedBytes data input rep ptr
+  rcases decision with ⟨authorized, returned⟩ | denied
+  · have code : LeavesEntry.Code witness := ⟨linked_LeavesCall, linked_LeavesFrame, linked_LeavesSetup,
+      linked_leavesAddress, linkedFirstBlock.keygen.address⟩
+    obtain ⟨final, body, done⟩ := LeavesEntry.advance code Frame.stack_witness.2.2.1
+      (LeavesEntry.witness regs top) returned
+    obtain ⟨last, seed, ready⟩ := LeafSeed.advance ⟨linked_LeafCopies, linked_LeafSeedSponge, linkedFirstBlock⟩ top done
+    have throughSeed := (RV32Memory.run_append body 3034).trans seed
+    exact ⟨_, last, (RV32Memory.mapped_append ran (615 + 3034)).trans (RV32Memory.lift_mapped throughSeed linkedROM),
+      .inl ⟨authorized, ready⟩⟩
+  · exact ⟨steps, mid, ran, .inr denied⟩
 open LeanNative LeanKey.Fast in
 theorem linkedOutside {allowed : RV32Memory.Writable} {regs : Frame.Regs}
     (stack : EightBytes.Stack allowed regs) {input : Buf} {lane : UInt32} {mid : RV32Memory.Machine}
@@ -735,7 +757,10 @@ def main():
     sign_digest, sign_pc, _, _ = extract(args.elf, 'l_LeanKey_Fast_signF', 24566)
     if addr_digest != digest or sign_digest != digest:
         raise SystemExit('ELF changed while extracting address or signF')
-    keygen_prefix = keygen_body[:0x60070dd8 - keygen_pc]
+    leaves_digest, leaves_pc, _, leaves_code = extract(args.elf, 'l_LeanKey_Fast_leavesF', 0xa18, binding='LOCAL')
+    if leaves_digest != digest or leaves_pc != 0x60069e22:
+        raise SystemExit('unexpected leavesF mapping or ELF changed between extractions')
+    keygen_prefix = keygen_body[:0x60070df0 - keygen_pc]
     xor_prefix = xor_body[:0x60064dd4 - xor_pc]
     rounds_prefix = rounds_body[:PERMUTATION_RANGES[-1][1] - rounds_pc]
     rom_digest, rom_pc, rom_offset, round_tables = extract_readonly(args.elf, 0x60074354, 176)
@@ -743,7 +768,7 @@ def main():
         raise SystemExit('ELF changed while extracting round tables')
     print(f'Round tables PC={rom_pc:#x} file={rom_offset:#x} bytes={round_tables.hex()}')
     keygen = dict(xor_pc=xor_pc, xor_code=xor_prefix, rounds_pc=rounds_pc, rounds_code=rounds_prefix,
-                  round_tables=round_tables,
+                  round_tables=round_tables, leaves_pc=leaves_pc, leaves_code=leaves_code,
                   keygen_pc=keygen_pc, keygen_code=keygen_prefix, address_pc=address_pc,
                   address_code=address, seal_pc=seal_pc, seal_code=seal_code, sign_pc=sign_pc,
                   sponge_pc=sponge_pc, sponge_code=sponge_prefix, memset_pc=memset_pc, memset_code=memset_code)

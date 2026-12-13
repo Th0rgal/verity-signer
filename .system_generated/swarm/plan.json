@@ -1,5 +1,9 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "James-rate": "verification/RV32SqueezeByte.lean, RV32SqueezeTail.lean and RV32SqueezePermute.lean",
+  "Herschel-rate": "verification/RV32SqueezeSetup.lean and RV32SqueezeCycle.lean",
+  "Herschel-squeeze-cycle": "verification/RV32SqueezeCycle.lean",
+  "James-leaf-public": "verification/RV32LeafPublicCopy*.lean",
   "James-leaf-copy": "verification/RV32LeafCopy*.lean",
   "Herschel-leaf-calls": "verification/RV32LeafCalls.lean",
   "James-leaves": "verification/RV32LeavesFrame.lean",

@@ -21,10 +21,10 @@ theorem enter {fetch : Fetch} (gate : Loaded fetch AbsorbCall.entry AbsorbCall.t
     (call : Loaded fetch AbsorbCall.short AbsorbCall.image) (allowed : RV32Memory.Writable)
     (start : RV32Memory.Machine) (steps : Nat) (before regs : Frame.Regs) (data : RV32Memory.Bytes)
     (ran : RV32Memory.run fetch allowed steps start = some ⟨⟨0x6006577a, regs⟩, data⟩)
-    (args : KeygenSponge.Args before) (ready : SpongeClear.Ready before regs) :
+    (dom : before 10 = 31) (src : before 11 = KeygenSponge.src.off)
+    (len : before 12 = KeygenSponge.src.len) (ready : SpongeClear.Ready before regs) :
     ∃ last, RV32Memory.run fetch allowed (steps + 12) start = some ⟨⟨0x600640ee, last⟩, data⟩ ∧
       Args last ∧ SpongeClear.Ready before last := by
-  obtain ⟨_, dom, src, len, _, _, _, _⟩ := args
   obtain ⟨stack, gp, tp, ptr, domain, offset, size, dst, count⟩ := ready
   have small : regs 22 < 136 := by rw [size, len]; decide
   obtain ⟨last, jumped, link, input, length, suffix, finalBlock, base, arenaPtr, lane, kept⟩ :=

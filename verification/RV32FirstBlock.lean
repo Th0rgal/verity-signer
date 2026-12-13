@@ -78,7 +78,7 @@ theorem dispatch {fetch : Fetch} (code : Code fetch) (allowed : RV32Memory.Writa
       SpongeClear.first_clear code.keygen code.clear allowed permits regs data stack.address
         stack.addressApart stack.sponge stack.spongeApart input steps middle ran entered
     obtain ⟨last, jumped, values, live⟩ := ShortAbsorb.enter code.gate code.short allowed _ _
-      before cleared _ body args ready
+      before cleared _ body args.2.1 args.2.2.1 args.2.2.2.1 ready
     exact ⟨_, _, jumped, .inl ⟨authorized, rfl, values, output,
       middle, before, memory, entered, args, kept, live, rfl, above⟩⟩
   · exact ⟨steps, middle, ran, .inr denied⟩

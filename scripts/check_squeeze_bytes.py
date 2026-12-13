@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the linked squeeze blocks and refute each low-bit instruction mutation."""
+"""Check linked blocks and refute each low-bit instruction mutation."""
 
 import os
 
@@ -7,32 +7,37 @@ from validate_rv32_ack import check_source
 from validate_rv32_target import DEFAULT, extract
 
 
-def check_block(base, image, name, ranges):
+def check_block(base, image, name, ranges, predicate='Code'):
     start = min(begin for begin, _ in ranges)
     end = max(stop for _, stop in ranges)
     if not base <= start < end <= base + len(image):
-        raise ValueError(f'{name} outside sponge')
+        raise ValueError(f'{name} outside symbol')
     data = image[start - base:end - base]
+    indexed = name == 'LeafCopy'
+    claim = '∀ index : Fin 32, LeafCopy.Code bytesAt index' if indexed else f'{name}.{predicate} bytesAt'
     source = f'''import verification.RV32{name}
 open LeanKey.Machine LeanNative.RV32Leaf
 set_option maxHeartbeats 3000000
-def image : List UInt8 := {list(data)}
-def bytesAt : Fetch := fun addr => image[(addr - {start}).toNat]?
-theorem original : {name}.Code bytesAt := by decide +kernel
+def image : List (List UInt8) := {[list(data[i:i+32]) for i in range(0, len(data), 32)]}
+def bytesAt : Fetch := fun addr =>
+  let index := (addr - {start}).toNat
+  (image[index / 32]?).bind (fun chunk => chunk[index % 32]?)
+theorem original : {claim} := by decide +kernel
 '''
     count = 0
     for pc, stop in ranges:
         while pc < stop:
             byte = data[pc - start]
-            source += f'''theorem flip{pc} : ¬ {name}.Code
-    (fun addr => if addr = {pc} then some {byte ^ 1} else bytesAt addr) := by decide +kernel
+            suffix = f' {(pc - start) // 32}' if indexed else ''
+            source += f'''theorem flip{pc} : ¬ {name}.{predicate}
+    (fun addr => if addr = {pc} then some {byte ^ 1} else bytesAt addr){suffix} := by decide +kernel
 '''
             pc += 4 if byte & 3 == 3 else 2
             count += 1
         if pc != stop:
             raise ValueError(f'bad boundary in {name}')
     check_source(os.environ.copy(), source, False)
-    print(f'{name}: original accepted, {count} mutations refuted', flush=True)
+    print(f'{name}.{predicate}: original accepted, {count} mutations refuted', flush=True)
 
 
 if __name__ == '__main__':
@@ -44,3 +49,18 @@ if __name__ == '__main__':
     check_block(base, image, 'SqueezePack', [(0x600658f4, 0x6006593a)])
     check_block(base, image, 'SqueezeTail', [(0x60065832, 0x6006583e), (0x6006593a, 0x6006594c)])
     check_block(base, image, 'SpongeReturn', [(0x60065954, 0x60065974)])
+    key_digest, base, _, image = extract(DEFAULT, 'l_LeanKey_Fast_keygenF', 0x31da)
+    if key_digest != digest:
+        raise ValueError('ELF changed during keygen extraction')
+    check_block(base, image, 'LeavesCall', [(0x60070dd8, 0x60070df0)])
+    leaf_digest, base, _, image = extract(DEFAULT, 'l_LeanKey_Fast_leavesF', 0xa18, binding='LOCAL')
+    if leaf_digest != digest:
+        raise ValueError('ELF changed during leaves extraction')
+    check_block(base, image, 'LeavesFrame', [(0x60069e22, 0x60069e42), (0x6006a838, 0x6006a83a)])
+    check_block(base, image, 'LeavesSetup', [(0x60069e42, 0x60069e76)])
+    check_block(base, image, 'LeavesSetup', [(0x60069e92, 0x60069ea6)], 'CallCode')
+    check_block(base, image, 'LeafCopy', [(0x60069ea6, 0x6006a2a6)])
+    check_block(base, image, 'LeafCalls', [(0x6006a2a6, 0x6006a2c0)], 'SeedSponge.Code')
+    check_block(base, image, 'LeafCalls', [(0x6006a2c0, 0x6006a2d4)], 'SecondAddress.Code')
+    check_block(base, image, 'LeafCalls', [(0x6006a2d4, 0x6006a2e2)], 'WotsChains.Code')
+    check_block(base, image, 'LeafCalls', [(0x6006a2e2, 0x6006a2f6)], 'ThirdAddress.Code')

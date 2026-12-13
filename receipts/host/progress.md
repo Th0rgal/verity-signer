@@ -863,6 +863,19 @@ Mapped widening requires the ROM bytes to be non-writable. The model
 returns to `0x60070dd8` with the exact sponge result, not a proof of
 physical isolation, whole-keygen execution or clearing of stack residues.
 
+### 2026-12-13: first leaf address and WOTS seed call
+
+At the same layout ELF and PR 240 validator, `bash scripts/check_upstream.sh
+--rv32` passed with 709 axiom reports. The linked branch advances another
+3,649 instructions to `0x600640ee`, this time with sponge stack pointer
+`0x611fff30`. `LeafSeed.enter` recovers the source continuation from the
+post-copy arena. The destination offset comes from x22 preserved across
+the address routine and all 32 byte copies. The clean replay rejected 529
+low-bit instruction changes: 128 earlier sites, 52 leaf-entry sites, 320
+copy sites and 29 call-site instructions. The three calls after seed
+expansion are local certificates, not yet reachable from the proved prefix.
+No board operations were performed.
+
 ### Constructive verifier experiment, not part of acceptance
 
 At upstream `a6d1db60a25539857124079b45ddc0c08d9fca65`, printing the axioms
