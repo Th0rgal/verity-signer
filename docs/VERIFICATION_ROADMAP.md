@@ -10,6 +10,19 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- Compiler `a639455` validates the 38-byte bounded-pair branch of the same
+  software ELF. `journalRun` uses the real `Journal.coherent` and one loaded
+  fetch map from `0x10010`, with pointer, SP and store conditions as below.
+  In 30, 31, 33, 35 or 37 local steps, original `a4,a5` reach `0x1571c`
+  iff both are at most 340000 and either both zero or adjacent; otherwise
+  execution reaches `0x156d0`. The branch leaves saved memory unchanged.
+  `journalRefusal` connects this rejection to source-level silence, size
+  zero and a cleared arena except marker 646 for any request and scratch.
+  It does not execute the compiled wipe. Even a coherent exhausted pair
+  still needs a separate exhaustion test. No persistence or Sail claim.
+  `checked_provision.sh --proof` now checks 12 strict roots including eight
+  journal mutations, plus a separate 144-pair Unicorn comparison. A second
+  compiler fixture changes the PC and limit and rejects 11 variants.
 - `checked_provision.sh --proof` with compiler `a6f3fdb` also extracts the
   first 28 bytes at `0x1568e`. `frameRun` composes the accepted entry and
   compressed saves on one fetch map, ending at `0x156aa` after 27 steps.

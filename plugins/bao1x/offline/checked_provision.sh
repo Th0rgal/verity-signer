@@ -56,6 +56,7 @@ echo '1b9d3e64b56a9921a035a3b8ac9831d11c1b1b355eaa728f2207cfeddc6f3869  chain.bi
 if [[ ${1:-} == --proof ]]; then
     python3 -B "$root/scripts/check_checked_entry.py" "$out/chain.elf"
     python3 -B "$root/scripts/test_checked_entry.py" "$out/chain.elf"
+    "$python" -B "$plugin/offline/test_journal_branch.py" "$out/chain.elf"
 fi
 llvm-readelf-18 -r chain.elf > chain.relocations
 grep -q 'There are no relocations' chain.relocations

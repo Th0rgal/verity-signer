@@ -81,8 +81,11 @@ entry wrapper. Correct buffer roles reach the internal function with all
 six scalar arguments shifted; other pointers stop without a data write.
 `a6f3fdb` extends this path through the first 28 callee bytes. The local
 RV32 proof now reaches the journal check with 13 registers saved and
-all memory outside the 128-byte frame unchanged. Next connect both
-compiled branch outcomes to `Journal.coherent`. This is not Sail execution.
+all memory outside the 128-byte frame unchanged. `a639455` connects both
+compiled journal exits to `Journal.coherent` for all input pairs. Passing
+this check is not authorization. Next prove the recovered maximum, length,
+press and exhaustion checks, and follow rejection through the machine wipe
+and return. This is not Sail execution.
 
 Signer `24a37bc` with `lean-native` `d9da22f` validates the linked
 576-byte gather inside `capturePublic` against the actual Lean result.

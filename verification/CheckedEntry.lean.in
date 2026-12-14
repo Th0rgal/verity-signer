@@ -4,7 +4,7 @@ theorem validEntry : RV32RoleGuard.checkEntry entryPC entryBytes 0x40000 0x60000
   decide +kernel
 
 theorem checkedRun {fetch : Fetch} (loaded : Loaded fetch entryPC entryBytes)
-    (regs : Reg → UInt32) (data : Bytes) (readable writable : Writable) :
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (readable writable : Writable) :
     let start : Machine := ⟨⟨entryPC, regs⟩, data⟩
     let guarded := RV32RoleGuard.after regs 0x40000 0x60000
     if regs 10 = 0x40000 ∧ regs 11 = 0x60000 then
@@ -36,7 +36,7 @@ def frameRegs (regs : Reg → UInt32) :=
   allocate (RV32ShiftTail.after (RV32RoleGuard.after regs 0x40000 0x60000)) 128
 
 theorem frameRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
-    (body : Loaded fetch targetPC prologueBytes) (regs : Reg → UInt32) (data : Bytes)
+    (body : Loaded fetch targetPC prologueBytes) (regs : Reg → UInt32) (data : RV32Memory.Bytes)
     (readable writable : Writable) (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
     (room : 128 ≤ (regs 2).toNat) (aligned : (regs 2).toNat % 16 = 0)
     (access : Permits writable (regs 2 - 128) slots) :
@@ -65,16 +65,66 @@ theorem frameRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
     simp only [slots, List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
-def both : Fetch := fun addr => if addr < targetPC then RV32Scalar.image entryPC entryBytes addr
-  else RV32Scalar.image targetPC prologueBytes addr
+def mapped : Fetch := fun addr => if addr < targetPC then RV32Scalar.image entryPC entryBytes addr
+  else if addr < 0x156aa then RV32Scalar.image targetPC prologueBytes addr
+  else RV32Scalar.image 0x156aa pairBytes addr
 
 def stackOnly : Writable := fun addr => decide (0x2ff80 ≤ addr ∧ addr < 0x30000)
 
-theorem frameWitness : Loaded both entryPC entryBytes ∧ Loaded both targetPC prologueBytes ∧
+theorem frameWitness : Loaded mapped entryPC entryBytes ∧ Loaded mapped targetPC prologueBytes ∧
+    Loaded mapped 0x156aa pairBytes ∧
     Permits stackOnly (0x30000 - 128) slots := by
-  refine ⟨?_, ?_, List.all_eq_true.mp (by decide +kernel)⟩ <;>
-    simp only [entryBytes, prologueBytes, Loaded] <;> decide +kernel
+  refine ⟨?_, ?_, ?_, List.all_eq_true.mp (by decide +kernel)⟩ <;>
+    simp only [entryBytes, prologueBytes, pairBytes, Loaded] <;> decide +kernel
 
 theorem rejectFrame :
     [0, 2, 3, 26].all (fun index => !validate targetPC (prologueBytes.modify index (· ^^^ 4)) 128 slots) = true ∧
     validate targetPC (prologueBytes.take 26) 128 slots = false := by decide +kernel
+
+open Fast.Journal
+
+theorem validJournal : RV32BoundedPair.check 0x156aa pairBytes standardLimit 0x1571c = true := by
+  decide +kernel
+
+theorem journalRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (pair : Loaded fetch 0x156aa pairBytes)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (readable writable : Writable)
+    (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (room : 128 ≤ (regs 2).toNat) (aligned : (regs 2).toNat % 16 = 0)
+    (access : Permits writable (regs 2 - 128) slots) :
+    let updated := frameRegs regs
+    let saved := slots.foldl (save updated) data
+    let steps := 27 + RV32BoundedPair.fuel standardLimit (regs 14) (regs 15)
+    RV32Permissions.run fetch readable writable steps ⟨⟨entryPC, regs⟩, data⟩ =
+      some ⟨⟨if coherent (regs 14) (regs 15) then 0x1571c else 0x156d0,
+        RV32BoundedPair.after updated standardLimit⟩, saved⟩ := by
+  have ran := (frameRun entry body regs data readable writable roles room aligned access).1
+  dsimp only
+  rw [RV32Permissions.run_append ran]
+  exact RV32BoundedPair.checked_run validJournal pair (frameRegs regs)
+    (slots.foldl (save (frameRegs regs)) data) readable writable
+
+theorem rejectJournal :
+    [5, 9, 14, 20, 24, 27, 32, 35].all (fun index =>
+      !RV32BoundedPair.check 0x156aa (pairBytes.modify index (· ^^^ 1)) standardLimit 0x1571c) = true := by
+  decide +kernel
+
+theorem journalRefusal {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (pair : Loaded fetch 0x156aa pairBytes)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (readable writable : Writable)
+    (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (room : 128 ≤ (regs 2).toNat) (aligned : (regs 2).toNat % 16 = 0)
+    (access : Permits writable (regs 2 - 128) slots) (final : Machine)
+    (ran : RV32Permissions.run fetch readable writable
+      (27 + RV32BoundedPair.fuel standardLimit (regs 14) (regs 15)) ⟨⟨entryPC, regs⟩, data⟩ = some final)
+    (rejected : final.cpu.pc = 0x156d0) (request : Fast.Buf) (scratch : Fast.PublicBuf) :
+    let output := Fast.completeCheckedF request scratch (regs 12) (regs 13) (regs 14) (regs 15) (regs 16) (regs 17)
+    Spec.Fast.signedBytes output = none ∧ Spec.Fast.at_ output 646 = 1 ∧ Fast.replySize output = 0 ∧
+      ∀ pos, pos < Fast.arena → Spec.Fast.at_ output pos = if pos = 646 then 1 else 0 := by
+  rw [journalRun entry body pair regs data readable writable roles room aligned access] at ran
+  cases Option.some.inj ran
+  apply Spec.Fast.Journal.completeChecked_denied request scratch (regs 12) (regs 13)
+    (regs 14, regs 15) (regs 16, regs 17)
+  cases ok : coherent (regs 14) (regs 15) with
+  | false => simp [Spec.Fast.Journal.enters, Fast.prepareDemo, ok]
+  | true => simp [ok] at rejected

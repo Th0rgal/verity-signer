@@ -43,9 +43,10 @@ preparation and sealing without calling the Boolean verifier separately.
 It models the permission change externally, not in the linked code. The
 `--proof` replay checks the loaded entry guard and tail call at `795347b`.
 With `a6f3fdb` it also proves stack allocation, saved-register readback
-and non-frame preservation through `0x156aa`. Next relate the compiled
-bounded-pair branches to `Journal.coherent`, then prove internal call
-order and protected lifetime. Relate the
+and non-frame preservation through `0x156aa`. `a639455` relates compiled
+bounded-pair exits to `Journal.coherent` and rejection to source refusal.
+Next prove `recover`, the length, press and remaining-budget guards,
+then internal call order and protected lifetime. Relate the
 freestanding fixed-arena decrement, copy and fill shims to the memory model.
 The pure buffer proof does not establish physical aliasing, stack cleanup
 or immutable transport.
