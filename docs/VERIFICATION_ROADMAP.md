@@ -1,10 +1,21 @@
 # Verification roadmap
 
+Linked word bodies (`510bd6b`): the nine-symbol offline RV32IM ELF
+`ac3a5e39059adc7febd5df97a1211d8bf943fd862a2a7782c14a99f2f1a7a55a`
+adds SHA-256 small sigma 0 and a 32-bit Keccak theta correction. For every
+initial register file, `RV32Sail.linked` proves the locally decoded body
+selects generated Sail actions returning success with the same registers
+as the local run before return, including the Lean source result in `a0`.
+`wrong_sail` refutes duplicating `a6` for `a7` via action determinism.
+The strict replay checks both the source and Sail roots. Local dispatch,
+fixed PC in the effect relation and the local-only return are still gaps
+to a Sail machine execution. This fixture is not the deployed signer.
+
 RV32 Sail (`b677e48`): lean-native now proves register-state results for
 11 generated arithmetic, logic and shift actions. The register-only
 interpretation is deterministic and compositional, including `x0` and
 aliased operands. The strict replay checks a dependent XOR chain and an OR
-counterexample. This is separate from the word ELF proof. It starts at the
+counterexample. That initial proof was separate from the word ELF. It starts at the
 generated actions, not the decoder, and supplies no Sail PC update or fetch.
 See `SPEC_CARDS/RV32_SAIL_WORDS.md` in lean-native for the replay and TCB.
 

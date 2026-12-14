@@ -199,12 +199,14 @@ a research target, not a release gate. Report distributions and regressions.
 
 ### E. Compose realistic cryptographic programs (primary research track)
 
-At `b677e48`, run `bash scripts/check_rv32_sail_words.sh /path/to/Lean_RV32D`
+At `510bd6b`, build `lean-native` and run
+`bash scripts/check_rv32_sail_words.sh /path/to/Lean_RV32D`
 in lean-native with the model from `receipts/sail/README.md`. The strict
 register relation interprets generated raw effects, not Sail's sequential
-interpreter, whose dependency cone includes `Classical.choice`. Next bind
-operation selection to decoded bytes and prove PC progression and return
-before lifting the result through an entire validated block.
+interpreter, whose dependency cone includes `Classical.choice`. Nine linked
+word bodies now compose local decode with generated actions and source
+results. Next check selection against generated Sail decoding and prove
+PC progression and return. Do not treat local dispatch as Sail fetch.
 
 - [ ] Extend B to typed word operations, constants, joins, argument reshuffling,
   stack separation, spills and reloads, direct calls and checked resource bounds.
