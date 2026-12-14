@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+if [[ $# -gt 1 || ( $# -eq 1 && $1 != --proof ) ]]; then
+    echo "usage: $0 [--proof]" >&2
+    exit 2
+fi
+root=$PWD
 plugin=$PWD/plugins/bao1x
 python=${UNICORN_PYTHON:-$plugin/build/venv/bin/python}
 out=$(mktemp -d)
@@ -8,7 +13,11 @@ trap 'rm -rf "$out"' EXIT
 capture=l_LeanKey_Fast_capturePublic
 prepare=l_LeanKey_Fast_prepareFixed
 flags=(--target=riscv32-unknown-none-elf -march=rv32imac -mabi=ilp32 -ffreestanding -c)
-lake build LeanKey.Fast.Verify
+if [[ ${1:-} == --proof ]]; then
+    lake build Spec.Fast.Verify
+else
+    lake build LeanKey.Fast.Verify
+fi
 for module in Work Demo Verify; do
     lake env ../lean-native/.lake/build/bin/lean-native emit-llvm \
         "LeanKey/Fast/$module.lean" -o "$out/$module.ll"
@@ -39,4 +48,8 @@ llvm-readelf-18 -r chain.elf > chain.relocations
 grep -q 'There are no relocations' chain.relocations
 llvm-objcopy-18 -O binary chain.elf chain.bin
 echo '126f0debd781eb206bb99e180dfb60a9b1739645829b4e59fed900ed4ab6c5de  chain.elf' | sha256sum --check
+if [[ ${1:-} == --proof ]]; then
+    elf=$PWD/chain.elf
+    (cd "$root" && python3 -B scripts/check_capture_body.py "$elf")
+fi
 "$python" -B "$plugin/offline/prepare_fixed.py"
