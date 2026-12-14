@@ -1,5 +1,24 @@
 # Verification roadmap
 
+Generated decoding and PC-driven execution (`db824ca`, `3e18fee`): all
+nine register-only RV32IM leaves in fixture ELF
+`ac3a5e39059adc7febd5df97a1211d8bf943fd862a2a7782c14a99f2f1a7a55a`
+now check the first 19 ordered matches of generated `encdec_backwards`
+through SUB. `linked_decoded` checks exact little-endian bytes for every
+word-dependent decoder fallback. `linked_fetched` instead reads the current
+Sail PC before each word from an arbitrary fixed `Loaded` map and executes
+the decoded constructor through return. No predecoded list is passed to
+this runner. The final registers, PC and source value agree with the local
+run. The replay rejects a duplicated operand and missing fourth byte;
+an invalid RV32 shift falls through the prefix, not a proved trap.
+
+The prefix assumes effect-free disabled Zicbop, Zihintntl, Zihintpause and
+Zicfilp, in addition to the return profile below. The replay checks kernel
+definitional equality of the constructive selectors and parameterized prefix
+against the extracted original operations. Extraction, immutable map, local
+dispatch and scheduling remain boundaries. This does not execute Sail's
+architectural memory system or establish the KAX62A configuration.
+
 Profiled Sail return (`100bd31`): `linked_return` composes all nine word
 bodies with full-width `jalr x0,x1,0`. For any aligned masked link, the
 scheduled effects and local execution from any mapping of the fixture bytes
@@ -10,8 +29,8 @@ not handle traps. The replay checks kernel definitional equality against
 the generated jump, landing-pad and JALR definitions when the original
 extension lookup is substituted. Proofs use an explicit effect-free profile
 instead: Zca follows the compressed flag and Zicfilp is off. No proof yet
-connects that profile to device configuration or replaces local decoding,
-dispatch and scheduling with the full Sail machine.
+connects that profile to device configuration or replaces local dispatch
+and scheduling with the full Sail machine.
 
 Failure marker, source checkpoints and linked copies (`a7254ce`):
 `Spec.Fast.sign_marked` starts with **any** nonzero byte 646, without a

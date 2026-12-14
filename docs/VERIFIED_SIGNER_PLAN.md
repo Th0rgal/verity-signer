@@ -199,18 +199,26 @@ a research target, not a release gate. Report distributions and regressions.
 
 ### E. Compose realistic cryptographic programs (primary research track)
 
-At `100bd31`, build `lean-native` and run
+At `3e18fee`, build `lean-native` and run
 `bash scripts/check_rv32_sail_words.sh /path/to/Lean_RV32D`
 in lean-native with the model from `receipts/sail/README.md`. The strict
 register relation interprets generated raw effects, not Sail's sequential
 interpreter, whose dependency cone includes `Classical.choice`. Nine linked
-word bodies now compose local decode with generated actions and source
+word bodies now compose checked decoding with generated actions and source
 results, including scheduled full-word PC preparation, commit and return.
 `linked_return` assumes effect-free Zca lookup matching the compressed flag
 and disabled Zicfilp. The generated lookup itself brings in `Classical.choice`
-and `sys_enable_experimental_extensions`; it is not a proof premise. Next
-check selection against generated Sail decoding and connect the extension
-profile to the intended platform. Local dispatch is not Sail fetch.
+and `sys_enable_experimental_extensions`; it is not a proof premise.
+
+`db824ca` checks each linked symbol against the ordered generated decoder
+prefix through SUB, independently of any remaining decoder clauses.
+`3e18fee` checks mapped fetch from the current PC on each iteration through
+JALR. The `*_fetched` proofs cover arbitrary initial registers with aligned
+masked links, arbitrary pending PC and every fixed mapping of the bytes.
+All nine pass the strict axiom and executable-cone checks. This is a leaf
+fixture, not the signer. See the roadmap for the decoder extension profile.
+Next connect the profile to configuration and replace the static fetch map
+with an architectural memory contract. Independent review is not complete.
 
 - [ ] Extend B to typed word operations, constants, joins, argument reshuffling,
   stack separation, spills and reloads, direct calls and checked resource bounds.
