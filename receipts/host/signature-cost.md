@@ -22,11 +22,19 @@ The separate `80..9f` SW2 receipt is not a timing sample for this trace.
 
 The standalone report requires 79,414 sponge calls and the exact signing
 permutation counts by input length and phase, including 6,125, 3,527 and
-561 WOTS counter trials by layer. This checks totals, not event order.
-It also checks explicit copies:
+561 WOTS counter trials by layer. It also checks explicit copies:
 `path.5` copies 180 bytes across two paths, `path.10` copies 180 bytes
 for one path, and `surrogate` copies the final 144 bytes separately.
 These three phases perform no permutations.
+
+All trace sites, including the final surrogate marker, require byte 500
+to equal `0xa0`. For this public benchmark only, `trace_sha256` pins the
+200,604 ordered phase, copy, sponge and permutation events (UTF-8, one LF
+after each event, including the last):
+`e1d81fc335a7f19c099184cb8a49164d88170014c3ad0804912a31aed3300c57`.
+This rejects equal-total phase swaps and sponge domain or output-length
+changes that preserve permutation counts. It checks the emitted events,
+not the correctness of the instrumentation.
 
 FORS and WOTS public-key reconstruction account for 70,195 permutations.
 Profile these first on a separately authorized benchmark. If every call

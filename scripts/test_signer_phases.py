@@ -2,7 +2,7 @@
 
 import unittest
 
-from measure_signer_phases import attribute, replay, report
+from measure_signer_phases import TRACE_SHA256, attribute, replay, report
 
 
 class TraceTests(unittest.TestCase):
@@ -31,6 +31,7 @@ class SignerTests(unittest.TestCase):
         cls.result = report(cls.output, cls.trace)
 
     def test_reference_receipt(self):
+        self.assertEqual(self.result['trace_sha256'], TRACE_SHA256)
         sign = self.result['sign']
         self.assertEqual(sign['by_input_bytes'], {
             58: 51964, 62: 10213, 72: 2511, 76: 16430, 128: 1, 132: 658, 328: 3, 688: 384,
@@ -68,6 +69,25 @@ class SignerTests(unittest.TestCase):
         changed[changed.index('phase randomizer')] = 'phase fors'
         with self.assertRaisesRegex(ValueError, 'phase partition'):
             report(self.output, changed)
+
+    def test_reject_equal_total_phase_swaps(self):
+        for first, second in [('wots_values.0.true', 'wots_values.1.true'),
+                              ('wots_values.0.false', 'wots_values.1.false'),
+                              ('merkle.0', 'merkle.1'), ('path.5', 'path.10')]:
+            with self.subTest(first=first, second=second):
+                swap = {f'phase {first}': f'phase {second}', f'phase {second}': f'phase {first}'}
+                changed = [swap.get(event, event) for event in self.trace]
+                self.assertEqual(attribute(changed), self.result['sign'])
+                with self.assertRaisesRegex(ValueError, 'ordered benchmark trace'):
+                    report(self.output, changed)
+
+    def test_reject_equal_cost_sponge_shapes(self):
+        for replacement in ['sponge 31 128 18', 'sponge 1 128 19']:
+            with self.subTest(replacement=replacement):
+                changed = self.trace.copy()
+                changed[changed.index('sponge 1 128 18')] = replacement
+                with self.assertRaisesRegex(ValueError, 'ordered benchmark trace'):
+                    report(self.output, changed)
 
     def test_reject_missing_surrogate_copy(self):
         self.assertEqual(self.trace[-2:], ['phase surrogate', 'copy 144'])

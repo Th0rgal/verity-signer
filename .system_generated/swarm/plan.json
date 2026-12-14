@@ -1,5 +1,7 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Ptolemy-phase": "ordered host trace regression and accounting receipt",
+  "James-guard": "offline two-buffer shim boundary controls",
   "Ptolemy": "offline ELF capture body extraction and kernel replay harness",
   "Russell": "offline two-buffer RV32IMAC capture and preparation harness",
   "Wegener": "offline signer phase reporting, regression tests and host receipt",

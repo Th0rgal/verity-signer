@@ -18,6 +18,8 @@ from scheme_kat import REFS, ROOT, load
 
 
 MODULES = 'Lanes Idx Permute Sponge Chain Work Wots Fors Signer'.split()
+BENCHMARK_MARKER = 's.data[500]! = 160'
+TRACE_SHA256 = 'e1d81fc335a7f19c099184cb8a49164d88170014c3ad0804912a31aed3300c57'
 SIGN_PERMUTATIONS = {
     58: 51964, 62: 10213, 72: 2511, 76: 16430, 128: 1, 132: 658, 328: 3, 688: 384,
 }
@@ -65,7 +67,7 @@ def instrument():
         pattern = rf'(^def {name} .*? :=)\s*'
         replacement = r'\1' + f'''
   let s : Buf :=
-    if s.data[500]! = 160 then
+    if {BENCHMARK_MARKER} then
       dbg_trace "{event}"
       s
     else s
@@ -73,8 +75,12 @@ def instrument():
         source, matches = re.subn(pattern, replacement, source, flags=re.M)
         if matches != 1:
             raise ValueError(f'expected one definition of {name}')
-    source, matches = re.subn(r'^( +)copy s 3900 28502 144$',
-                              r'\1dbg_trace "phase surrogate"\n\g<0>', source, flags=re.M)
+    source, matches = re.subn(r'^( +)copy s 3900 28502 144$', rf'''\1let s : Buf :=
+\1  if {BENCHMARK_MARKER} then
+\1    dbg_trace "phase surrogate"
+\1    s
+\1  else s
+\g<0>''', source, flags=re.M)
     if matches != 1:
         raise ValueError('expected one final surrogate copy')
     return source + DRIVER
@@ -156,6 +162,9 @@ def report(output, trace):
             raise ValueError(f'unexpected copy count for {phase}')
     if {name: row['permutations'] for name, row in signing['phases'].items()} != PHASE_PERMUTATIONS:
         raise ValueError('unexpected benchmark phase partition')
+    trace_digest = sha256(('\n'.join(trace) + '\n').encode()).hexdigest()
+    if trace_digest != TRACE_SHA256:
+        raise ValueError('unexpected ordered benchmark trace')
     receipt = ROOT / 'receipts/silicon/README.md'
     intervals = re.findall(r'^signF marker interval ([0-9.]+)s$', receipt.read_text(), re.M)
     if intervals != ['427.608172', '11.528571']:
@@ -172,6 +181,7 @@ def report(output, trace):
     return {
         'capture_sha256': SIGNATURE_HASH, 'tree_sha256': TREE_HASH, 'reference_sha256': digest,
         'instrumented_source_sha256': sha256(instrument().encode()).hexdigest(),
+        'trace_sha256': trace_digest,
         'sign': signing, 'verify_python_reference': verification,
         'scope': 'Host signF, 00..1f benchmark only, not the SW2 demo. Shape keys are domain:input_bytes:output_bytes. '
                  'copy_bytes counts explicit copy calls only. Path suffix is tree height. '
