@@ -57,7 +57,8 @@ Keep existing regression tests and SHA-256 artifact digests.
 ### 1. Define exactly what the user authorizes
 
 See the [draft interoperability candidate](TRANSACTION_TARGET.md). The
-15 verifier fixtures check claims, not transaction acceptance. Keep the
+15 verifier fixtures check claims. Five frame vectors now reproduce both
+hashes independently, not transaction acceptance. Keep the
 transaction path disabled pending account, chain and approval decisions.
 
 - [ ] Pin one Ethereum integration target and its independent verifier.

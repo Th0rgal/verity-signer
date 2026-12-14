@@ -103,6 +103,18 @@ rejected claim vectors, four left-padding controls rejected. Recomputed the
 no-proof hash; compared recorded mixed hashes only. These are not signed
 transaction replays.
 
+### Independent frame hash replay
+
+Run `python3 -B scripts/check_frame_hash_vectors.py` from the signer root.
+The embedded JSON matches the execution-specs pin byte-for-byte (SHA-256
+`3a5360d7a05b1139e922e84ea5a9d1f4efe0c6f032a3a99df54b395c5316200d`).
+All five raw transactions round-trip through RLP. The signing hash, ordered
+proof digests, witness hash and transaction ID match the fixtures. All 17
+hash mutations and nine malformed controls passed, including under `python3 -O`.
+The synthetic signer-size case keeps the 64-byte claim and encodes the
+elided length as `0x1632` (5,682). Its dummy signature is not valid. These
+checks exercise hash construction only, not a transaction validity predicate.
+
 ### Next offline gates, not run
 
 1. With dependencies already cached at the PR pins, run `GOPROXY=off GOTOOLCHAIN=local go test ./core/vm -run '^TestLeanSphincsVerifier$' -count=1`

@@ -8,11 +8,15 @@ the default `475ccac` fetch replay, not a composed execution proof.
 
 ### 2026-12-14: register kernels and signer evidence
 
+Offline Ethereum replay `8f3d10f`: `python3 -B scripts/check_frame_hash_vectors.py`
+passed five pinned frame vectors, 17 hash mutations, nine malformed controls
+and a synthetic signer-size case. No valid signed frame or poststate claim.
+
 `24130ed` extends the standalone replay below to three kernels, ELF SHA-256
 `bd4ee2c59c155af5a905c07d8b6bf4a34bdbcbd4c3fb6f0dd26bd72536c9cc1a`.
 `thetaResult` covers either half of all 25 lanes with preloaded column
 parities. `rejectLocalRotate` rules out using the same half for the carry
-by execution determinism. Direct replay passed. Earlier clean full-fetch
+by execution determinism. Direct and clean default combined replays passed. Earlier clean full-fetch
 and caller-only runs stopped without final receipts; neither counts as a pass.
 
 `53e0a70`: `lake build Spec.Fast.Reply` and the 543-declaration audit passed.

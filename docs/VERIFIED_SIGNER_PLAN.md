@@ -21,6 +21,9 @@ device gate. Do not infer firmware coverage from isolated kernels.
 Prioritize FORS and WOTS public-key generation per the [host counts](../receipts/host/signature-cost.md).
 Keep the [transaction candidate](TRANSACTION_TARGET.md) offline and separate
 from both the public SW2 receipt and any decision to enable signing.
+After the independent frame-hash replay (`8f3d10f`), the next offline
+transaction gate is execution against pinned account prestate and a replay
+attempt against poststate. Matching hashes alone do not prove authorization.
 
 Review update: Carbon's earlier `07c3637` range audit correctly identified
 that the wrapped offset test stopped before subtraction. The new witnesses
