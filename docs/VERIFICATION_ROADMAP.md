@@ -1,5 +1,13 @@
 # Verification roadmap
 
+RV32 Sail (`b677e48`): lean-native now proves register-state results for
+11 generated arithmetic, logic and shift actions. The register-only
+interpretation is deterministic and compositional, including `x0` and
+aliased operands. The strict replay checks a dependent XOR chain and an OR
+counterexample. This is separate from the word ELF proof. It starts at the
+generated actions, not the decoder, and supplies no Sail PC update or fetch.
+See `SPEC_CARDS/RV32_SAIL_WORDS.md` in lean-native for the replay and TCB.
+
 Word ABI (`f8f6f3a`): `rv32_words` checks one to eight curried register
 arguments. Seven RV32IM leaves reach an aligned external link with unchanged
 data and preserved non-temporaries. The independent eight-input sum rejects
