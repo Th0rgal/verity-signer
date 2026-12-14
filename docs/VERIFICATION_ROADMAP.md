@@ -10,6 +10,21 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `Spec/Fast/VerifyDigest.lean`: `verifyDigest_exact` proves the decoded
+  index and 16 FORS indices match the reference digest for arbitrary arenas.
+  The input is serialized R, public seed, root, frame and message. At offsets
+  400 and above only `[536,610)` and `[700,832)` may change. The stale R
+  mutant is kernel-refuted. `checkDigestFixed_iff` binds the hybrid check to
+  the request and wire, and `releasePrepared_exact` preserves the previous
+  release contract. Default Lean 4.36 build passed 176 jobs, strict audit 599.
+  `bash plugins/bao1x/offline/verify_digest.sh` (same `UNICORN_PYTHON` as
+  preparation) pinned standalone RV32IMAC ELF SHA-256
+  `c88abcc263c44c6b3bcb1c77508dc889c7f63fd17d3406d6486962b466843700`.
+  Static stack report 96 bytes, no allocator symbols. Python Keccak and
+  frame comparisons passed 66 prepared inputs, 720 single-bit changes and
+  256 dirty status values. This primitive preserves status, it does not
+  authorize release. Emulation is not a compilation proof or silicon timing.
+  FORS, WOTS and Merkle verification remain list-based. No firmware change.
 - `dbafb88`: for arbitrary request arenas, successful `signProvisionedF`
   preserves every byte in `[400,536)`. This includes the public seed, root
   and message needed for `checkFixedProvisioned_iff`. It is not a claim of

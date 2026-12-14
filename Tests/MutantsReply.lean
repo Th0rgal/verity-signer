@@ -1,4 +1,5 @@
 import Spec.Fast.FixedRelease
+import Spec.Fast.VerifyDigest
 
 namespace Tests.MutantsReply
 
@@ -108,5 +109,32 @@ theorem reject_uncheckedCandidate : ¬ PressRequired (fun _ candidate _ _ _ _ _ 
   have result := checked_reply candidate
   rw [flag_read, ite_eq_right (fun bad => bad clean), refused, signedBytes, ite_eq_left clean] at result
   exact Bool.false_ne_true (congrArg Option.isSome result)
+
+def RandomizerBound (stage : Buf → Buf) : Prop :=
+  ∀ input, bytesAt (stage input) 700 18 = bytesAt input 23000 18
+
+theorem randomizer_bound : RandomizerBound stageVerifyDigest := by
+  intro input
+  have staged := (stageVerifyDigest_writes input).bytes
+  rw [show 132 = 18 + 114 by rfl, bytesAt_add, List.append_assoc, List.append_assoc,
+    List.append_assoc] at staged
+  have front := congrArg (List.take 18) staged
+  rwa [List.take_left' (bytesAt_length ..), List.take_left' (bytesAt_length ..)] at front
+
+def staleRandomizer (input : Buf) : Buf := stageVerifyDigest (store input 23000 (at_ input 700))
+
+theorem staleRandomizer_rejected : ¬ RandomizerBound staleRandomizer := by
+  intro bound
+  let blank : Buf := ⟨⟨Array.replicate arena 0⟩, by simp [ByteArray.size]⟩
+  let input := store (store blank 700 0) 23000 1
+  have same := bound input
+  rw [staleRandomizer, randomizer_bound] at same
+  have first := congrArg List.head? same
+  change some (at_ (store input 23000 (at_ input 700)) 23000) = some (at_ input 23000) at first
+  rw [store_at _ _ _ (by decide), ite_eq_left (by decide)] at first
+  unfold input at first
+  rw [store_at _ _ _ (by decide), ite_eq_right (by decide), store_at _ _ _ (by decide),
+    ite_eq_left (by decide), store_at _ _ _ (by decide), ite_eq_left (by decide)] at first
+  contradiction
 
 end Tests.MutantsReply

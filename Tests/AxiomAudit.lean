@@ -61,6 +61,7 @@ import Spec.Fast.Sign
 import Spec.Fast.Provision
 import Spec.Fast.Reply
 import Spec.Fast.Verify
+import Spec.Fast.VerifyDigest
 import Spec.Fast.FixedRelease
 import Spec.Fast.Inputs
 import Spec.Fast.Journal
@@ -303,6 +304,8 @@ import LeanKey.Fast.Signer
 #print axioms Tests.MutantsReply.reject_staleSnapshot
 #print axioms Tests.MutantsReply.press_required
 #print axioms Tests.MutantsReply.reject_uncheckedCandidate
+#print axioms Tests.MutantsReply.randomizer_bound
+#print axioms Tests.MutantsReply.staleRandomizer_rejected
 #print axioms LeanKey.Tests.SelfTest.flagOf_fail
 #print axioms LeanKey.Tests.SelfTest.flagOf_pass
 #print axioms LeanKey.Fast.size_uset
@@ -617,6 +620,13 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.Journal.checkFixedReply_iff
 #print axioms Spec.Fast.Journal.checkFixedProvisioned_iff
 #print axioms Spec.Fast.Journal.prepareVerify_release
+#print axioms Spec.Fast.stageVerifyDigest_writes
+#print axioms Spec.Fast.verifyDigest_frame
+#print axioms Spec.Fast.verifyDigest_exact
+#print axioms Spec.Fast.verifyAfterDigest_frame
+#print axioms Spec.Fast.checkDigestReply_exact
+#print axioms Spec.Fast.checkDigestFixed_iff
+#print axioms Spec.Fast.Journal.releasePrepared_exact
 #print axioms Spec.Fast.Journal.releaseFixed_iff
 #print axioms Spec.Fast.Journal.releaseFixed_cleanup
 #print axioms Spec.Fast.Journal.releaseFixed_refusal
@@ -658,3 +668,4 @@ import LeanKey.Fast.Signer
 #print axioms LeanKey.Fast.sealReply
 #print axioms LeanKey.Fast.capturePublic
 #print axioms LeanKey.Fast.prepareFixed
+#print axioms LeanKey.Fast.verifyDigestF

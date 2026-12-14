@@ -5,11 +5,8 @@ namespace Spec.Fast
 open LeanKey.Fast
 open LeanKey (Bytes digest position forsPkFromSig verifyLayer)
 
-def verifyRegions (pk message : Bytes) (s : Buf) : Bool :=
-  if pk.length ≠ 36 ∨ message.length ≠ 36 then false else
-    let seed := pk.take LeanKey.N
-    let root := pk.drop LeanKey.N
-    let (index, indices) := digest (bytesAt s 23000 18) seed root message
+def verifyAfterDigest (seed root : Bytes) (s : Buf) (decoded : Nat × List Nat) : Bool :=
+    let (index, indices) := decoded
     let (tree, leaf) := position index 0
     let fors := forsPkFromSig seed tree leaf indices (bytesAt s 23018 3168)
     match verifyLayer seed index 0 fors (bytesAt s 26186 742) with
@@ -22,6 +19,12 @@ def verifyRegions (pk message : Bytes) (s : Buf) : Bool :=
         | none => false
         | some reached => decide (reached = root)
 
+def verifyRegions (pk message : Bytes) (s : Buf) : Bool :=
+  if pk.length ≠ 36 ∨ message.length ≠ 36 then false else
+    let seed := pk.take LeanKey.N
+    let root := pk.drop LeanKey.N
+    verifyAfterDigest seed root s (digest (bytesAt s 23000 18) seed root message)
+
 private theorem takeRegion (s : Buf) (off count rest : Nat) :
     (bytesAt s off (count + rest)).take count = bytesAt s off count := by
   rw [bytesAt_add, List.take_left' (bytesAt_length s off count)]
@@ -33,13 +36,13 @@ private theorem dropRegion (s : Buf) (off count rest : Nat) :
 theorem verifyRegions_exact (pk message : Bytes) (s : Buf) :
     verifyRegions pk message s = LeanKey.verify pk message (bytesAt s 23000 5646) := by
   rw [LeanKey.verify, bytesAt_length]
-  simp only [verifyRegions, show LeanKey.SIG = 5646 by rfl, LeanKey.MSG_LEN, ne_eq, not_true_eq_false, or_false,
+  simp only [verifyRegions, verifyAfterDigest, show LeanKey.SIG = 5646 by rfl, LeanKey.MSG_LEN, ne_eq, not_true_eq_false, or_false,
     LeanKey.N, LeanKey.K, LeanKey.A, LeanKey.V, Nat.reduceMul, Nat.reduceAdd,
     takeRegion s 23000 18 5628, dropRegion s 23000 18 5628,
     takeRegion s 23018 3168 2460, dropRegion s 23000 3186 2460,
     takeRegion s 26186 742 1718, dropRegion s 26186 742 1718,
     takeRegion s 26928 742 976, dropRegion s 26928 742 976]
-  simp only [show @verifyRegions.match_1.{1} = @LeanKey.signLayer.match_1.{1} by rfl]
+  simp only [show @verifyAfterDigest.match_1.{1} = @LeanKey.signLayer.match_1.{1} by rfl]
 
 def checkReply (pk message wire : Bytes) (s : Buf) : Bool :=
   if replySize s = 5646 ∧ wire = bytesAt s 23000 5646 then verifyRegions pk message s else false

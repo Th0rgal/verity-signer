@@ -109,9 +109,11 @@ machine-profile obligations. The two-buffer harness is not deployed firmware.
 `dbafb88` proves that successful provisioned signing preserves the original
 public inputs through all signing layers. The source-level fixed release
 gate verifies before sealing and returns exactly the admitted reference
-signature under a valid key layout. This still uses the list verifier.
-Next replace its cryptographic work with bounded arena operations and
-enforce capture order and protected storage in firmware.
+signature under a valid key layout. `releasePrepared` now uses the bounded
+digest from the serialized randomizer, not a second signing search. The
+remaining FORS and layer checks still use lists. Next reconstruct FORS
+openings in the arena and enforce capture order and protected storage in
+firmware. The demo has not changed.
 
 `8f16d94` extends the demo gate to the provisioned path at source level.
 Arbitrary candidate bytes must verify against the pre-call public key and

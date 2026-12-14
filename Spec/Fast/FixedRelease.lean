@@ -1,15 +1,21 @@
-import Spec.Fast.Verify
+import Spec.Fast.VerifyDigest
 
 namespace Spec.Fast.Journal
 
 open LeanKey.Fast
 
+def releasePrepared (prepared : Buf) : Buf :=
+  if checkDigestReply (bytesAt prepared 23000 5646) prepared then sealReply prepared else refuseDemo prepared
+
+theorem releasePrepared_exact (prepared : Buf) :
+    releasePrepared prepared = checkedRelease (bytesAt prepared 432 18 ++ bytesAt prepared 482 18)
+      (bytesAt prepared 500 36) (bytesAt prepared 23000 5646) prepared := by
+  rw [releasePrepared, checkDigestReply_exact, checkedRelease]
+
 def releaseFixed (request candidate : Buf) (scratch : PublicBuf) (length pressed : UInt32)
     (before after : Slots) : Buf :=
   if enters request length pressed before after then
-    let prepared := prepareFixed candidate (capturePublic request scratch)
-    checkedRelease (bytesAt prepared 432 18 ++ bytesAt prepared 482 18) (bytesAt prepared 500 36)
-      (bytesAt prepared 23000 5646) prepared
+    releasePrepared (prepareFixed candidate (capturePublic request scratch))
   else refuseDemo candidate
 
 theorem releaseFixed_iff (request candidate : Buf) (scratch : PublicBuf) (length pressed : UInt32)
@@ -19,7 +25,7 @@ theorem releaseFixed_iff (request candidate : Buf) (scratch : PublicBuf) (length
   unfold releaseFixed checkFixedReply
   split
   · dsimp only
-    rw [checkedRelease_exact, checkReply_iff]
+    rw [releasePrepared_exact, checkedRelease_exact, checkReply_iff]
     generalize prepareFixed candidate (capturePublic request scratch) = prepared
     by_cases clean : at_ prepared 646 = 0
     · simp only [signedBytes, clean, ite_true, Option.some.injEq, true_and]
@@ -35,7 +41,8 @@ theorem releaseFixed_cleanup (request candidate : Buf) (scratch : PublicBuf) (le
     at_ (releaseFixed request candidate scratch length pressed before after) pos = 0 := by
   unfold releaseFixed
   split
-  · exact checkedRelease_cleanup _ _ _ _ _ inside outside notFlag
+  · rw [releasePrepared_exact]
+    exact checkedRelease_cleanup _ _ _ _ _ inside outside notFlag
   · simp [refuse_at candidate pos inside, notFlag]
 
 theorem releaseFixed_refusal (request candidate : Buf) (scratch : PublicBuf) (length pressed : UInt32)
@@ -47,7 +54,7 @@ theorem releaseFixed_refusal (request candidate : Buf) (scratch : PublicBuf) (le
   split at denied
   · rename_i admitted
     rw [ite_eq_left admitted]
-    dsimp only at denied ⊢
+    rw [releasePrepared_exact] at denied ⊢
     generalize prepareFixed candidate (capturePublic request scratch) = prepared at denied ⊢
     rw [checkedRelease_exact] at denied
     split at denied

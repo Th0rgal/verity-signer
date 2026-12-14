@@ -30,6 +30,13 @@ that native code captures the snapshot before overwriting that buffer.
 Keep `reply-kat` as the positive and negative host baseline when replacing
 the list verifier. Repeat its full-size corruption and cleanup controls on
 the bounded implementation before considering a firmware release gate.
+`checkDigestFixed_iff` now binds the arena digest plus list-based suffix to
+the original public inputs and candidate bytes. Preserve this equivalence
+when replacing `verifyAfterDigest`. Reconstruct the 16 FORS roots from the
+serialized openings, without regenerating secret trees or applying a signing
+retry condition. Keep the 32 digest bytes live through the last index read.
+`releasePrepared` seals the original prepared value in the pure model, not
+an independently proved in-place post-hash cleanup or transport.
 `prepareVerify` now clears the returned arena outside the verification
 inputs before hashing. `e152e26` establishes original-input binding at source
 for a snapshot of seed, root and message in that order. `39fd408` implements

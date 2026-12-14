@@ -38,6 +38,11 @@ def run : IO Unit := do
   let scratch : PublicBuf := ⟨⟨Array.replicate 72 0xa5⟩, by simp [ByteArray.size]⟩
   let captured := capturePublic request scratch
   let prepared := prepareFixed candidate captured
+  unless checkDigestReply signature prepared do
+    throw (IO.userError "arena digest rejected the pinned signature")
+  let alteredR := store prepared 23000 (load prepared 23000 ^^^ 1)
+  if checkDigestReply (bytesAt alteredR 23000 5646) alteredR then
+    throw (IO.userError "arena digest accepted a changed serialized randomizer")
   let fixed := fun buffer => Journal.releaseFixed request buffer scratch 36 1 (0, 0) (1, 0)
   unless captured.data == snapshot && cleanSuccess (fixed candidate) do
     throw (IO.userError "fixed capture or admitted verification failed")
