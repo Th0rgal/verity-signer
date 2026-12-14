@@ -1,0 +1,59 @@
+section
+open Spec.Fast
+
+def randomizerInput (request : Fast.Buf) : Fast.Buf :=
+  let context := Fast.contextF (Fast.store request 646 0)
+  let staged := Fast.copy (Fast.copy context 450 700 32) 432 732 18
+  Fast.copy (Fast.copy staged 536 750 42) 500 792 36
+
+theorem randomizerPipeline (request : Fast.Buf) :
+    Fast.randomizerF (Fast.store request 646 0) =
+      let hashed := Fast.hashAt (randomizerInput request) 700 128 700
+      let keys := Fast.copy (Fast.copy hashed 432 718 18) 482 736 18
+      Fast.selectF (Fast.copy (Fast.copy keys 536 754 42) 500 796 36) 0 := by rfl
+
+theorem randomizerSource (request : Fast.Buf) :
+    bytesAt (randomizerInput request) 700 128 =
+      bytesAt request 450 32 ++ bytesAt request 432 18 ++ LeanKey.FRAME ++ bytesAt request 500 36 := by
+  have clear := (store_writes request 646 0 (by decide)).out
+  refine (randomizer_input (Fast.store request 646 0)).bytes.trans ?_
+  rw [clear.bytesAt (o' := 450) (l' := 32) (by decide) (.inl (by decide)),
+      clear.bytesAt (o' := 432) (l' := 18) (by decide) (.inl (by decide)),
+      clear.bytesAt (o' := 500) (l' := 36) (by decide) (.inl (by decide))]
+
+private theorem randomizerSlices (request : Fast.Buf) :
+    let input := randomizerInput request
+    bytesAt input 700 32 = bytesAt request 450 32 ∧
+    bytesAt input 732 18 = bytesAt request 432 18 ∧
+    bytesAt input 750 42 = LeanKey.FRAME ∧
+    bytesAt input 792 36 = bytesAt request 500 36 := by
+  have layout := randomizerSource request
+  rw [bytesAt_add _ 700 92 36, bytesAt_add _ 700 50 42, bytesAt_add _ 700 32 18] at layout
+  have size : LeanKey.FRAME.length = 42 := by
+    rw [← (context_writes request).bytes, bytesAt_length]
+  obtain ⟨front, message⟩ := List.append_inj layout (by simp only [List.length_append, bytesAt_length, size])
+  obtain ⟨keys, context⟩ := List.append_inj front (by simp only [List.length_append, bytesAt_length])
+  obtain ⟨key, seed⟩ := List.append_inj keys (by rw [bytesAt_length, bytesAt_length])
+  exact ⟨key, seed, context, message⟩
+
+private theorem randomizerByte {buf : Fast.Buf} {off len pos : Nat} (inside : pos < len) :
+    (bytesAt buf off len)[pos]?.getD 0 = at_ buf (off + pos) := by
+  simp [bytesAt, List.getElem?_range inside]
+
+theorem randomizerKey (request : Fast.Buf) (pos : Nat) (inside : pos < 32) :
+    at_ (randomizerInput request) (700 + pos) = at_ request (450 + pos) := by
+  rw [← randomizerByte inside, (randomizerSlices request).1, randomizerByte inside]
+
+theorem randomizerPublicSeed (request : Fast.Buf) (pos : Nat) (inside : pos < 18) :
+    at_ (randomizerInput request) (732 + pos) = at_ request (432 + pos) := by
+  rw [← randomizerByte inside, (randomizerSlices request).2.1, randomizerByte inside]
+
+theorem randomizerContext (request : Fast.Buf) (pos : Nat) (inside : pos < 42) :
+    at_ (randomizerInput request) (750 + pos) = LeanKey.FRAME[pos]?.getD 0 := by
+  rw [← randomizerByte inside, (randomizerSlices request).2.2.1]
+
+theorem randomizerMessage (request : Fast.Buf) (pos : Nat) (inside : pos < 36) :
+    at_ (randomizerInput request) (792 + pos) = at_ request (500 + pos) := by
+  rw [← randomizerByte inside, (randomizerSlices request).2.2.2, randomizerByte inside]
+
+end

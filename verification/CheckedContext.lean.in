@@ -15,8 +15,11 @@ def contextCheck (bytes : List UInt8) := RV32LiteralStores.check 0x157d8 bytes 6
 
 def combinedWritable : Writable := fun loc => captureWritable loc || refusalWritable loc
 
+def contextWritable : Writable := fun loc => refusalWritable loc &&
+  decide (loc.toNat = 0x40000 + 646 ∨ 0x40000 + 536 ≤ loc.toNat ∧ loc.toNat < 0x40000 + 573)
+
 theorem validContext : contextCheck contextBytes = true ∧
-    contextWrites.all (fun effect => refusalWritable effect.1) = true ∧
+    contextWrites.all (fun effect => contextWritable effect.1) = true ∧
     RV32LiteralStores.lookup contextWrites (0x40000 + 646) = some 0 ∧
     (List.range 37).all (fun pos => decide (RV32LiteralStores.lookup contextWrites
       (addr 0x40000 (536 + pos)) = some (LeanKey.FRAME[pos]?.getD 0))) = true := by
@@ -59,21 +62,27 @@ theorem contextRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
       (result 2 = 0x2ff80 ∧ result 8 = 0x60000 ∧ result 25 = 0x40000 ∧ result 15 = 54) ∧
       (∀ item ∈ liveContext, result item.1 = item.2.getD (middle item.1)) ∧
       Represents final 0x60000 (Fast.capturePublic request scratch).data ∧
+      Represents captured 0x40000 request.data ∧
+      (∀ loc, contextWritable loc = false → final loc = captured loc) ∧
+      (∀ loc : UInt32, loc.toNat < 0x60000 ∨ 0x60048 ≤ loc.toNat →
+        captured loc = slots.foldl (save (frameRegs regs)) data loc) ∧
       final = contextWrites.foldl applyByte captured ∧
       final (0x40000 + 646) = Spec.Fast.at_ staged 646 ∧
       (∀ pos, pos < 37 → final (addr 0x40000 (536 + pos)) = Spec.Fast.at_ staged (536 + pos)) ∧
       (CodeBacked fetch captureWritable data → CodeBacked fetch refusalWritable data →
         CodeBacked fetch refusalWritable final) := by
   intro staged
-  obtain ⟨steps, middle, captured, ran, live, snapshot, _, backing, _⟩ := captureRun entry body pair guard init
+  obtain ⟨steps, middle, captured, ran, live, snapshot, arena, backing, exterior⟩ := captureRun entry body pair guard init
     loop update setup copy select regs data captureReadable captureWritable roles (by rw [stack]; decide)
     (by rw [stack]; decide) (by rw [stack]; exact capturePermissions.1) (by rw [stack]; decide) request scratch
     input (fun pos small => (capturePermissions.2 pos small).1) (fun pos small => (capturePermissions.2 pos small).2)
     allowed
-  obtain ⟨result, tail, outputs⟩ := RV32LiteralStores.checked_run validContext.1 context middle captured
-    captureReadable refusalWritable (List.all_eq_true.mp validContext.2.1)
+  obtain ⟨result, narrow, outputs⟩ := RV32LiteralStores.checked_run validContext.1 context middle captured
+    captureReadable contextWritable (List.all_eq_true.mp validContext.2.1)
+  have tail := RV32Permissions.run_widen (moreWrite := refusalWritable) (moreRead := captureReadable)
+    (fun _ ok => ok) (fun _ ok => (Bool.and_eq_true_iff.mp ok).1) narrow
   refine ⟨steps, middle, captured, result, _, ran, tail, ?_, ?_, outputs, sealedSnapshot snapshot tail,
-    rfl, ?_, ?_, ?_⟩
+    arena, RV32Permissions.run_frame narrow, exterior, rfl, ?_, ?_, ?_⟩
   · have first := RV32Permissions.run_widen (moreWrite := combinedWritable) (moreRead := captureReadable)
       (fun _ ok => ok) (fun _ ok => Bool.or_eq_true_iff.mpr (.inl ok)) ran
     have second := RV32Permissions.run_widen (moreWrite := combinedWritable) (moreRead := captureReadable)

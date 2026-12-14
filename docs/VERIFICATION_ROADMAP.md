@@ -10,6 +10,13 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- After `e2098d4`, `contextRun` exports the pre-store arena representation,
+  post-spill exterior and preservation outside the 38 permitted bytes.
+  `verification/RandomizerSource.lean.in` connects `randomizerF` to the
+  128-byte pre-hash input and projects all four fields from `randomizer_input`
+  after status clearing. Five Unicorn traces check 50 reads and 55 stores
+  to `0x15a80`, then the first frame byte at offset 750 to `0x15a84`.
+  These traces do not extend the linked execution theorem past `0x158d4`.
 - `18a97a8` adds automatic literal propagation for full-width immediate
   assignments and byte stores, rejecting unknown operands and checking
   ordered effects and live outputs. `verification/CheckedContext.lean.in`

@@ -136,8 +136,8 @@ def replay(elf):
                           ['publicOffset', 'publicSnapshot', 'capturePublic_exact']),
              source_guard('LeanKey/Fast/CheckedProvision.lean', 'LeanKey.Fast', ['completeCheckedF']),
              source_guard('Spec/Fast/Dispatch.lean', 'Spec.Fast.Journal', ['enters']),
-             source_guard('LeanKey/Fast/Signer.lean', 'LeanKey.Fast', ['contextF']),
-             source_guard('Spec/Fast/Inputs.lean', 'Spec.Fast', ['context_writes']),
+             source_guard('LeanKey/Fast/Signer.lean', 'LeanKey.Fast', ['contextF', 'randomizerF']),
+             source_guard('Spec/Fast/Inputs.lean', 'Spec.Fast', ['context_writes', 'randomizer_input']),
              source_guard('LeanKey/Params.lean', 'LeanKey', ['FRAME', 'CONTEXT']),
              'namespace LeanKey.CheckedEntry',
              f'def entryPC : UInt32 := 0x{ENTRY:x}',
@@ -151,6 +151,7 @@ def replay(elf):
              (ROOT / 'verification/CheckedRefusal.lean.in').read_text(),
              (ROOT / 'verification/ContextSource.lean.in').read_text(),
              (ROOT / 'verification/CheckedContext.lean.in').read_text(),
+             (ROOT / 'verification/RandomizerSource.lean.in').read_text(),
              'end LeanKey.CheckedEntry',
              axiom_guard(['LeanKey.CheckedEntry.validEntry', 'LeanKey.CheckedEntry.checkedRun',
                           'LeanKey.CheckedEntry.entryLoaded', 'LeanKey.CheckedEntry.rejectMutant',
@@ -172,7 +173,10 @@ def replay(elf):
                           'LeanKey.CheckedEntry.backedWitness', 'LeanKey.CheckedEntry.refusalRun',
                           'LeanKey.CheckedEntry.contextSource', 'LeanKey.CheckedEntry.contextFlag',
                           'LeanKey.CheckedEntry.validContext', 'LeanKey.CheckedEntry.rejectContext',
-                          'LeanKey.CheckedEntry.contextRun', 'LeanKey.CheckedEntry.sealedSnapshot'])]
+                          'LeanKey.CheckedEntry.contextRun', 'LeanKey.CheckedEntry.sealedSnapshot',
+                          'LeanKey.CheckedEntry.randomizerPipeline', 'LeanKey.CheckedEntry.randomizerSource',
+                          'LeanKey.CheckedEntry.randomizerKey', 'LeanKey.CheckedEntry.randomizerPublicSeed',
+                          'LeanKey.CheckedEntry.randomizerContext', 'LeanKey.CheckedEntry.randomizerMessage'])]
     subprocess.run(['lake', 'build', *MODULES], cwd=NATIVE, check=True)
     check_snapshot(proof)
     if elf.read_bytes() != image:

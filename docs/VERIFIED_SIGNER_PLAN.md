@@ -57,8 +57,11 @@ full arena fill, marker, register restoration and return in the combined
 software ELF. This is not the later verification-failure path. `18a97a8`
 validates the first 38 successful-path stores. The snapshot is preserved
 for any subsequent successful run under the restricted write policy;
-enforcement remains external. Next connect the interleaved loads and stores
-from `0x158d4` to `randomizer_input`, then the remaining copy and partial-fill calls.
+enforcement remains external. The context prefix changes only the flag and
+offsets 536 through 572. `randomizerSource` identifies the next hash input
+as 32 key, 18 seed, 42 frame and 36 message bytes. Next connect the
+interleaved loads and stores from `0x158d4` to those source projections,
+then the remaining copy and partial-fill calls.
 The pure buffer proof does not establish physical aliasing, stack cleanup
 or immutable transport.
 `prepareVerify` now clears the returned arena outside the verification

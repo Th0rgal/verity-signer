@@ -1,4 +1,4 @@
-"""Check pinned RV32 journal admission, message, readback, snapshot and frame prefix."""
+"""Check pinned RV32 journal admission through randomizer input staging."""
 
 import argparse
 from hashlib import sha256
@@ -20,7 +20,7 @@ from check_rv32_scalar import load_table
 START, REJECT, RECOVER, ACCEPT = 0x156aa, 0x156d0, 0x1571c, 0x1573c
 MATCH, RESERVED, MESSAGE = 0x15768, 0x15784, 0x401f4
 CAPTURED, ARENA, SNAPSHOT = 0x157d8, 0x40000, 0x60000
-PREFIX_END = 0x158d4
+PREFIX_END, STAGED, STAGING_END = 0x158d4, 0x15a80, 0x15a84
 CONTEXT = b'leanSPHINCS:n18:h5.5.18:k16a10w16v36T340'
 LIMIT, MASK = 340000, 0xffffffff
 
@@ -38,7 +38,7 @@ def replay(elf):
     cpu = Uc(UC_ARCH_RISCV, UC_MODE_RISCV32)
     for address in (ENTRY, TARGET, 0x19530):
         cpu.mem_map(address & ~0xfff, 0x1000)
-    for start, end in ((0x10000, ENTRY + SIZE), (TARGET, PREFIX_END), (0x19530, 0x1955a)):
+    for start, end in ((0x10000, ENTRY + SIZE), (TARGET, STAGING_END), (0x19530, 0x1955a)):
         offset, = (base + start - address for base, address, length, flags in loads
                    if flags == 5 and address <= start < end <= address + length)
         cpu.mem_write(start, image[offset:offset + end - start])
@@ -155,6 +155,8 @@ def replay(elf):
     snapshot = public + page[len(public):]
     arena = bytearray(b'\xff' * 0x10000)
     arena[432:450] = public[:18]
+    randomizer = bytes(range(0x40, 0x60))
+    arena[450:482] = randomizer
     arena[482:536] = public[18:]
     expected_accesses = reads.copy()
     for index, offset in enumerate((*range(432, 450), *range(482, 536))):
@@ -167,6 +169,25 @@ def replay(elf):
     framed = arena.copy()
     framed[0x286] = 0
     framed[0x218:0x23d] = prefix
+    payload = randomizer + public[:18]
+    staged = framed.copy()
+    staged[0x23d:0x242] = CONTEXT[35:]
+    staged[0x2bc:0x2ee] = payload
+    loads = [(UC_MEM_READ, ARENA + offset, 1)
+             for offset in (*range(450, 482), *range(432, 450))]
+    writes = [(UC_MEM_WRITE, ARENA + 0x2bc + index, 1, value)
+              for index, value in enumerate(payload)]
+    suffix = [(UC_MEM_WRITE, ARENA + 0x23d + index, 1, value)
+              for index, value in enumerate(CONTEXT[35:])]
+    staging = [loads[0], suffix[0]]
+    for index in range(0, 44, 4):
+        staging.extend((loads[index + 1], loads[index + 2], writes[index], loads[index + 3],
+                        writes[index + 1], writes[index + 2], loads[index + 4], writes[index + 3]))
+    staging.extend((loads[45], loads[46], *writes[44:47], loads[47], loads[48],
+                    *suffix[1:3], writes[47], writes[48], loads[49], *suffix[3:], writes[49]))
+    padded = staged.copy()
+    padded[0x2ee] = 0
+    padded_accesses = staging + [(UC_MEM_WRITE, ARENA + 0x2ee, 1, 0)]
     sp = 0x30000 - 128
     for journal, valid in reservations:
         cpu.ctl_set_exits([CAPTURED, REJECT])
@@ -196,11 +217,28 @@ def replay(elf):
             raise AssertionError(f'journal={journal}: incorrect arena after frame prefix')
         if cpu.mem_read(SNAPSHOT, len(page)) != snapshot:
             raise AssertionError(f'journal={journal}: frame prefix changed snapshot')
+        accesses.clear()
+        for start, end, events, memory in ((PREFIX_END, STAGED, staging, staged),
+                                           (STAGED, STAGING_END, padded_accesses, padded)):
+            cpu.ctl_set_exits([end, REJECT])
+            cpu.emu_start(start, 0, count=(end - start) // 4)
+            actual = (cpu.reg_read(UC_RISCV_REG_PC), cpu.reg_read(riscv_const.UC_RISCV_REG_SP))
+            if actual != (end, sp):
+                raise AssertionError(f'journal={journal}: unexpected staging PC and SP: {actual}')
+            if accesses != events:
+                raise AssertionError(f'journal={journal}: unexpected staging accesses: {accesses}')
+            if cpu.mem_read(ARENA, len(arena)) != memory:
+                raise AssertionError(f'journal={journal}: incorrect staged arena at {end:#x}')
+            if cpu.mem_read(SNAPSHOT, len(page)) != snapshot:
+                raise AssertionError(f'journal={journal}: staging changed snapshot at {end:#x}')
         cpu.mem_protect(SNAPSHOT, len(page), UC_PROT_READ | UC_PROT_WRITE)
     print(f'PASS combined snapshot: {len(reservations)} reservations, exact loads and writes, '
           '72 distinct public bytes, unchanged arena and exterior')
     print(f'PASS frame prefix: {len(reservations)} reservations, 63 instructions, 38 byte stores, '
           'exact arena, unchanged read-only snapshot and SP, next PC 0x158d4')
+    print(f'PASS randomizer input staging: {len(reservations)} reservations, 50 reads and '
+          '56 interleaved byte stores, exact arena, unchanged read-only snapshot and SP '
+          'at 0x15a80 and 0x15a84')
     cpu.hook_del(trace)
     replay_rejections(cpu, arena, page)
 

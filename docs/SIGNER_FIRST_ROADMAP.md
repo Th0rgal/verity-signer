@@ -97,8 +97,10 @@ stack, message and access conditions returns to the masked caller address
 with the exact refusal arena, restored stack pointer and saved registers.
 `18a97a8` validates the successful path's constant stores through `0x158d4`.
 The model switches to a write policy excluding the snapshot, not a proven
-firmware permission change. Next validate the interleaved key loads and
-remaining context stores before hashing. This is not Sail execution or proof
+firmware permission change. The source layout of all 128 randomizer bytes
+is checked separately. Next prove the interleaved loads and stores from
+`0x158d4` against that layout. Emulation through `0x15a84` is not a proof
+of these instructions. This is not Sail execution or proof
 that the readback arguments came from nonvolatile storage.
 
 Signer `24a37bc` with `lean-native` `d9da22f` validates the linked
