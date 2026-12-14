@@ -29,7 +29,9 @@ the bounded implementation before considering a firmware release gate.
 inputs before hashing. `e152e26` establishes original-input binding at source
 for a snapshot of seed, root and message in that order. `39fd408` implements
 fixed 72-byte capture and proves agreement for any initial scratch contents.
-Next validate the two-buffer loop lowering, enforce capture before signer
+The compiled capture is unrolled. `24a37bc` validates its load/store body
+using `lean-native` `d9da22f`. Next validate the pointer checks, return,
+comparison and scrub, enforce capture before signer
 writes and snapshot isolation on device, and keep verifier scratch disjoint
 from the retained bytes. The separate RV32 replay
 does not discharge the compiler obligation for generated fills and loops.

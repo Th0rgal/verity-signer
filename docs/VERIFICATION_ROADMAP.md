@@ -10,6 +10,32 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `24a37bc` and upstream `d9da22f`: from the sibling `lean-native` checkout
+  build `lake build LeanNative.Semantics.RV32Gather LeanNative.Proofs.AxiomAudit LeanNative.Tests.AxiomConeTests lean-native`.
+  From the signer run `bash plugins/bao1x/offline/prepare_fixed.sh --proof`
+  with the LLVM and Unicorn prerequisites below. Both Verify modules are
+  re-elaborated; imported dependencies use the existing built Lean libraries.
+  The extractor checks the pinned ELF digest, symbol placement and executable
+  segment mapping. Extraction and loading remain outside the kernel.
+- `captureBody` covers `[0x10c0e,0x10e4e)` of the same fixed ELF, 72 LBU/SB
+  pairs, not its 48-byte entry or six-byte suffix. For arbitrary request and
+  initial scratch, loaded bytes, disjoint mapped input and writable output,
+  the local permission model executes 144 steps, produces `capturePublic`,
+  preserves the source and all bytes outside the output and preserves
+  non-temporary registers. The last load reuses the source pointer. Earlier
+  clobber is rejected. `captureWitness` constructs a code-backed state for
+  every request with arena at `0x40000` and snapshot at `0x60000`. A changed
+  displacement at the field boundary fails validation. All five replay roots
+  passed the strict axiom and executable dependency checks. Not Sail memory
+  execution, the full symbol, `prepareFixed`, or deployed isolation.
+- Carbon `c4ab4efa` event 2047 independently reproduced the source, emulator
+  and phase tests through `a298894`. Moved dynamic `matchPublic` and
+  `prepareBound` to `Spec.Fast.Verify`; both ELF digests remain unchanged.
+  Open: successful provisioned signing must preserve the public fields,
+  verification must precede sealing, and the two-buffer shim needs proof and
+  invalid-index controls. Phase totals cannot establish event order or detect
+  equal-count swaps. This review predates the linked capture proof.
+
 - `39fd408`: `capturePublic_exact` proves that any previous 72-byte buffer
   is replaced by the request snapshot. `reject_staleSnapshot` refutes reuse
   after a final message byte change. `prepareFixed_exact` proves equality of

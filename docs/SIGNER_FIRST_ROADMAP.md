@@ -76,6 +76,12 @@ transaction path disabled pending account, chain and approval decisions.
 
 ### 2. Connect generated fetch to execution
 
+Signer `24a37bc` with `lean-native` `d9da22f` validates the linked
+576-byte gather inside `capturePublic` against the actual Lean result.
+This uses local permission-checked RV32 execution, not Sail. Next connect
+the entry guards, return and comparison branches, then discharge their
+machine-profile obligations. The two-buffer harness is not deployed firmware.
+
 - [x] Reconcile the C-enabled fetch fixture with the RV32IM execution
   profile. Derive subsequent fetch addresses from the evolving machine
   state, not a supplied list of expected PCs. Keep the split-path example.
