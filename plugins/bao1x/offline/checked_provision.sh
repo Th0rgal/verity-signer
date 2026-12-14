@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+if [[ $# -gt 1 || ( $# -eq 1 && $1 != --proof ) ]]; then
+    echo 'usage: checked_provision.sh [--proof]' >&2
+    exit 2
+fi
+root=$PWD
 (cd refs/lean-sphincs && sha256sum --check SHA256SUMS)
 plugin=$PWD/plugins/bao1x
 python=${UNICORN_PYTHON:-$plugin/build/venv/bin/python}
@@ -48,6 +53,9 @@ llvm-size-18 chain.elf
 llvm-objcopy-18 -O binary chain.elf chain.bin
 echo 'd9c679a7834ed470f403f1a3d94a9a56f99af5a6af3b9f4328d28ded7b8b21ad  chain.elf' | sha256sum --check
 echo '1b9d3e64b56a9921a035a3b8ac9831d11c1b1b355eaa728f2207cfeddc6f3869  chain.bin' | sha256sum --check
+if [[ ${1:-} == --proof ]]; then
+    python3 -B "$root/scripts/check_checked_entry.py" "$out/chain.elf"
+fi
 llvm-readelf-18 -r chain.elf > chain.relocations
 grep -q 'There are no relocations' chain.relocations
 awk '

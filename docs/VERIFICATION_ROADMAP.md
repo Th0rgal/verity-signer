@@ -10,6 +10,20 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `bash plugins/bao1x/offline/checked_provision.sh --proof` validates
+  the 42 bytes of `checked_entry` in the same `d9c679a7` ELF below.
+  `lean-native` `795347b` checks two distinct pointer roles, six compressed
+  argument moves and the tail jump. For any fetch containing the entry,
+  registers and data, `checkedRun` in the local `RV32Permissions` model
+  reaches `0x1568e` in 13 steps iff `a0 = 0x40000` and `a1 = 0x60000`
+  at entry. The six remaining arguments become `a0..a5`; link, stack
+  pointer and data are unchanged. Otherwise 3 or 6 steps reach `0x10038`
+  with unchanged data, where the model has no next step. This does not
+  model a hardware trap handler. Four strict roots include a loaded witness
+  and rejection of eight mutants. A separate backward jump fixture tests
+  other buffer addresses. Compiler build, cone audit and lint passed.
+  ELF extraction is external; the callee's 16,034 bytes, memory mapping
+  at runtime, Sail correspondence and physical snapshot lifetime remain open.
 - `Spec/Fast/CheckedCleanup.lean` proves the complete entry's returned
   arena byte by byte for any layout: success retains only the 5,646-byte
   wire; refusal, including denied admission, returns size zero and only

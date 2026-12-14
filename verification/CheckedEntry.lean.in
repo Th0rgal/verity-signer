@@ -1,0 +1,25 @@
+open LeanNative LeanNative.RV32Leaf LeanNative.RV32Memory
+
+theorem validEntry : RV32RoleGuard.checkEntry entryPC entryBytes 0x40000 0x60000 targetPC = true := by
+  decide +kernel
+
+theorem checkedRun {fetch : Fetch} (loaded : Loaded fetch entryPC entryBytes)
+    (regs : Reg → UInt32) (data : Bytes) (readable writable : Writable) :
+    let start : Machine := ⟨⟨entryPC, regs⟩, data⟩
+    let guarded := RV32RoleGuard.after regs 0x40000 0x60000
+    if regs 10 = 0x40000 ∧ regs 11 = 0x60000 then
+      RV32Permissions.run fetch readable writable 13 start =
+        some ⟨⟨targetPC, RV32ShiftTail.after guarded⟩, data⟩
+    else
+      let failed : Machine := ⟨⟨0x10038, guarded⟩, data⟩
+      RV32Permissions.run fetch readable writable (if regs 10 = 0x40000 then 6 else 3) start = some failed ∧
+        RV32Permissions.step fetch readable writable failed = none :=
+  RV32RoleGuard.entry_run validEntry loaded regs data readable writable
+
+theorem entryLoaded : Loaded (RV32Scalar.image entryPC entryBytes) entryPC entryBytes :=
+  RV32Scalar.image_loaded (by decide +kernel)
+
+theorem rejectMutant :
+    [2, 9, 14, 21, 24, 34, 38, 40].all (fun index =>
+      !RV32RoleGuard.checkEntry entryPC (entryBytes.modify index (· ^^^ 1)) 0x40000 0x60000 targetPC) = true := by
+  decide +kernel

@@ -76,6 +76,11 @@ transaction path disabled pending account, chain and approval decisions.
 
 ### 2. Connect generated fetch to execution
 
+`lean-native` `795347b` checks the combined software image's 42-byte
+entry wrapper. Correct buffer roles reach the internal function with all
+six scalar arguments shifted; other pointers stop without a data write.
+This is the local RV32 model, not yet the callee body or Sail execution.
+
 Signer `24a37bc` with `lean-native` `d9da22f` validates the linked
 576-byte gather inside `capturePublic` against the actual Lean result.
 This uses local permission-checked RV32 execution, not Sail. Next connect
@@ -209,7 +214,7 @@ fixture and check the independent verification and cleanup obligations:
 ```sh
 lake build reply-kat && .lake/build/bin/reply-kat
 python3 -B scripts/axiom_audit.py --check
-bash plugins/bao1x/offline/checked_provision.sh
+bash plugins/bao1x/offline/checked_provision.sh --proof
 python3 -B scripts/test_frame_policy.py
 ```
 
