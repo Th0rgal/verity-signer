@@ -1,5 +1,37 @@
 # Verification roadmap
 
+Linked first-entry PMP (`0c8b900`): the nine linked `*_protected` roots
+use a locked executable NAPOT region `[0x20000, 0x21000)`, encoded by
+`pmpaddr[0] = 0x81ff` and `pmpcfg[0] = 0x9c`. Each symbol, including
+return, fits by kernel reduction. `flat_words` supplies an identity-map
+witness for both schedules. Execution permits any qualifying resolution,
+hart, privilege and subsequent PMP entries, with a fixed register snapshot,
+disabled HTIF, aligned physical requests and no device overlap. This is
+not a claim about the configuration of Baochip or the signer image.
+
+Astra `447bd9d1` supplied the first-match and partial-match proofs. The
+replay checks `pmpLocked`, `pmpCheckRWX` and `pmpCheck` for definitional
+equality with the generated functions. `permits_iff` admits exactly two
+configuration reads, one address read and a pure `none`. A later-entry
+search is unsupported and fails closed locally. `Protected.revoked_fetch`
+compares snapshots differing only in the first configuration byte (`0x98`
+instead of `0x9c`): even with identical bytes the initial fetch fails for
+both schedules. The generated PMP check also faults on a four-byte request
+at `0x20ffe`, where two bytes fit. The 691-job build, lint, isolated model
+build and strict replay passed. Both reviewers were asked to check this
+head. PMA, fault priority, translation, trap delivery and the complete
+generated memory loop remain open. No release quorum.
+
+Linked split plans (`98149e1`): `linked_schedule` transports a configured
+reader through the PC-driven execution proof. `Split.linked` runs the
+single-chunk check for each request with arbitrary per-request granule and
+policy. `upper_aligned` witnesses both schedules. `shifted_return` proves
+the distinction at virtual zero, physical `0x20002`: two halfwords decode
+the return but the wide read is refused for the splitting policy at granule
+zero. The old routed window alone permits this mapping. All nine `*_planned`
+roots passed the strict replay. Astra and substitute Carbon independently
+replayed through `0759fde`, including the preceding routed window boundary.
+
 Physical split planning (`0759fde`): integrated Astra `447bd9d1`'s aligned
 case with local projections instead of editing the imported modules.
 `Kernel.isDefEq` checks `access_within`, `allowed_misaligned` and
@@ -8,10 +40,8 @@ is used directly. `Split.planned_response` covers one aligned physical
 2- or 4-byte request for arbitrary granule and split policy. The local
 adapter checks count, width, first, last and stride before routing it.
 `Split.split_denied` checks the different plans for the two policies at
-`0x20002` and rejects a two-chunk word. The linked runner does not yet
-check physical alignment or consume this plan. No generated split loop,
-PMP or PMA proof follows. Both families replayed `3831119`; both were
-asked to review the next two changes. No release quorum.
+`0x20002` and rejects a two-chunk word. At this revision the split check
+was separate. No generated split loop, PMP or PMA proof follows from it.
 
 Linked routing (`d5cb5b9`): all nine `*_routed` roots run the selector at
 each physical request. Both schedules share `decodeReads`. `OrdinaryWindow`

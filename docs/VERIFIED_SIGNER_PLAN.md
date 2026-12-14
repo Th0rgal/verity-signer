@@ -199,7 +199,7 @@ a research target, not a release gate. Report distributions and regressions.
 
 ### E. Compose realistic cryptographic programs (primary research track)
 
-At `0759fde`, build `lean-native` and run
+At `0c8b900`, build `lean-native` and run
 `bash scripts/check_rv32_sail_words.sh /path/to/Lean_RV32D`
 in lean-native with the model from `receipts/sail/README.md`. The strict
 register relation interprets generated raw effects, not Sail's sequential
@@ -239,9 +239,13 @@ storage. Pi had no available models; both Astra and substitute Antigravity
 Carbon independently replayed `3831119`.
 `d5cb5b9` connects routing to all nine linked fixtures, requiring no device
 overlap or physical wrap and disabled HTIF. `0759fde` checks the physical
-split plan separately for aligned reads. Next lift it into linked execution
-with an alignment-preserving witness, then address translation, permission
-checks and CSR-dependent queries.
+split plan separately for aligned reads. Both reviewers replayed `0759fde`.
+`98149e1` runs the plan on each physical request. `0c8b900` then checks
+the generated first-entry PMP path on all nine linked functions, with a
+4 KiB executable page and an explicit identity-map witness. The same bytes
+are refused when the snapshot lacks execute permission. Next compose PMA,
+fault priority, translation and CSR-dependent queries. These are fixture
+results, not a proof of the installed platform configuration.
 
 - [ ] Extend B to typed word operations, constants, joins, argument reshuffling,
   stack separation, spills and reloads, direct calls and checked resource bounds.
