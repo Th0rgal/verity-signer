@@ -21,6 +21,13 @@ MODULES = 'Lanes Idx Permute Sponge Chain Work Wots Fors Signer'.split()
 SIGN_PERMUTATIONS = {
     58: 51964, 62: 10213, 72: 2511, 76: 16430, 128: 1, 132: 658, 328: 3, 688: 384,
 }
+PHASE_PERMUTATIONS = {
+    'randomizer': 1, 'index_search': 658, 'fors': 34931,
+    'wots_counter.0': 6125, 'wots_counter.1': 3527, 'wots_counter.2': 561,
+    'wots_sign.0': 345, 'wots_sign.1': 345, 'wots_sign.2': 345,
+    'wots_pk.0': 17632, 'wots_pk.1': 17632, 'merkle.0': 31, 'merkle.1': 31,
+    'path.5': 0, 'path.10': 0, 'surrogate': 0,
+}
 DRIVER = r'''
 open LeanKey.Fast
 
@@ -147,6 +154,8 @@ def report(output, trace):
     for phase, length in [('path.5', 180), ('path.10', 180), ('surrogate', 144)]:
         if signing['phases'].get(phase, {}).get('copy_bytes') != length:
             raise ValueError(f'unexpected copy count for {phase}')
+    if {name: row['permutations'] for name, row in signing['phases'].items()} != PHASE_PERMUTATIONS:
+        raise ValueError('unexpected benchmark phase partition')
     receipt = ROOT / 'receipts/silicon/README.md'
     intervals = re.findall(r'^signF marker interval ([0-9.]+)s$', receipt.read_text(), re.M)
     if intervals != ['427.608172', '11.528571']:

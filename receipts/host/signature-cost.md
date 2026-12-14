@@ -21,7 +21,9 @@ The separate `80..9f` SW2 receipt is not a timing sample for this trace.
 | Total | 82,164 |
 
 The standalone report requires 79,414 sponge calls and the exact signing
-permutation counts by input length below. It also checks explicit copies:
+permutation counts by input length and phase, including 6,125, 3,527 and
+561 WOTS counter trials by layer. This checks totals, not event order.
+It also checks explicit copies:
 `path.5` copies 180 bytes across two paths, `path.10` copies 180 bytes
 for one path, and `surrogate` copies the final 144 bytes separately.
 These three phases perform no permutations.

@@ -10,6 +10,29 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `39fd408`: `capturePublic_exact` proves that any previous 72-byte buffer
+  is replaced by the request snapshot. `reject_staleSnapshot` refutes reuse
+  after a final message byte change. `prepareFixed_exact` proves equality of
+  the entire returned arena with `prepareBound` on the canonical snapshot.
+  `Journal.checkFixedReply_iff` connects local checking to exact field match
+  and the existing admitted release relation. Lean 4.36 default build passed
+  170 jobs, strict audit 579 declarations including both executable entries,
+  and native `reply-kat` passed. This is not a bounded cryptographic verifier.
+- Run `bash plugins/bao1x/offline/prepare_fixed.sh` with the same prerequisites
+  as `prepare_verify.sh`. Standalone RV32IMAC ELF SHA-256
+  `126f0debd781eb206bb99e180dfb60a9b1739645829b4e59fed900ed4ab6c5de`.
+  Static stack bytes: capture 0, preparation 16, fill 0. Unicorn protects
+  the source during capture and the snapshot during preparation. All 72
+  changes and 256 statuses passed full arena, snapshot page and return checks.
+  Not a proof of machine execution, hardware isolation, signing order or USB.
+  The dynamic `matchPublic` body was unresolved in emitted LLVM. Only the
+  fixed path is linked here; the dynamic API remains a host specification.
+- Astra `f8ad3fab` event 61 independently passed the snapshot proof through
+  `e152e26` and reproduced a mislabeled randomizer accepted by the standalone
+  report. The report now checks the pinned per-phase partition as well as
+  the histogram. Carbon's follow-up encountered provider unavailability.
+  Neither result approves the new two-buffer image.
+
 - `e152e26`: `matchPublic_iff` covers all 72 bytes of the original public
   seed, root and message. `prepareBound_check` proves local verification
   succeeds exactly on matching fields, clean candidate with the specified

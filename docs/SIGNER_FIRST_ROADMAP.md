@@ -109,8 +109,10 @@ zero-heap firmware. No physical or device enforcement claim follows.
 `847bd68` adds bounded pre-verification cleanup and a standalone RV32IMAC
 replay. It preserves the candidate's public fields, not their authenticity.
 `e152e26` proves that comparing a separate 72-byte public snapshot before
-preparation binds the local verifier to the original key and message. Still
-implement protected capture, bounded verification and immutable handoff on target.
+preparation binds the local verifier to the original key and message.
+`39fd408` proves fixed-buffer capture and preparation and replays both on
+RV32IMAC. The emulator protects the snapshot; deployed memory isolation,
+bounded cryptographic verification and immutable handoff are still open.
 
 - [ ] Bind one request to its confirmed message, retained public key,
   durable reservation and exact serialized reply. Implement a zero-heap

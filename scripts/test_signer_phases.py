@@ -63,6 +63,12 @@ class SignerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'benchmark counts'):
             report(self.output, self.trace[:start] + self.trace[start + 137:])
 
+    def test_reject_mislabeled_randomizer(self):
+        changed = self.trace.copy()
+        changed[changed.index('phase randomizer')] = 'phase fors'
+        with self.assertRaisesRegex(ValueError, 'phase partition'):
+            report(self.output, changed)
+
     def test_reject_missing_surrogate_copy(self):
         self.assertEqual(self.trace[-2:], ['phase surrogate', 'copy 144'])
         with self.assertRaisesRegex(ValueError, 'surrogate'):
