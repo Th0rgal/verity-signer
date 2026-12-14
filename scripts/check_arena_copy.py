@@ -17,7 +17,7 @@ def replay(elf):
         raise ValueError(f'unexpected outer copy ELF: {digest}')
     proof = ['import LeanKey.Fast.Work', 'import LeanNative.Semantics.RV32RangeReject',
              'import LeanNative.Semantics.RV32PairEntry', 'import LeanNative.Semantics.RV32ArenaLookup',
-             'import LeanNative.Semantics.RV32ArenaUpdate',
+             'import LeanNative.Semantics.RV32ArenaUpdate', 'import LeanNative.Semantics.RV32PairDenied',
              'import LeanNative.Proofs.AxiomCone', 'namespace LeanKey.CheckedRange',
              extract_definitions(elf, [COPY], None), (ROOT / 'verification/ArenaSource.lean.in').read_text(),
              (ROOT / 'verification/ArenaRange.lean.in').read_text()]
@@ -38,7 +38,8 @@ def replay(elf):
                      f'RV32ForwardBytes.checkPairImage {COPY}PC changed 0x40000 0x40000 0 16 = true '
                      ':= by decide +kernel')
     roots = ['linked_reject', 'linked_empty', 'overflow_rejected', 'linked_pair', 'linked_all', 'overlap',
-             'source_guard_required', 'destination_guard_required', 'linked_flag', 'flag_alias']
+             'source_guard_required', 'destination_guard_required', 'linked_flag', 'flag_alias',
+             'linked_pair_failure', 'no_rollback']
     proof.extend(['end LeanKey.CheckedRange', axiom_guard(['LeanKey.CheckedRange.' + name for name in roots])])
     check_work(elf, proof, ['load', 'store', 'copyLoop', 'copy'])
     print(f'Fast.copy ELF {digest}: {len(exits) + len(extra)} rejected mutations, '
@@ -48,7 +49,7 @@ def replay(elf):
 if __name__ == '__main__':
     subprocess.run(['lake', 'build', 'LeanNative.Semantics.RV32RangeReject', 'LeanNative.Semantics.RV32PairEntry',
                     'LeanNative.Semantics.RV32ArenaLookup', 'LeanNative.Semantics.RV32ArenaUpdate',
-                    'LeanNative.Proofs.AxiomCone',
+                    'LeanNative.Proofs.AxiomCone', 'LeanNative.Semantics.RV32PairDenied',
                     'lean-native'], cwd=NATIVE, check=True)
     subprocess.run(['lake', 'build', 'LeanKey.Fast.Work'], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory() as directory:

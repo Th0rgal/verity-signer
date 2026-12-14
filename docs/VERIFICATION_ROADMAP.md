@@ -1,5 +1,29 @@
 # Verification roadmap
 
+Paired-copy permissions (`7a94031`): `linked_pair_failure` checks the
+loaded `Fast.copy` body at offset 142. Given a valid cursor, bounded offsets
+and a nonempty remainder, failure at the loop budget is equivalent to a
+denied visited read or write. `no_rollback` starts the body with `[1,2,3]`,
+copying two bytes from offset 0 to 1. With the second write denied, memory
+is `[1,1,3]` at symbol offset 170 before the failed step. The generic
+`pair_denied` proves the exact sequential prefix. This does not yet derive
+denial from ABI entry through the peeled first byte or model a trap handler.
+
+Carbon review `b6681117`, event 8902 (`91b0976` / `67116e7`): clean older
+runtime replay reproduced. Boundary warning, kernel-checked: a high-word
+guard failure reaches offset 44 after six steps even with full permissions;
+the next step returns `none`. `none` alone is not a diagnosis. The new
+replay checks this distinction, a one-past-end store, valid last-byte load
+and store denial, and 120 mutations. `8e93cb1` addressed control and width
+conditions separately. The three auxiliary conversion/boxing symbols,
+general trap behavior and complete caller coverage remain outside the proof.
+
+PC progression (`15fd020`): `linked_clock` adds the generated four-byte
+`nextPC` assignment and `tick_pc` around each locally selected word action.
+All nine pre-return PCs and register files agree for arbitrary initial
+pending PCs. `wrong_stride` refutes a two-byte advance at `0xfffffffc`.
+This checks a scheduled active-hart fragment, not full Sail `step`.
+
 Linked word bodies (`510bd6b`): the nine-symbol offline RV32IM ELF
 `ac3a5e39059adc7febd5df97a1211d8bf943fd862a2a7782c14a99f2f1a7a55a`
 adds SHA-256 small sigma 0 and a 32-bit Keccak theta correction. For every
@@ -7,9 +31,8 @@ initial register file, `RV32Sail.linked` proves the locally decoded body
 selects generated Sail actions returning success with the same registers
 as the local run before return, including the Lean source result in `a0`.
 `wrong_sail` refutes duplicating `a6` for `a7` via action determinism.
-The strict replay checks both the source and Sail roots. Local dispatch,
-fixed PC in the effect relation and the local-only return are still gaps
-to a Sail machine execution. This fixture is not the deployed signer.
+The strict replay checks both the source and Sail roots. Dispatch and
+return remain local. This fixture is not the deployed signer.
 
 RV32 Sail (`b677e48`): lean-native now proves register-state results for
 11 generated arithmetic, logic and shift actions. The register-only

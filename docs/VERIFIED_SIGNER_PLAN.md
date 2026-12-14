@@ -199,14 +199,15 @@ a research target, not a release gate. Report distributions and regressions.
 
 ### E. Compose realistic cryptographic programs (primary research track)
 
-At `510bd6b`, build `lean-native` and run
+At `15fd020`, build `lean-native` and run
 `bash scripts/check_rv32_sail_words.sh /path/to/Lean_RV32D`
 in lean-native with the model from `receipts/sail/README.md`. The strict
 register relation interprets generated raw effects, not Sail's sequential
 interpreter, whose dependency cone includes `Classical.choice`. Nine linked
 word bodies now compose local decode with generated actions and source
-results. Next check selection against generated Sail decoding and prove
-PC progression and return. Do not treat local dispatch as Sail fetch.
+results, including scheduled full-word PC preparation and commit. Next
+check selection against generated Sail decoding and prove the return,
+including extension and alignment checks. Local dispatch is not Sail fetch.
 
 - [ ] Extend B to typed word operations, constants, joins, argument reshuffling,
   stack separation, spills and reloads, direct calls and checked resource bounds.
@@ -289,7 +290,7 @@ This is not a bootable image, a physical address attestation or the live ELF.
 Both helpers refine Lean byte-array access given the stated register encoding,
 allocation and access permissions. Rejection reaches the final instruction
 without changing memory, not a proof of exception handling. The replay rejects
-24 instruction mutations and refutes a high-word omission at the public
+120 mutations (bit zero at every byte plus bit 20 of each word) and refutes a high-word omission at the public
 contract. The caller, inlining, code loading and platform still need proofs.
 Carbon closed the direct and nested call findings at `9bbe025`, not this gate.
 
@@ -342,6 +343,9 @@ including overlap, and the masked return. The replay rejects 164 bit-zero
 mutations in executed regions and kernel-checks a three-byte overlapping
 copy. Other bytes are pinned by the digest, not claimed executed. The
 two Work links share source equations in `verification/ArenaSource.lean.in`.
+At `7a94031`, the same replay checks `linked_pair_failure` under a paired
+body cursor and `no_rollback` for denial of the second overlapping write.
+Next derive the fault path from ABI entry, including the peeled byte.
 Run `python3 -B scripts/check_arena_word.py` with `046ff83`. The generic
 `RV32CheckedStores.Kernel.stream_represents` handles arbitrary sequences of
 checked stores. `LeanKey.CheckedWord.source` specializes it to `Fast.put32`

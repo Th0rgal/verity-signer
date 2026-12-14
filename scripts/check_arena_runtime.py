@@ -38,16 +38,18 @@ def replay(elf):
                       f'    (upper := 0x61000000) (lower := 0) (store := {store})',
                       '  decide +kernel'])
         roots.append(f'LeanKey.CheckedArena.{name}_widths')
-        for offset in range(0, 48, 4):
-            proof.append(f'example : checkImage {name}PC ({name}Bytes.modify {offset + 2} (· ^^^ 16)) '
+        mutations = [(offset, 1) for offset in range(48)] + [(offset, 16) for offset in range(2, 48, 4)]
+        for offset, mask in mutations:
+            proof.append(f'example : checkImage {name}PC ({name}Bytes.modify {offset} (· ^^^ {mask})) '
                          f'0x61000000 0x61000000 0 16 {store} = false := by decide +kernel')
     roots.extend('LeanKey.CheckedArena.' + name for name in
-                 ('high_word_required', 'load_high_word_required', 'last_load', 'last_store', 'denied_store'))
+                 ('high_word_required', 'load_high_word_required', 'last_load', 'last_store', 'denied_store',
+                  'denied_load', 'high_guard_stop', 'high_guard_next', 'past_end_stop'))
     proof.extend([(ROOT / 'verification/ArenaGuardMutant.lean.in').read_text(),
                   'end LeanKey.CheckedArena', axiom_guard(roots)])
     subprocess.run(['lake', 'env', 'lean', '-DwarningAsError=true', '--stdin'], cwd=NATIVE,
                    input='\n'.join(proof), text=True, check=True)
-    print(f'Standalone arena ELF {digest}: two placements, 24 rejected mutations')
+    print(f'Standalone arena ELF {digest}: two placements, {len(NAMES) * len(mutations)} rejected mutations')
 
 
 def main():
