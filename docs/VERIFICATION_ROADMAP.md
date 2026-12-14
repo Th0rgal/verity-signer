@@ -1,5 +1,18 @@
 # Verification roadmap
 
+Physical split planning (`0759fde`): integrated Astra `447bd9d1`'s aligned
+case with local projections instead of editing the imported modules.
+`Kernel.isDefEq` checks `access_within`, `allowed_misaligned` and
+`split_misaligned` against the originals. The generated `misaligned_order`
+is used directly. `Split.planned_response` covers one aligned physical
+2- or 4-byte request for arbitrary granule and split policy. The local
+adapter checks count, width, first, last and stride before routing it.
+`Split.split_denied` checks the different plans for the two policies at
+`0x20002` and rejects a two-chunk word. The linked runner does not yet
+check physical alignment or consume this plan. No generated split loop,
+PMP or PMA proof follows. Both families replayed `3831119`; both were
+asked to review the next two changes. No release quorum.
+
 Linked routing (`d5cb5b9`): all nine `*_routed` roots run the selector at
 each physical request. Both schedules share `decodeReads`. `OrdinaryWindow`
 excludes 34-bit wrap and any overlap with CLINT or the signature region,
@@ -11,7 +24,7 @@ are checked for every qualifying mapping. A first witness proof pulled in
 `Classical.choice`; explicit disjunction branches removed that dependency.
 The clean replay retained only `propext` and `Quot.sound` at the new roots.
 Physical alignment, address translation and permissions are still separate.
-Astra independently replayed `3831119`, not this linked extension.
+Astra and substitute Carbon independently replayed `3831119`.
 
 Generated routing (`3831119`): the replay now builds `LeanRV32D.Mem` and
 the Sail library in scratch storage. It checks the input tree and hashes
