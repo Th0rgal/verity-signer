@@ -20,7 +20,7 @@ lean_lib «Spec» where
     `Spec.Fast.Address, `Spec.Fast.Secrets, `Spec.Fast.Index, `Spec.Fast.Inputs,
     `Spec.Fast.Counter, `Spec.Fast.Search, `Spec.Fast.Digits, `Spec.Fast.Wots,
     `Spec.Fast.Path, `Spec.Fast.Tree, `Spec.Fast.Root, `Spec.Fast.Fors, `Spec.Fast.Opening,
-    `Spec.Fast.Layers, `Spec.Fast.Sign, `Spec.Fast.Journal,
+    `Spec.Fast.Layers, `Spec.Fast.Sign, `Spec.Fast.Reply, `Spec.Fast.Journal,
     `Spec.Fast.Device, `Spec.Fast.Dispatch, `Spec.Fast.WordLanes]
   precompileModules := false
 
