@@ -13,6 +13,25 @@ instead: Zca follows the compressed flag and Zicfilp is off. No proof yet
 connects that profile to device configuration or replaces local decoding,
 dispatch and scheduling with the full Sail machine.
 
+Failure marker, source checkpoints and linked copies (`a7254ce`):
+`Spec.Fast.sign_marked` starts with **any** nonzero byte 646, without a
+key layout assumption. The actual `randomizerF` may keep the byte or set
+it to one on exhaustion. `signF` then has no signed bytes. The checked
+reply branch reports length zero and wipes the full arena except for a
+one at 646. `layer_checkpoints` separately covers a marked buffer entering
+the FORS continuation, either lower layer or the top layer; `wots_marked`
+covers counter exhaustion and success for bounded signature destinations.
+`refute_seal_on_error` starts with an out-of-range store. Unconditionally
+sealing instead of refusing clears the marker and reports length 5646,
+not evidence that a signature was produced or that firmware takes this path.
+
+`loaded_pair_failure_frame` derives the first stopped state and preserves
+every byte outside the destination without an assumed fault index.
+`linked_denied_flag` applies this to the loaded `Fast.copy` fixture when
+the destination excludes 646. Denial does not itself write an error flag.
+Neither proof covers arbitrary mid-instruction faults, all compiled call
+sites, physical trap handling, or key initialization that resets the flag.
+
 Paired-copy permissions (`7a94031`): `linked_pair_failure` checks the
 loaded `Fast.copy` body at offset 142. Given a valid cursor, bounded offsets
 and a nonempty remainder, failure at the loop budget is equivalent to a

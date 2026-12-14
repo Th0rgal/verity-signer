@@ -285,6 +285,7 @@ import LeanKey.Fast.Signer
 #print axioms LeanKey.Tests.MutantsEmission.refute_E4_seedSwap
 #print axioms LeanKey.Tests.MutantsEmission.refute_L1_resetReleases
 #print axioms LeanKey.Tests.MutantsEmission.refute_L2_reprovision
+#print axioms LeanKey.Tests.MutantsEmission.refute_seal_on_error
 #print axioms LeanKey.Tests.SelfTest.flagOf_fail
 #print axioms LeanKey.Tests.SelfTest.flagOf_pass
 #print axioms LeanKey.Fast.size_uset
@@ -484,7 +485,9 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.increment_writes
 #print axioms Spec.Fast.select_spec
 #print axioms Spec.Fast.randomizer_spec
+#print axioms Spec.Fast.select_effect
 #print axioms Spec.Fast.select_frame
+#print axioms Spec.Fast.randomizer_effect
 #print axioms Spec.Fast.randomizer_frame
 #print axioms Spec.Fast.nibble_pair
 #print axioms Spec.Fast.digit_sum_loop
@@ -497,6 +500,7 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.chain_slot
 #print axioms Spec.Fast.wots_chains
 #print axioms Spec.Fast.wots_values
+#print axioms Spec.Fast.wots_marked
 #print axioms Spec.Fast.wots_sign_spec
 #print axioms Spec.Fast.wots_pk_spec
 #print axioms Spec.Fast.wots_verified
@@ -545,6 +549,9 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.layers_spec
 #print axioms Spec.Fast.sign_reference
 #print axioms Spec.Fast.sign_step
+#print axioms Spec.Fast.lower_marked
+#print axioms Spec.Fast.layer_checkpoints
+#print axioms Spec.Fast.sign_marked
 #print axioms Spec.Fast.sign_found
 #print axioms Spec.Fast.sign_spec
 #print axioms Spec.Fast.keyed_sign

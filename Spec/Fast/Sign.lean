@@ -53,6 +53,45 @@ theorem sign_step (s : Buf) : signF s =
     if load (randomizerF s) 646 ≠ 0 then randomizerF s else continueSign (randomizerF s) := by
   rfl
 
+theorem lower_marked (s : Buf) (layer index dst : UInt32) (marked : at_ s 646 ≠ 0)
+    (low : 4096 ≤ dst.toNat) (fits : dst.toNat + 652 ≤ arena) :
+    at_ (lowerF s layer index dst) 646 ≠ 0 := by
+  have failed := wots_marked s layer (index >>> 5) (index &&& 31) dst marked low fits
+  simp only [lowerF, flag_read, ite_eq_left failed]
+  exact failed
+
+theorem layer_checkpoints (s : Buf) (index : UInt32) (marked : at_ s 646 ≠ 0) :
+    at_ (continueSign s) 646 ≠ 0 ∧ at_ (allLayers s index) 646 ≠ 0 ∧
+    at_ (lastTwo s index) 646 ≠ 0 ∧ at_ (topLayer s index) 646 ≠ 0 := by
+  have first (buf : Buf) (idx : UInt32) (dirty : at_ buf 646 ≠ 0) : at_ (allLayers buf idx) 646 ≠ 0 := by
+    have failed := lower_marked buf 0 idx 26186 dirty (by decide) (by decide)
+    simp only [allLayers, flag_read, ite_eq_left failed]
+    exact failed
+  refine ⟨first _ _ ?_, first s index marked, ?_, ?_⟩
+  · rw [(fors_sign_spec s (indexF s >>> 5) (indexF s &&& 31)).2 646 (by decide)
+      (by decide) (by decide) (by decide) (by decide)]
+    exact marked
+  · have failed := lower_marked s 1 (index >>> 5) 26928 marked (by decide) (by decide)
+    simp only [lastTwo, flag_read, ite_eq_left failed]
+    exact failed
+  · have failed := wots_marked s 2 0 index 27670 marked (by decide) (by decide)
+    simp only [topLayer, flag_read, ite_eq_left failed]
+    exact failed
+
+theorem sign_marked (s : Buf) (marked : at_ s 646 ≠ 0) :
+    let result := signF s
+    let reply := if load result 646 ≠ 0 then refuseDemo result else sealReply result
+    signedBytes result = none ∧ replySize reply = 0 ∧
+      ∀ pos, pos < arena → at_ reply pos = if pos = 646 then 1 else 0 := by
+  have failed : at_ (randomizerF s) 646 ≠ 0 := by
+    rcases randomizer_effect s 646 (by decide) (by decide) (by decide) (by decide) with same | changed
+    · rw [same]; exact marked
+    rw [changed.2]; decide
+  dsimp only
+  rw [sign_step, flag_read, ite_eq_left failed, flag_read, ite_eq_left failed,
+    signedBytes, ite_eq_right failed, replySize, flag_read, refuse_at _ _ (by decide)]
+  exact ⟨rfl, rfl, refuse_at _⟩
+
 theorem sign_found (s : Buf) (sk : SecretKey) (layout : KeyLayout s sk) (standard : sk.b = 10)
     (random : Bytes) (index : Nat) (indices : List Nat)
     (found : selected (randomizerF s) = some (random, index, indices))

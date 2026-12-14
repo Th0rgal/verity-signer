@@ -355,8 +355,10 @@ read or write is denied. The generic proof identifies the first denied
 operation including the peeled byte, preserving the exact earlier writes.
 Replay passed with 164 rejected mutations and 74 accepted off-path flips.
 The audit admits only `propext` and `Quot.sound` for these roots. Independent
-review remains pending. Next connect actual caller footprints to byte 646
-separation and distinguish local permission failure from platform traps.
+review remains pending. At `a7254ce`, `loaded_pair_failure_frame` derives
+the stopped state and outside-destination frame without a supplied fault
+index. `linked_denied_flag` specializes it to separated copies. Failure
+in the local permission model is not a platform trap or a flag write.
 Run `python3 -B scripts/check_arena_word.py` with `046ff83`. The generic
 `RV32CheckedStores.Kernel.stream_represents` handles arbitrary sequences of
 checked stores. `LeanKey.CheckedWord.source` specializes it to `Fast.put32`
@@ -392,8 +394,14 @@ primitive operations, not a hash proof. Next: compose a round with memory,
 test independent rotate/shift schedules and prove the lane representation.
 `8e93cb1` adds width and first-exit control to standalone arena access.
 For `Fast.copy`, require destination separation from marker 646 before
-claiming sticky failure. Establish the discipline for all actual callers,
-including stores and sponge writes, before signing release acceptance. The
+claiming sticky failure. `Spec.Fast.sign_marked` and `layer_checkpoints`
+cover nonzero markers at signer, FORS continuation and layer entry in
+the source semantics, including actual retry loops and the checked refusal
+wipe. `refute_seal_on_error` distinguishes wiping from refusing. Run
+`lake build` and `python3 -B scripts/axiom_audit.py --check` (531 audited
+declarations). Next connect compiled caller footprints, including stores
+and sponge writes, to the source checkpoints before release acceptance.
+No arbitrary fault-injection or deployed artifact claim follows. The
 standalone helper review led to `91b0976`: valid-input permission failure
 is characterized exactly, distinct from guard rejection. The runtime replay
 now checks a represented 65,536-byte array at its final byte, a denied store

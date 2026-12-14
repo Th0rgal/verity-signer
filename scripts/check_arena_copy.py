@@ -39,7 +39,7 @@ def replay(elf):
                      ':= by decide +kernel')
     roots = ['linked_reject', 'linked_empty', 'overflow_rejected', 'linked_pair', 'linked_all', 'overlap',
              'source_guard_required', 'destination_guard_required', 'linked_flag', 'flag_alias',
-             'linked_pair_failure', 'linked_entry_failure', 'no_rollback']
+             'linked_pair_failure', 'linked_entry_failure', 'linked_denied_flag', 'no_rollback']
     proof.extend(['end LeanKey.CheckedRange', axiom_guard(['LeanKey.CheckedRange.' + name for name in roots])])
     check_work(elf, proof, ['load', 'store', 'copyLoop', 'copy'])
     print(f'Fast.copy ELF {digest}: {len(exits) + len(extra)} rejected mutations, '

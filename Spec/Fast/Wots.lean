@@ -177,6 +177,26 @@ theorem wots_values (s : Buf) (layer tree leaf : UInt32) (signing : Bool) :
   rw [size, stops_same digits signing] at output
   exact ⟨output, fun pos low scratch slots => (outside pos low (by omega) slots).trans (same pos low scratch slots)⟩
 
+theorem wots_marked (s : Buf) (layer tree leaf dst : UInt32) (marked : at_ s 646 ≠ 0)
+    (low : 4096 ≤ dst.toNat) (fits : dst.toNat + 652 ≤ arena) :
+    at_ (wotsSignF s layer tree leaf dst) 646 ≠ 0 := by
+  have header := (address_writes s layer tree 7 leaf 0 0).extend 610 740 18 rfl (by decide) (by decide) (by decide)
+  have search := wots_counter_spec s layer tree leaf dst
+  dsimp only at search
+  generalize LeanKey.wotsCounter (bytesAt s 432 18) layer.toNat tree.toNat leaf.toNat
+    (bytesAt s 610 18) LeanKey.ATTEMPTS 0 = outcome at search
+  cases search with
+  | exhausted flag => rw [flag]; decide
+  | found hashed counter frame done =>
+    let values := wotsValues hashed layer tree leaf true
+    have outside := (wots_values hashed layer tree leaf true).2
+    have encoded := put32_writes values 3236 counter (by decide)
+    have saved := copy_spec (put32 values 3236 counter) 3236 dst 652 (by decide) fits (.inl (by simp; omega))
+    rw [done, saved.frame 646 (.inl (by omega)), encoded.frame 646 (.inl (by decide)),
+      outside 646 (by decide) (.inl (by decide)) (.inl (by decide)),
+      frame 646 (by decide) (.inl (by decide)) (.inl (by decide)), header.frame 646 (.inl (by decide))]
+    exact marked
+
 theorem wots_sign_spec (s : Buf) (layer tree leaf dst : UInt32) (clean : at_ s 646 = 0)
     (low : 4096 ≤ dst.toNat) (fits : dst.toNat + 652 ≤ arena) :
     let result := wotsSignF s layer tree leaf dst
