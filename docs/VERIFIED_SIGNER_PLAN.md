@@ -199,15 +199,18 @@ a research target, not a release gate. Report distributions and regressions.
 
 ### E. Compose realistic cryptographic programs (primary research track)
 
-At `15fd020`, build `lean-native` and run
+At `100bd31`, build `lean-native` and run
 `bash scripts/check_rv32_sail_words.sh /path/to/Lean_RV32D`
 in lean-native with the model from `receipts/sail/README.md`. The strict
 register relation interprets generated raw effects, not Sail's sequential
 interpreter, whose dependency cone includes `Classical.choice`. Nine linked
 word bodies now compose local decode with generated actions and source
-results, including scheduled full-word PC preparation and commit. Next
-check selection against generated Sail decoding and prove the return,
-including extension and alignment checks. Local dispatch is not Sail fetch.
+results, including scheduled full-word PC preparation, commit and return.
+`linked_return` assumes effect-free Zca lookup matching the compressed flag
+and disabled Zicfilp. The generated lookup itself brings in `Classical.choice`
+and `sys_enable_experimental_extensions`; it is not a proof premise. Next
+check selection against generated Sail decoding and connect the extension
+profile to the intended platform. Local dispatch is not Sail fetch.
 
 - [ ] Extend B to typed word operations, constants, joins, argument reshuffling,
   stack separation, spills and reloads, direct calls and checked resource bounds.

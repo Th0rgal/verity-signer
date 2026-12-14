@@ -1,5 +1,18 @@
 # Verification roadmap
 
+Profiled Sail return (`100bd31`): `linked_return` composes all nine word
+bodies with full-width `jalr x0,x1,0`. For any aligned masked link, the
+scheduled effects and local execution from any mapping of the fixture bytes
+agree on final registers and PC. Local data stays unchanged. `mask_required`
+rejects retaining bit zero for link 5; target 2 takes the alignment exception
+path with Zca disabled, not a successful retirement. The effect model does
+not handle traps. The replay checks kernel definitional equality against
+the generated jump, landing-pad and JALR definitions when the original
+extension lookup is substituted. Proofs use an explicit effect-free profile
+instead: Zca follows the compressed flag and Zicfilp is off. No proof yet
+connects that profile to device configuration or replaces local decoding,
+dispatch and scheduling with the full Sail machine.
+
 Paired-copy permissions (`7a94031`): `linked_pair_failure` checks the
 loaded `Fast.copy` body at offset 142. Given a valid cursor, bounded offsets
 and a nonempty remainder, failure at the loop budget is equivalent to a
@@ -31,8 +44,8 @@ initial register file, `RV32Sail.linked` proves the locally decoded body
 selects generated Sail actions returning success with the same registers
 as the local run before return, including the Lean source result in `a0`.
 `wrong_sail` refutes duplicating `a6` for `a7` via action determinism.
-The strict replay checks both the source and Sail roots. Dispatch and
-return remain local. This fixture is not the deployed signer.
+The strict replay checks both the source and Sail roots. At this revision
+dispatch and return were local. This fixture is not the deployed signer.
 
 RV32 Sail (`b677e48`): lean-native now proves register-state results for
 11 generated arithmetic, logic and shift actions. The register-only
