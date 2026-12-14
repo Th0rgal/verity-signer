@@ -45,8 +45,10 @@ It models the permission change externally, not in the linked code. The
 With `a6f3fdb` it also proves stack allocation, saved-register readback
 and non-frame preservation through `0x156aa`. `a639455` relates compiled
 bounded-pair exits to `Journal.coherent` and rejection to source refusal.
-Next prove `recover`, the length, press and remaining-budget guards,
-then internal call order and protected lifetime. Relate the
+`ad0bc7a` connects `recover`, length, press argument and remaining budget
+to the compiled prefix. Next prove the early-exit message comparison at
+`0x1574a`, binding reads to the pre-call buffer, and the reservation
+readback at `0x15768`. Then establish call order and protected lifetime. Relate the
 freestanding fixed-arena decrement, copy and fill shims to the memory model.
 The pure buffer proof does not establish physical aliasing, stack cleanup
 or immutable transport.

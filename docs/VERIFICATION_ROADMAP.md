@@ -10,6 +10,18 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `lean-native` `ad0bc7a` validates the additional 32 bytes at `0x1571c`
+  in the pinned combined software ELF. `guardRun` composes all four loaded
+  ranges under the same fetch, pointer and stack conditions. `admissionResult`
+  proves the message-check path at `0x1573c` has `a6 = Journal.recover`,
+  coherent inputs, length 36, press word exactly 1 and maximum strictly below
+  340000. Otherwise the PC is `0x156d0` and the Lean application refuses
+  and clears the arena except marker 646. `guardTicket` relates this split
+  to `prepareDemo` with the original `matchesDemo` test still outstanding.
+  No proof of the compiled wipe, message reads, physical SW2 or durable
+  reservation follows. The `--proof` replay checks 17 strict roots, ten
+  guard mutations and 4320 additional Unicorn combinations. A relocated
+  fixture changes all three constants and checks 11 rejection cases.
 - Compiler `a639455` validates the 38-byte bounded-pair branch of the same
   software ELF. `journalRun` uses the real `Journal.coherent` and one loaded
   fetch map from `0x10010`, with pointer, SP and store conditions as below.

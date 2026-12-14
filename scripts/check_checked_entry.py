@@ -16,9 +16,10 @@ ENTRY, SIZE = 0x10010, 42
 TARGET, TARGET_SIZE = 0x1568e, 16034
 PROLOGUE = 28
 PAIR_SIZE = 38
+GUARD, GUARD_SIZE = 0x1571c, 32
 MODULES = ('LeanNative.Semantics.RV32RoleGuard', 'LeanNative.Semantics.RV32ShiftTail',
            'LeanNative.Semantics.RV32CompressedSave', 'LeanNative.Semantics.RV32BoundedPair',
-           'LeanNative.Proofs.AxiomCone')
+           'LeanNative.Semantics.RV32MaxGuard', 'LeanNative.Proofs.AxiomCone')
 
 
 def extract(image):
@@ -56,12 +57,13 @@ def extract(image):
     if entry[40:] != b'\x00\x00':
         raise ValueError('expected 42-byte checked_entry with 0000 rejection at +40')
     pair = target + PROLOGUE
-    return entry, image[target:pair], image[pair:pair + PAIR_SIZE]
+    guard = target + GUARD - TARGET
+    return entry, image[target:pair], image[pair:pair + PAIR_SIZE], image[guard:guard + GUARD_SIZE]
 
 
 def replay(elf):
     image = elf.read_bytes()
-    entry, prologue, pair = extract(image)
+    entry, prologue, pair, guard = extract(image)
     proof = [*(f'import {module}' for module in MODULES),
              'import Spec.Fast.CheckedCleanup', 'namespace LeanKey.CheckedEntry',
              f'def entryPC : UInt32 := 0x{ENTRY:x}',
@@ -69,6 +71,7 @@ def replay(elf):
              'def entryBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in entry) + ']',
              'def prologueBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in prologue) + ']',
              'def pairBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in pair) + ']',
+             'def guardBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in guard) + ']',
              (ROOT / 'verification/CheckedEntry.lean.in').read_text(),
              'end LeanKey.CheckedEntry',
              axiom_guard(['LeanKey.CheckedEntry.validEntry', 'LeanKey.CheckedEntry.checkedRun',
@@ -76,7 +79,10 @@ def replay(elf):
                           'LeanKey.CheckedEntry.validFrame', 'LeanKey.CheckedEntry.frameRun',
                           'LeanKey.CheckedEntry.frameWitness', 'LeanKey.CheckedEntry.rejectFrame',
                           'LeanKey.CheckedEntry.validJournal', 'LeanKey.CheckedEntry.journalRun',
-                          'LeanKey.CheckedEntry.rejectJournal', 'LeanKey.CheckedEntry.journalRefusal'])]
+                          'LeanKey.CheckedEntry.rejectJournal', 'LeanKey.CheckedEntry.journalRefusal',
+                          'LeanKey.CheckedEntry.validGuard', 'LeanKey.CheckedEntry.guardRun',
+                          'LeanKey.CheckedEntry.rejectGuard', 'LeanKey.CheckedEntry.guardTicket',
+                          'LeanKey.CheckedEntry.admissionResult'])]
     subprocess.run(['lake', 'build', 'Spec.Fast.CheckedCleanup'], cwd=ROOT, check=True)
     subprocess.run(['lake', 'build', *MODULES], cwd=NATIVE, check=True)
     env = dict(os.environ, LEAN_PATH=str(ROOT / '.lake/build/lib/lean'))
@@ -84,7 +90,8 @@ def replay(elf):
                    input='\n'.join(proof), text=True, check=True, env=env)
     if elf.read_bytes() != image:
         raise ValueError('checked_entry ELF changed during checking')
-    print(f'PASS checked_entry: {SIZE} bytes at {ENTRY:#x}, {PROLOGUE + PAIR_SIZE} bytes at {TARGET:#x}, ELF {DIGEST}')
+    print(f'PASS checked_entry: {SIZE} bytes at {ENTRY:#x}, {PROLOGUE + PAIR_SIZE} bytes at {TARGET:#x}, '
+          f'{GUARD_SIZE} bytes at {GUARD:#x}, ELF {DIGEST}')
 
 
 if __name__ == '__main__':

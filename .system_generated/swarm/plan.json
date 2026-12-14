@@ -1,4 +1,6 @@
 {
+  "Gauss-max": "plugins/bao1x/offline/test_journal_branch.py (completed)",
+  "Russell-max": "lean-native Proofs/RV32MaxGuard.lean (completed)",
   "Dewey-pair": "lean-native Proofs/RV32BoundedPair.lean (completed)",
   "Godel-pair": "plugins/bao1x/offline/test_journal_branch.py (completed)",
   "Nash-frame": "lean-native RV32SaveFrame.lean and independent Proofs/RV32CompressedSave.lean (completed)",
