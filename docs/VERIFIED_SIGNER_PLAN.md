@@ -199,7 +199,7 @@ a research target, not a release gate. Report distributions and regressions.
 
 ### E. Compose realistic cryptographic programs (primary research track)
 
-At `f1c5d37`, build `lean-native` and run
+At `475ccac`, build `lean-native` and run
 `bash scripts/check_rv32_sail_words.sh /path/to/Lean_RV32D`
 in lean-native with the model from `receipts/sail/README.md`. The strict
 register relation interprets generated raw effects, not Sail's sequential
@@ -253,10 +253,13 @@ fetches. `76c2955` carries the same nine symbols through plain `mem_read`
 with any MMIO handler. `f1c5d37` gives each symbol a Bare identity-map
 witness through `fetch_bytes`, including the ordered privilege, translation
 and memory responses. The default reference is the pinned declaration,
-not the full Fetch module. Next bind start and granule addresses to actual
-outer PC reads and derive the schedule from Zca and Ziccif. These are
-fixture results, not a proof of the
-installed platform configuration or the deployed signer.
+not the full Fetch module. `475ccac` binds start and granule addresses to
+actual outer PC reads, derives the schedule from Zca and Ziccif and checks
+each linked word through return. The replugged functions also passed a
+direct comparison with the full imported Fetch module. Next unify the C
+profile and compose these independent fetch traces with the execution
+proof. These are fixture results, not a proof of the installed platform
+configuration or the deployed signer.
 
 - [ ] Extend B to typed word operations, constants, joins, argument reshuffling,
   stack separation, spills and reloads, direct calls and checked resource bounds.

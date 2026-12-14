@@ -1,5 +1,25 @@
 # Verification roadmap
 
+Outer instruction fetch (`475ccac`, lean-native #258): `Scheduler.Runs`
+records actual effects paired with dependent replies. Worker `447bd9d1`
+supplied the parameterized scheduler. `Bare.granule` connects its byte
+requests to the complete register prefix and the answer from physical
+memory. `wideTrace` uses seven PC reads and `splitTrace` nine, with the
+original start PC and second granule at PC+2. Both read the same MISA C
+bit twice and the pinned Ziccif query returns true. The split example
+places `33 45 b5 00` at `0x20002` and fetches `0x00b54533`.
+
+All nine `*_fetch_trace` proofs cover the 59 four-byte groups through
+return from nonempty linked symbol images. They prove individual fetches,
+not a chained run: the Machine fixture enables C and the existing RV32IM
+execution proof uses its own profile. The default gate parameterizes the
+unused RVFI handler. A separate 170-job full Fetch build and direct kernel
+comparison of both replugged functions passed. The clean `--full-fetch`
+script replay is pending. Default replay, both ELF regenerations, 691-job
+build and lint passed. The additional fixture-level patched-trigger guard
+suggested by Astra passed on replay. Both reviewers passed `f1c5d37` and
+received `475ccac`. No new hardware evidence or release approval.
+
 Bare instruction translation (`f1c5d37`, lean-native #258): `Bare.transaction`
 composes Astra worker `447bd9d1`'s translation trace with ordered memory
 effects. For aligned 2/4-byte reads in the fixture page, 15 unannotated
