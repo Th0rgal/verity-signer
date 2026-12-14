@@ -325,6 +325,8 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.WordLanes.chiHalf
 #print axioms Spec.Fast.WordLanes.chiLane
 #print axioms Spec.Fast.WordLanes.parityLane
+#print axioms Spec.Fast.WordLanes.rotOneHalf
+#print axioms Spec.Fast.WordLanes.thetaLane
 #print axioms Spec.Fast.ofNat_lt50
 #print axioms Spec.Fast.lane_view
 #print axioms Spec.Fast.lane_view'

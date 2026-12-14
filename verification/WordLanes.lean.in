@@ -3,6 +3,13 @@ open LeanKey.Fast LeanKey.Fast.WordLanes Spec.Fast.WordLanes
 
 theorem checkedChi : Validated imageUsesRVC chiWordPC chiWordBytes 3 chiWord := by rv32_words
 theorem checkedParity : Validated imageUsesRVC parityWordPC parityWordBytes 5 parityWord := by rv32_words
+theorem checkedTheta : Validated imageUsesRVC thetaWordPC thetaWordBytes 4 thetaWord := by rv32_words
+
+theorem thetaExecution : RV32Sail.Bare.Execution thetaWordPC thetaWordBytes
+    (fun regs => thetaWord (regs 10) (regs 11) (regs 12) (regs 13)) :=
+  RV32Sail.Bare.execution checkedTheta (by decide +kernel) (by decide +kernel)
+    (by repeat' first | exact fun _ => rfl | refine ⟨fun _ => rfl, ?_⟩)
+    (by decide +kernel) (by decide +kernel)
 
 theorem chiExecution : RV32Sail.Bare.Execution chiWordPC chiWordBytes
     (fun regs => chiWord (regs 10) (regs 11) (regs 12)) :=
@@ -63,3 +70,19 @@ theorem parityResult (buffer : Buf) (column : UInt32) (bound : column < 5) (uppe
       (half upper (col buffer column bound)) := by
   rw [parityLane buffer column bound upper]
   exact returns parityExecution _ entry
+
+theorem thetaResult (buffer : Buf) (lane : UInt32) (bound : lane < 25) (upper : Bool)
+    (caller : Reg → UInt32) (entry : aligned false (caller 1)) :
+    ReturnsWord thetaWordPC thetaWordBytes (arguments caller (half upper (ld buffer lane (by idx)))
+      (half upper (col buffer ((lane + 4) % 5) (by idx)))
+      (half upper (col buffer ((lane + 1) % 5) (by idx)))
+      (half (!upper) (col buffer ((lane + 1) % 5) (by idx))) (caller 14))
+      (half upper (theta buffer lane bound)) := by
+  rw [thetaLane buffer lane bound upper]
+  exact returns thetaExecution _ entry
+
+theorem rejectLocalRotate : ¬ RV32Sail.Bare.Execution thetaWordPC thetaWordBytes
+    (fun regs => thetaWord (regs 10) (regs 11) (regs 12) (regs 12)) := by
+  intro wrong
+  have same := thetaExecution.agree wrong (arguments (fun _ => 0) 0 0 0 0x80000000 0) rfl
+  exact absurd (show (1 : UInt32) = 0 from same) (by decide)

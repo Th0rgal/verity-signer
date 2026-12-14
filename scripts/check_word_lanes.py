@@ -1,4 +1,4 @@
-"""Rebuild the two RV32IM Keccak limb kernels and check actual signer lane results."""
+"""Rebuild the RV32IM Keccak limb kernels and check actual signer lane results."""
 
 from hashlib import sha256
 import os
@@ -12,8 +12,8 @@ from check_rv32_scalar import fresh_source, generate, source_guard
 
 SOURCE = 'LeanKey/Fast/WordLanes.lean'
 NAMESPACE = 'LeanKey.Fast.WordLanes'
-NAMES = ['chiWord', 'parityWord']
-DIGEST = '50cdba613c69df0f5cae87e7d8cd22504ff5b8a3fdbd35b61aa28b3ec2e6d474'
+NAMES = ['chiWord', 'parityWord', 'thetaWord']
+DIGEST = 'bd4ee2c59c155af5a905c07d8b6bf4a34bdbcbd4c3fb6f0dd26bd72536c9cc1a'
 
 
 def replay(directory):
@@ -33,7 +33,8 @@ def replay(directory):
              (ROOT / 'verification/WordLanes.lean.in').read_text(), 'end LeanKey.CheckedLanes',
              axiom_guard('LeanKey.CheckedLanes.' + name for name in
                          ['checkedChi', 'checkedParity', 'chiExecution', 'parityExecution',
-                          'returns', 'chiResult', 'parityResult']), '''
+                          'returns', 'chiResult', 'parityResult', 'checkedTheta', 'thetaExecution',
+                          'thetaResult', 'rejectLocalRotate']), '''
   let patched := [``LeanRV32D.Functions.legalize_trigger_privilege_modes, ``LeanRV32D.Functions.match_mcontrol6]
   let reached := LeanNative.Proofs.coneViolations (← getEnv) (fun info =>
     if patched.any (·.isPrefixOf info.name) then some "patched trigger" else none) 1000000 roots {} []
@@ -43,7 +44,7 @@ def replay(directory):
     subprocess.run([*lean, '--stdin'], input='\n'.join(proof), text=True, cwd=ROOT, env=env, check=True)
     if elf.read_bytes() != snapshot:
         raise ValueError('Keccak word ELF changed during checking')
-    print(f'Validated both halves of chiF and col: {DIGEST}')
+    print(f'Validated both halves of chiF, col and theta: {DIGEST}')
 
 
 if __name__ == '__main__':

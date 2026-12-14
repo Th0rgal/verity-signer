@@ -33,4 +33,29 @@ theorem parityLane (buffer : Buf) (column : UInt32) (bound : column < 5) (upper 
         (half upper (ld buffer (column + 20) (by idx))) := by
   simp only [col, parityWord, half, UInt64.shiftRight_xor, UInt64.toUInt32_xor]
 
+theorem rotOneHalf (upper : Bool) (value : UInt64) :
+    half upper (rotF value 1) = ((half upper value <<< 1) ||| (half (!upper) value >>> 31)) := by
+  apply UInt32.eq_of_toBitVec_eq
+  apply BitVec.eq_of_getLsbD_eq
+  intro pos bound
+  cases upper <;> simp [rotF, half, BitVec.getLsbD_setWidth, BitVec.getLsbD_shiftLeft,
+    BitVec.getLsbD_ushiftRight, bound]
+  · by_cases zero : pos = 0
+    · simp [zero]
+    · simp [show ¬31 + pos < 32 by omega, BitVec.getLsbD_of_ge value.toBitVec (63 + pos) (by omega)]
+  · rw [BitVec.getLsbD_of_ge value.toBitVec (63 + (32 + pos)) (by omega)]
+    by_cases zero : pos = 0
+    · simp [zero]
+    · simp [zero, show ¬31 + pos < 32 by omega, show 32 + pos < 64 by omega,
+        show 32 + (pos - 1) = 31 + pos by omega]
+
+theorem thetaLane (buffer : Buf) (lane : UInt32) (bound : lane < 25) (upper : Bool) :
+    half upper (theta buffer lane bound) = thetaWord (half upper (ld buffer lane (by idx)))
+      (half upper (col buffer ((lane + 4) % 5) (by idx)))
+      (half upper (col buffer ((lane + 1) % 5) (by idx)))
+      (half (!upper) (col buffer ((lane + 1) % 5) (by idx))) := by
+  have splitHalf (left right : UInt64) : half upper (left ^^^ right) = half upper left ^^^ half upper right := by
+    simp only [half, UInt64.shiftRight_xor, UInt64.toUInt32_xor]
+  rw [theta, splitHalf, splitHalf, rotOneHalf, thetaWord]
+
 end Spec.Fast.WordLanes
