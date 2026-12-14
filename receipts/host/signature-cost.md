@@ -1,5 +1,33 @@
 # Public capture: reference permutation counts
 
+## Host signer phase attribution
+
+Run `python3 -B scripts/measure_signer_phases.py` and
+`python3 -B scripts/test_signer_phases.py -v` with the pinned Lean and
+`leanc` on PATH. The temporary host build instruments the actual `signF`
+sources, not the live binary. It stages the `00..1f` benchmark seed and
+`a0..c3` message, checks the retained tree digest, compares all signature
+bytes to `software.sig` and verifies with pinned Python (829 permutations).
+The separate `80..9f` SW2 receipt is not a timing sample for this trace.
+
+| Signing phase | Permutations |
+| --- | ---: |
+| Randomizer and index search | 659 |
+| FORS | 34,931 |
+| WOTS counter searches | 10,213 |
+| WOTS signature generation | 1,035 |
+| WOTS public-key reconstruction | 35,264 |
+| Merkle parents | 62 |
+| Total | 82,164 |
+
+FORS and WOTS public-key reconstruction account for 70,195 permutations.
+Profile these first on a separately authorized benchmark. If every call
+transfers 50 words in each direction, state traffic is 16,432,800 bytes
+each way. This estimate excludes setup, polling, boot checks and cleanup.
+It is not a measured transfer count, phase duration or speedup.
+
+## Reference implementation
+
 From the project root, without a board:
 
 ```sh
