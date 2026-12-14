@@ -278,6 +278,27 @@ theorem checkFixedReply_iff (request candidate : Buf) (scratch : PublicBuf) (len
   · rename_i denied
     simp [denied]
 
+theorem checkFixedProvisioned_iff (request : Buf) (scratch : PublicBuf) (length pressed : UInt32)
+    (before after : Slots) (wire seed : LeanKey.Bytes) (layout : KeyLayout request (LeanKey.keygen seed 10).2) :
+    checkFixedReply request (signProvisionedF request) scratch length pressed before after wire = true ↔
+      enters request length pressed before after = true ∧
+      LeanKey.sign (LeanKey.keygen seed 10).2 (bytesAt request 500 36) = some wire := by
+  rw [checkFixedReply_iff]
+  have same := checkedProvisioned_exact request length pressed before after seed layout
+  by_cases admitted : enters request length pressed before after = true
+  · rw [checkedProvisioned, ite_eq_left admitted, ite_eq_left admitted] at same
+    rw [and_iff_right admitted, ← same]
+    refine ⟨And.right, fun released => ⟨?_, released⟩⟩
+    have signed := ((releaseCandidate_iff ..).mp released).2.1
+    have clean : at_ (signProvisionedF request) 646 = 0 := by
+      unfold signedBytes at signed
+      split at signed
+      · assumption
+      · contradiction
+    intro pos inside
+    apply signProvisioned_public request clean <;> unfold publicOffset <;> split <;> omega
+  · simp [releaseCandidate_iff, admitted]
+
 theorem prepareVerify_release (request candidate : Buf) (length pressed : UInt32) (before after : Slots) :
     signedBytes (releaseCandidate request (prepareVerify candidate) length pressed before after) =
       signedBytes (releaseCandidate request candidate length pressed before after) := by

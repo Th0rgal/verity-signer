@@ -1,5 +1,5 @@
 import Tests.MutantsReply
-import Spec.Fast.Verify
+import Spec.Fast.FixedRelease
 import Tests.SchemeVectors
 
 namespace Tests.Reply
@@ -38,14 +38,15 @@ def run : IO Unit := do
   let scratch : PublicBuf := ⟨⟨Array.replicate 72 0xa5⟩, by simp [ByteArray.size]⟩
   let captured := capturePublic request scratch
   let prepared := prepareFixed candidate captured
-  unless captured.data == snapshot && Journal.checkFixedReply request candidate scratch 36 1 (0, 0) (1, 0) signature do
+  let fixed := fun buffer => Journal.releaseFixed request buffer scratch 36 1 (0, 0) (1, 0)
+  unless captured.data == snapshot && cleanSuccess (fixed candidate) do
     throw (IO.userError "fixed capture or admitted verification failed")
   unless snapshot.data.toList == publicKey ++ message do
     throw (IO.userError "public snapshot layout changed")
   for index in [0:72] do
     let offset := (publicOffset index).toUInt32
     let altered := store candidate offset (load candidate offset ^^^ 1)
-    unless cleanRefusal (prepareFixed altered captured) do
+    unless cleanRefusal (fixed altered) do
       throw (IO.userError s!"public byte {index} substitution did not wipe")
   unless cleanRefusal (prepareBound candidate (snapshot.extract 0 71)) &&
       cleanRefusal (prepareBound candidate (snapshot.push 0)) do
@@ -61,11 +62,11 @@ def run : IO Unit := do
   let zeroed := wipeLoop candidate 23000 28646
   unless replySize (unchecked zeroed) == 5646 && cleanRefusal (release (prepareVerify zeroed)) do
     throw (IO.userError "all-zero signature was not distinguished from skipped verification")
-  unless replySize changed == 5646 && replySize (unchecked changed) == 5646 && cleanRefusal (release changed) do
+  unless replySize changed == 5646 && replySize (unchecked changed) == 5646 && cleanRefusal (fixed changed) do
     throw (IO.userError "full-length verification bypass was not distinguished")
-  unless cleanRefusal (release (store candidate 646 1)) &&
-      cleanRefusal (Journal.releaseCandidate request candidate 36 0 (0, 0) (1, 0)) &&
-      cleanRefusal (Journal.releaseCandidate request candidate 36 1 (0, 0) (0, 0)) do
+  unless cleanRefusal (fixed (store candidate 646 1)) &&
+      cleanRefusal (Journal.releaseFixed request candidate scratch 36 0 (0, 0) (1, 0)) &&
+      cleanRefusal (Journal.releaseFixed request candidate scratch 36 1 (0, 0) (0, 0)) do
     throw (IO.userError "bad status, missing press or unchanged journal did not wipe")
   IO.println "PASS public reply, preparation, zeroed and altered signatures, cleanup, status, press and journal"
 

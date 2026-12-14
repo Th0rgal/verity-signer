@@ -1,4 +1,4 @@
-import Spec.Fast.Verify
+import Spec.Fast.FixedRelease
 
 namespace Tests.MutantsReply
 
@@ -87,5 +87,26 @@ theorem reject_staleSnapshot : ¬ CaptureRequired (fun _ scratch => scratch) := 
   rw [store_at _ _ _ (by decide), store_at _ _ _ (by decide), ite_eq_left (by decide),
     ite_eq_left (by decide)] at different
   exact (by decide : (0xc2 : UInt8) ≠ 0xc3) different
+
+def PressRequired (release : Buf → Buf → PublicBuf → UInt32 → UInt32 → Journal.Slots → Journal.Slots → Buf) : Prop :=
+  ∀ request candidate scratch length before after,
+    signedBytes (release request candidate scratch length 0 before after) = none
+
+theorem press_required : PressRequired Journal.releaseFixed := by
+  intro request candidate scratch length before after
+  have denied : Journal.enters request length 0 before after = false := by
+    simp [Journal.enters, prepareDemo, demoTicket]
+  simp [Journal.releaseFixed, denied, signedBytes, refuse_at candidate 646 (by decide)]
+
+theorem reject_uncheckedCandidate : ¬ PressRequired (fun _ candidate _ _ _ _ _ => sealReply candidate) := by
+  intro safe
+  let blank : Buf := ⟨⟨Array.replicate arena 0xa5⟩, by simp [ByteArray.size]⟩
+  let candidate := store blank 646 0
+  let scratch : PublicBuf := ⟨publicSnapshot blank, by simp [publicSnapshot, ByteArray.size]⟩
+  have clean : at_ candidate 646 = 0 := by rw [store_at _ _ _ (by decide)]; rfl
+  have refused := safe blank candidate scratch 36 (0, 0) (1, 0)
+  have result := checked_reply candidate
+  rw [flag_read, ite_eq_right (fun bad => bad clean), refused, signedBytes, ite_eq_left clean] at result
+  exact Bool.false_ne_true (congrArg Option.isSome result)
 
 end Tests.MutantsReply
