@@ -22,6 +22,11 @@ of candidate writes, verify before sealing, and prove that the transmitted
 bytes cannot change after verification. Do not retain a second secret arena
 to implement the logical snapshot. Do not infer firmware coverage from
 isolated kernels.
+`dbafb88` closes the successful signer frame and checked sealing at source
+level. Use `Journal.finishFixed_exact` as the observable contract for the
+bounded implementation, retaining `releaseFixed_refusal` for arbitrary
+candidates. A pure expression referencing the pre-call buffer is not proof
+that native code captures the snapshot before overwriting that buffer.
 Keep `reply-kat` as the positive and negative host baseline when replacing
 the list verifier. Repeat its full-size corruption and cleanup controls on
 the bounded implementation before considering a firmware release gate.

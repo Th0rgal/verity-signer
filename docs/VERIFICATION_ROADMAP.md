@@ -10,6 +10,28 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `dbafb88`: for arbitrary request arenas, successful `signProvisionedF`
+  preserves every byte in `[400,536)`. This includes the public seed, root
+  and message needed for `checkFixedProvisioned_iff`. It is not a claim of
+  erasure. `releaseFixed` checks the prepared signature before sealing.
+  `releaseFixed_iff`, `releaseFixed_cleanup` and `releaseFixed_refusal` cover
+  arbitrary candidates. Denial wipes the returned candidate arena except
+  the status marker. The missing-press mutant is kernel-refuted.
+  `finishFixed_exact` connects admission and a valid restored standard key
+  layout to the optional reference signature, without a public-field equality
+  premise. This pure source model still uses lists and does not change the demo.
+  Lean 4.36 default build passed 172 jobs, strict audit 589 declarations,
+  native `reply-kat` passed, and the linked capture replay stayed green.
+- `7e003bd`: `bash plugins/bao1x/offline/snapshot_guard.sh` with the same
+  Unicorn environment checked eight legal reads/writes and twelve traps
+  before data access on a standalone build of the two-buffer shim. This is
+  not a guard proof. All twelve phase tests passed including equal-total
+  relabels and count-preserving sponge changes against the ordered trace.
+- Astra `f8ad3fab` event 93 confirmed the earlier phase-label fix through
+  `a298894`. Astra `03556b2c` event 470 independently rebuilt the pinned
+  capture image, replayed the five proof roots and decoded all 72 pairs
+  at `b2167e8` / `d9da22f`. Neither review covers `dbafb88`.
+
 - `24a37bc` and upstream `d9da22f`: from the sibling `lean-native` checkout
   build `lake build LeanNative.Semantics.RV32Gather LeanNative.Proofs.AxiomAudit LeanNative.Tests.AxiomConeTests lean-native`.
   From the signer run `bash plugins/bao1x/offline/prepare_fixed.sh --proof`
