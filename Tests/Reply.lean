@@ -1,0 +1,50 @@
+import Tests.MutantsReply
+import Tests.SchemeVectors
+
+namespace Tests.Reply
+
+open LeanKey.Fast Spec.Fast Tests.SchemeVectors Tests.MutantsReply
+
+def stage (s : Buf) (offset : Nat) (bytes : LeanKey.Bytes) : Buf :=
+  bytes.zipIdx.foldl (fun buffer pair => store buffer (offset + pair.2).toUInt32 pair.1) s
+
+def request : Buf :=
+  let scratch : Buf := ⟨⟨Array.replicate arena 0xa5⟩, by simp [ByteArray.size]⟩
+  stage (stage (stage scratch 432 (publicKey.take 18)) 482 (publicKey.drop 18)) 500 message
+
+def candidate : Buf := stage (store request 646 0) 23000 signature
+
+def unchecked (s : Buf) : Buf :=
+  if Journal.enters request 36 1 (0, 0) (1, 0) && skipVerify publicKey message (bytesAt s 23000 5646) s then sealReply s
+  else refuseDemo s
+
+def unsealed (s : Buf) : Buf :=
+  if Journal.enters request 36 1 (0, 0) (1, 0) && checkReply publicKey message (bytesAt s 23000 5646) s
+  then skipCleanup s else refuseDemo s
+
+def cleanSuccess (s : Buf) : Bool :=
+  replySize s == 5646 && signedBytes s == some signature &&
+    (List.range arena).all fun pos => (23000 ≤ pos && pos < 28646) || at_ s pos == 0
+
+def cleanRefusal (s : Buf) : Bool :=
+  replySize s == 0 && (List.range arena).all fun pos => at_ s pos == (if pos = 646 then 1 else 0)
+
+def run : IO Unit := do
+  let release := fun buffer => Journal.releaseCandidate request buffer 36 1 (0, 0) (1, 0)
+  unless signature.length == 5646 && cleanSuccess (release candidate) do
+    throw (IO.userError "valid fixture did not release exactly the signature and clear all other bytes")
+  let leaky := unsealed candidate
+  unless signedBytes leaky == some signature && at_ leaky 400 == 0xa5 && !cleanSuccess leaky do
+    throw (IO.userError "success cleanup mutant was not distinguished")
+  let changed := store candidate 28645 (load candidate 28645 ^^^ 1)
+  unless replySize changed == 5646 && replySize (unchecked changed) == 5646 && cleanRefusal (release changed) do
+    throw (IO.userError "full-length verification bypass was not distinguished")
+  unless cleanRefusal (release (store candidate 646 1)) &&
+      cleanRefusal (Journal.releaseCandidate request candidate 36 0 (0, 0) (1, 0)) &&
+      cleanRefusal (Journal.releaseCandidate request candidate 36 1 (0, 0) (0, 0)) do
+    throw (IO.userError "bad status, missing press or unchanged journal did not wipe")
+  IO.println "PASS public reply, verification and cleanup mutants, status, press and journal controls"
+
+end Tests.Reply
+
+def main : IO Unit := Tests.Reply.run

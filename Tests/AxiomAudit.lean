@@ -25,6 +25,7 @@ import Tests.Protocol
 import Tests.Mutants
 import Tests.MutantsWallet
 import Tests.MutantsEmission
+import Tests.MutantsReply
 import Tests.SelfTest
 import LeanKey.Fast.Lanes
 import LeanKey.Fast.Permute
@@ -289,6 +290,10 @@ import LeanKey.Fast.Signer
 #print axioms LeanKey.Tests.MutantsEmission.refute_L1_resetReleases
 #print axioms LeanKey.Tests.MutantsEmission.refute_L2_reprovision
 #print axioms LeanKey.Tests.MutantsEmission.refute_seal_on_error
+#print axioms Tests.MutantsReply.verification_required
+#print axioms Tests.MutantsReply.cleanup_required
+#print axioms Tests.MutantsReply.reject_skipVerify
+#print axioms Tests.MutantsReply.reject_skipCleanup
 #print axioms LeanKey.Tests.SelfTest.flagOf_fail
 #print axioms LeanKey.Tests.SelfTest.flagOf_pass
 #print axioms LeanKey.Fast.size_uset
