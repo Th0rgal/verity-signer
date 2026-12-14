@@ -24,6 +24,7 @@ lean_lib «Spec» where
     `Spec.Fast.Path, `Spec.Fast.Tree, `Spec.Fast.Root, `Spec.Fast.Fors, `Spec.Fast.Opening,
     `Spec.Fast.Layers, `Spec.Fast.Sign, `Spec.Fast.Provision, `Spec.Fast.Reply, `Spec.Fast.Journal,
     `Spec.Fast.Device, `Spec.Fast.Dispatch, `Spec.Fast.WordLanes, `Spec.Fast.Verify, `Spec.Fast.FixedRelease,
+    `Spec.Fast.CheckedCleanup,
     `Spec.Fast.VerifyDigest, `Spec.Fast.VerifyForsIndex, `Spec.Fast.VerifyFors,
     `Spec.Fast.VerifyDigits, `Spec.Fast.VerifyWots, `Spec.Fast.VerifyPath, `Spec.Fast.VerifyLayers]
   precompileModules := false

@@ -116,8 +116,9 @@ signatures. `verifyFull_exact` now covers the entire bounded cryptographic
 verifier, including the three WOTS+C checks, 5/5/18 Merkle paths and final
 root comparison. `completeCheckedF` now captures the request, signs and
 seals the post-verification arena. Lean proves exact returned bytes and
-cleanup; offline RV32 replay covers the seal stage only. Next enforce
-capture order and protected storage in firmware. The demo has not
+cleanup. The combined software RV32 replay now checks that the snapshot
+is complete before the first arena write and then protects it in the
+emulator. Next enforce that transition in firmware. The demo has not
 changed. See the [verification ledger](VERIFICATION_ROADMAP.md) for the
 distinction between the pinned verifier and the constructive upstream PR.
 
@@ -208,6 +209,8 @@ fixture and check the independent verification and cleanup obligations:
 ```sh
 lake build reply-kat && .lake/build/bin/reply-kat
 python3 -B scripts/axiom_audit.py --check
+bash plugins/bao1x/offline/checked_provision.sh
+python3 -B scripts/test_frame_policy.py
 ```
 
 From `lean-native` with the pinned toolchain and generated model, run:

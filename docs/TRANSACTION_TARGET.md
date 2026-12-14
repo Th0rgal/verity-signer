@@ -115,6 +115,12 @@ The synthetic signer-size case keeps the 64-byte claim and encodes the
 elided length as `0x1632` (5,682). Its dummy signature is not valid. These
 checks exercise hash construction only, not a transaction validity predicate.
 
+`python3 -B scripts/test_frame_policy.py` adds six synthetic boundary tests.
+They compare identical 5,746-byte payloads in proof and call frames, check
+the retained 64-byte claim and encoded proof length, and vary the chain,
+nonce, sender, fees, targets, value, frame order and mode. They exercise
+the local hash implementation, not an independent account state transition.
+
 ### Next offline gates, not run
 
 1. With dependencies already cached at the PR pins, run `GOPROXY=off GOTOOLCHAIN=local go test ./core/vm -run '^TestLeanSphincsVerifier$' -count=1`

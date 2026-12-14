@@ -1,4 +1,7 @@
 {
+  "Boole": "plugins/bao1x/offline/checked_provision.py (completed)",
+  "Gauss": "Spec/Fast/CheckedCleanup.lean (completed)",
+  "Nash": "scripts/test_frame_policy.py (completed)",
   "Aquinas-gather": "lean-native new RV32Gather denied-access module (completed)",
   "Dalton-transfers": "scripts/measure_sce_transfers.py and scripts/test_sce_transfers.py (completed)",
   "Sagan-seal": "plugins/bao1x/offline/verify_seal.{sh,py}, full arena replay (completed)",

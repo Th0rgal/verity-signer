@@ -10,6 +10,30 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `Spec/Fast/CheckedCleanup.lean` proves the complete entry's returned
+  arena byte by byte for any layout: success retains only the 5,646-byte
+  wire; refusal, including denied admission, returns size zero and only
+  byte 646 set to one. Lean 4.36 build passed 206 jobs, strict audit 649
+  declarations. Carbon event 3856 and Astra event 226 independently passed
+  `ee24bfc`, not this new combined image or the external upstream builds.
+- `bash plugins/bao1x/offline/checked_provision.sh` with `UNICORN_PYTHON`
+  and compiler `5e870e3` regenerates the public `80..9f` host fixture and
+  emulates the combined software `completeCheckedF` via `checked_entry`.
+  ELF `d9c679a7834ed470f403f1a3d94a9a56f99af5a6af3b9f4328d28ded7b8b21ad`,
+  flat `1b9d3e64b56a9921a035a3b8ac9831d11c1b1b355eaa728f2207cfeddc6f3869`.
+  Text 38,478 bytes, static frame sum 1,184, observed stack span 672.
+  Five pointer traps left both buffers unchanged. Eight admission controls
+  and 36 message mutations refused. With simulated final reservation 340000,
+  the clean run matched the SW2 KAT and Python. Changing byte 28645 at the
+  first verifier layer after checking the whole candidate caused exact
+  refusal. Both outcomes checked the full arena and snapshot page. Copy and
+  fill helpers passed region and bounds controls. The decrement shim accepts
+  only the static snapshot. No allocator symbols or relocations.
+  Unicorn checked the snapshot before allowing the first arena write and
+  made its page read-only at that point. This is external enforcement, not
+  firmware protection. The uninstrumented success also matched. No claim
+  about later faults, stack erasure, unverified retained-key integrity,
+  real journal durability, ELF loading, SCE timing or transaction support.
 - `lean-native` `5e870e3` proves failure iff a required gather access is
   denied. `first_denied` locates the last successful machine state, including
   a successful load before a denied store, exact copied prefix, unchanged

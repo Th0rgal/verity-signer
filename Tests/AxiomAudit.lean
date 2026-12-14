@@ -70,6 +70,7 @@ import Spec.Fast.VerifyPath
 import Spec.Fast.VerifyLayers
 import Spec.Fast.VerifySeal
 import Spec.Fast.FixedRelease
+import Spec.Fast.CheckedCleanup
 import Spec.Fast.Inputs
 import Spec.Fast.Journal
 import Spec.Fast.Device
@@ -675,6 +676,10 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.Journal.finishFixed_exact
 #print axioms Spec.Fast.Journal.completeChecked_refines
 #print axioms Spec.Fast.Journal.completeChecked_exact
+#print axioms Spec.Fast.Journal.completeChecked_cleanup
+#print axioms Spec.Fast.Journal.completeChecked_success
+#print axioms Spec.Fast.Journal.completeChecked_refusal
+#print axioms Spec.Fast.Journal.completeChecked_denied
 #print axioms Spec.Fast.context_writes
 #print axioms Spec.Fast.Writes.extend
 #print axioms Spec.Fast.randomizer_input

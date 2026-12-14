@@ -39,7 +39,9 @@ arbitrary arenas, including refusal on nonzero status. `verifySeal_exact`
 relates the entire post-verification sealed or refused buffer to that
 decision. `completeCheckedF` composes admission, snapshot, signing,
 preparation and sealing without calling the Boolean verifier separately.
-Next validate the combined entry point, including call order. Relate the
+`checked_provision.sh` now runs the combined software entry under Unicorn.
+It models the permission change externally, not in the linked code. Prove
+the entry guard, call order and protected lifetime next. Relate the
 freestanding fixed-arena decrement, copy and fill shims to the memory model.
 The pure buffer proof does not establish physical aliasing, stack cleanup
 or immutable transport.
