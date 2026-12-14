@@ -85,9 +85,10 @@ all memory outside the 128-byte frame unchanged. `a639455` connects both
 compiled journal exits to `Journal.coherent` for all input pairs. Passing
 this check is not authorization. `ad0bc7a` also checks the recovered maximum,
 length, press argument and strict exhaustion bound. These are input words,
-not evidence of an SW2 edge or durable storage. Next connect the 36-byte
-message loop and reservation readback, and follow rejection through the
-machine wipe and return. This is not Sail execution.
+not evidence of an SW2 edge or durable storage. `bd82662` connects the
+36-byte message loop to the pre-call request and `prepareDemo`, including
+the proposed ticket range. Next connect reservation readback and follow
+rejection through the machine wipe and return. This is not Sail execution.
 
 Signer `24a37bc` with `lean-native` `d9da22f` validates the linked
 576-byte gather inside `capturePublic` against the actual Lean result.

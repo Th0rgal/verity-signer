@@ -10,6 +10,24 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `bd82662` validates initialization and an early-exit affine byte loop.
+  `verification/CheckedMessage.lean.in` composes the six loaded slices of
+  the same software ELF, from entry to rejection (`0x156d0`) or reservation
+  check (`0x15768`). `messageRun` relates the exit and recovered register
+  to `prepareDemo` on the original request. A mismatch or failed scalar
+  guard gives zero; reaching readback proposes `recover + 1` in 1..340000.
+  Inputs require readable bytes at `0x401f4..0x40217` equal to request
+  offsets 500..535 and initial SP at most `0x40000`, in addition to the
+  frame conditions. The spill proof preserves those bytes. The local model
+  separates fetch and data; this is not physical code protection or a
+  durable reservation. The loop preserves memory and registers `a2..a6`.
+  `checked_provision.sh --proof` checks 21 strict roots, 11 new mutations
+  and a separate Unicorn read trace for success and each first mismatch
+  (no writes during comparison). The trace is not a formal timing claim.
+  The compiler fixture changes displacement, bias and addresses.
+- Carbon event 4543 and Astra event 301 independently passed entry and
+  frame scope `1e356c4` / `a6f3fdb`. Their stack-placement warning motivates
+  the explicit bound above. Neither review covered the later branches.
 - `lean-native` `ad0bc7a` validates the additional 32 bytes at `0x1571c`
   in the pinned combined software ELF. `guardRun` composes all four loaded
   ranges under the same fetch, pointer and stack conditions. `admissionResult`

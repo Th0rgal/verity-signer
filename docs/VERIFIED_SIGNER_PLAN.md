@@ -46,9 +46,10 @@ With `a6f3fdb` it also proves stack allocation, saved-register readback
 and non-frame preservation through `0x156aa`. `a639455` relates compiled
 bounded-pair exits to `Journal.coherent` and rejection to source refusal.
 `ad0bc7a` connects `recover`, length, press argument and remaining budget
-to the compiled prefix. Next prove the early-exit message comparison at
-`0x1574a`, binding reads to the pre-call buffer, and the reservation
-readback at `0x15768`. Then establish call order and protected lifetime. Relate the
+to the compiled prefix. `bd82662` proves the early-exit comparison at
+`0x1574a` under a readable pre-call message mapping and stack bound.
+Next connect the readback branch at `0x15768` to `Journal.acknowledge`,
+then establish call order and protected lifetime. Relate the
 freestanding fixed-arena decrement, copy and fill shims to the memory model.
 The pure buffer proof does not establish physical aliasing, stack cleanup
 or immutable transport.
