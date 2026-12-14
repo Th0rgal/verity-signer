@@ -1,4 +1,5 @@
 import Tests.MutantsReply
+import Spec.Fast.Verify
 import Tests.SchemeVectors
 
 namespace Tests.Reply
@@ -33,17 +34,25 @@ def run : IO Unit := do
   let release := fun buffer => Journal.releaseCandidate request buffer 36 1 (0, 0) (1, 0)
   unless signature.length == 5646 && cleanSuccess (release candidate) do
     throw (IO.userError "valid fixture did not release exactly the signature and clear all other bytes")
+  let prepared := prepareVerify candidate
+  let cleared := (List.range arena).all fun pos =>
+    if verificationInput pos then at_ prepared pos == at_ candidate pos else at_ prepared pos == 0
+  unless cleared && cleanSuccess (release prepared) && cleanRefusal (prepareVerify (store candidate 646 255)) do
+    throw (IO.userError "verification preparation changed retained bytes or failed to wipe scratch")
   let leaky := unsealed candidate
   unless signedBytes leaky == some signature && at_ leaky 400 == 0xa5 && !cleanSuccess leaky do
     throw (IO.userError "success cleanup mutant was not distinguished")
   let changed := store candidate 28645 (load candidate 28645 ^^^ 1)
+  let zeroed := wipeLoop candidate 23000 28646
+  unless replySize (unchecked zeroed) == 5646 && cleanRefusal (release (prepareVerify zeroed)) do
+    throw (IO.userError "all-zero signature was not distinguished from skipped verification")
   unless replySize changed == 5646 && replySize (unchecked changed) == 5646 && cleanRefusal (release changed) do
     throw (IO.userError "full-length verification bypass was not distinguished")
   unless cleanRefusal (release (store candidate 646 1)) &&
       cleanRefusal (Journal.releaseCandidate request candidate 36 0 (0, 0) (1, 0)) &&
       cleanRefusal (Journal.releaseCandidate request candidate 36 1 (0, 0) (0, 0)) do
     throw (IO.userError "bad status, missing press or unchanged journal did not wipe")
-  IO.println "PASS public reply, verification and cleanup mutants, status, press and journal controls"
+  IO.println "PASS public reply, preparation, zeroed and altered signatures, cleanup, status, press and journal"
 
 end Tests.Reply
 

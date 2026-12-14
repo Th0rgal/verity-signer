@@ -59,6 +59,7 @@ import Spec.Fast.Layers
 import Spec.Fast.Sign
 import Spec.Fast.Provision
 import Spec.Fast.Reply
+import Spec.Fast.Verify
 import Spec.Fast.Inputs
 import Spec.Fast.Journal
 import Spec.Fast.Device
@@ -588,6 +589,12 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.Journal.releaseCandidate_cleanup
 #print axioms Spec.Fast.Journal.checkedProvisioned_exact
 #print axioms Spec.Fast.Journal.checkedProvisioned_agrees
+#print axioms Spec.Fast.prepareVerify_at
+#print axioms Spec.Fast.prepareVerify_region
+#print axioms Spec.Fast.prepareVerify_signed
+#print axioms Spec.Fast.prepareVerify_check
+#print axioms Spec.Fast.prepareVerify_inputs
+#print axioms Spec.Fast.Journal.prepareVerify_release
 #print axioms Spec.Fast.context_writes
 #print axioms Spec.Fast.Writes.extend
 #print axioms Spec.Fast.randomizer_input
