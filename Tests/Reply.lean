@@ -1,5 +1,6 @@
 import Tests.MutantsReply
 import Spec.Fast.FixedRelease
+import LeanKey.Fast.VerifySeal
 import Tests.SchemeVectors
 
 namespace Tests.Reply
@@ -44,6 +45,9 @@ def run : IO Unit := do
   if checkDigestReply (bytesAt alteredR 23000 5646) alteredR then
     throw (IO.userError "arena digest accepted a changed serialized randomizer")
   let alteredPath := store prepared 26185 (load prepared 26185 ^^^ 1)
+  unless cleanSuccess (verifySealF prepared) && cleanRefusal (verifySealF alteredPath) &&
+      cleanRefusal (verifySealF (store prepared 646 255)) do
+    throw (IO.userError "post-verification seal or refusal left incorrect arena bytes")
   if checkDigestReply (bytesAt alteredPath 23000 5646) alteredPath then
     throw (IO.userError "arena FORS accepted a changed final authentication node")
   for offset in [26186, 26838, 26928, 27580, 27670, 28322, 28645] do

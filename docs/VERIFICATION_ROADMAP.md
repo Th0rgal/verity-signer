@@ -10,13 +10,32 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `verifyArena_frame` preserves every byte from offset 23000 onward.
+  `verifySeal_exact` proves whole-buffer equality after sealing the final
+  verifier state, not a second copy of the input. Nonzero entry status
+  refuses before hashing. The stale-reply mutant fails `FailureWipe`.
+  `completeChecked_refines` relates the new, undeployed `completeCheckedF`
+  entry to `finishFixed`. With valid key layout, `checked_sign_upstream`
+  gives the exact optional signature on the pre-call message at `a6d1db6`.
+  `checked_release_upstream` requires no key layout for successful release
+  but uses the constructive verifier at `fea4f667`. Both use the forward
+  permutation contract. Both upstream checks passed, as did Lean 4.36
+  (204 jobs), the 645-declaration strict audit and `reply-kat`.
+- `bash plugins/bao1x/offline/verify_seal.sh` checks the standalone seal
+  stage. ELF `86c5a223b0c3823684e2e5fdff7a486fc7e092bad4e5d6b7f4421ea8d32fa678`,
+  flat `bd337deb3a7cd113ba0e0501aa7af3bd8276fa4fbc057a48bbdfe4cfff286055`.
+  Text 10,920 bytes, static frame sum 384, watermark 376. Two scratch
+  variants of one valid vector, 15 one-bit changes and 255 prior failures
+  matched Python, the returned pointer and all 65,536 bytes. No allocator
+  or decrement symbol. This is flat-image emulation with copy/fill shims,
+  not a memory proof, stack scrub, combined signing run or hardware timing.
 - `verifyFull_exact` in `Spec/Fast/VerifyDigest.lean` equates the bounded
   verifier to `LeanKey.verify` on the arena key, message and 5,646 signature
   bytes when status is zero, and to false otherwise. `verifyWots_exact`
   covers arbitrary supplied counters and chain values, `verifyPath_exact`
   handles heights through 18, and `verifyLayers_exact` propagates failure
   through the three layers. The first-root-byte omission mutant is refuted.
-  `releasePrepared` now calls `verifyFullF`. Lean 4.36 default build passed
+  At `304153a`, `releasePrepared` called `verifyFullF`. Lean 4.36 default build passed
   198 jobs, strict audit 634 declarations, `reply-kat` passed including
   changed counters and paths. Both `bash scripts/check_upstream.sh` and
   its `--constructive-verifier` variant passed. Only the latter establishes

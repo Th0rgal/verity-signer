@@ -179,4 +179,29 @@ theorem skippedFirstByte_rejected : ¬ RootRequired (fun input => matchRoot inpu
     UInt32.reduceToNat, ite_true, ite_eq_right (by decide : ¬ 610 = 482), zero 482 (by decide)] at first
   contradiction
 
+def FailureWipe (finish : Buf → Buf) : Prop :=
+  ∀ input, at_ input 646 ≠ 0 → ∀ pos, pos < arena →
+    at_ (finish input) pos = if pos = 646 then 1 else 0
+
+theorem failure_wipe : FailureWipe verifySealF := by
+  intro input failed pos inside
+  rw [verifySealF, flag_read, ite_eq_left failed, refuse_at _ _ inside]
+
+theorem staleReply_rejected : ¬ FailureWipe (fun input =>
+    if load input 646 ≠ 0 then input else verifySealF input) := by
+  intro safe
+  let blank : Buf := ⟨⟨Array.replicate arena 0⟩, by simp [ByteArray.size]⟩
+  let input := store (store blank 23000 42) 646 1
+  have failed : at_ input 646 ≠ 0 := by
+    unfold input
+    rw [store_at _ _ _ (by decide), ite_eq_left (by decide)]
+    decide
+  have wiped := safe input failed 23000 (by decide)
+  dsimp only at wiped
+  rw [flag_read, ite_eq_left failed, ite_eq_right (by decide)] at wiped
+  unfold input at wiped
+  rw [store_at _ _ _ (by decide), ite_eq_right (by decide), store_at _ _ _ (by decide),
+    ite_eq_left (by decide)] at wiped
+  exact (by decide : (42 : UInt8) ≠ 0) wiped
+
 end Tests.MutantsReply

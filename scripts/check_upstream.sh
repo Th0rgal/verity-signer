@@ -105,10 +105,7 @@ elif (( $# )); then
     echo 'Usage: check_upstream.sh [--constructive-verifier] [--rv32]' >&2
     exit 2
 fi
-lake build Spec.Fast.Sign Spec.Correct.Lists
-if (( ${#candidate[@]} )); then
-    lake build Spec.Fast.VerifyDigest
-fi
+lake build Spec.Fast.Sign Spec.Correct.Lists Spec.Fast.FixedRelease
 (cd "$upstream" && lake build Scheme.Spec)
 deps=$(cd "$upstream" && lake env printenv LEAN_PATH)
 build=$(mktemp -d)

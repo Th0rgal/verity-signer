@@ -1,18 +1,19 @@
-import Spec.Fast.VerifyDigest
+import Spec.Fast.VerifySeal
+import LeanKey.Fast.CheckedProvision
 
 namespace Spec.Fast.Journal
 
 open LeanKey.Fast
 
 def releasePrepared (prepared : Buf) : Buf :=
-  if verifyFullF prepared then sealReply prepared else refuseDemo prepared
+  verifySealF prepared
 
 theorem releasePrepared_exact (prepared : Buf) :
     releasePrepared prepared = checkedRelease (bytesAt prepared 432 18 ++ bytesAt prepared 482 18)
       (bytesAt prepared 500 36) (bytesAt prepared 23000 5646) prepared := by
   have same := checkDigestReply_exact (bytesAt prepared 23000 5646) prepared
   rw [checkDigestReply, ite_eq_left rfl] at same
-  rw [releasePrepared, same, checkedRelease]
+  rw [releasePrepared, verifySeal_exact, same, checkedRelease]
 
 def releaseFixed (request candidate : Buf) (scratch : PublicBuf) (length pressed : UInt32)
     (before after : Slots) : Buf :=
@@ -93,5 +94,25 @@ theorem finishFixed_exact (request : Buf) (scratch : PublicBuf) (length pressed 
       | none => rfl
       | some wire => exact ((same wire).mp output).symm.trans result
   · simp [signedBytes, refuse_at request 646 (by decide)]
+
+theorem completeChecked_refines (request : Buf) (scratch : PublicBuf) (length pressed : UInt32)
+    (before after : Slots) :
+    completeCheckedF request scratch length pressed before.1 before.2 after.1 after.2 =
+      finishFixed request scratch length pressed before after := by
+  unfold finishFixed releaseFixed
+  split
+  · rename_i yes
+    unfold enters at yes
+    exact ite_eq_left (of_decide_eq_true yes)
+  · rename_i no
+    unfold enters at no
+    exact ite_eq_right (fun test => no (decide_eq_true test))
+
+theorem completeChecked_exact (request : Buf) (scratch : PublicBuf) (length pressed : UInt32)
+    (before after : Slots) (seed : LeanKey.Bytes) (layout : KeyLayout request (LeanKey.keygen seed 10).2) :
+    signedBytes (completeCheckedF request scratch length pressed before.1 before.2 after.1 after.2) =
+      if enters request length pressed before after then
+        LeanKey.sign (LeanKey.keygen seed 10).2 (bytesAt request 500 36) else none := by
+  rw [completeChecked_refines, finishFixed_exact request scratch length pressed before after seed layout]
 
 end Spec.Fast.Journal

@@ -12,7 +12,7 @@ lean_lib «LeanKey» where
     `LeanKey.Fast.Fors, `LeanKey.Fast.Signer, `LeanKey.Fast.Demo, `LeanKey.Fast.Journal, `LeanKey.Fast.Device,
     `LeanKey.Fast.WordLanes, `LeanKey.Fast.Provision, `LeanKey.Fast.Verify, `LeanKey.Fast.VerifyDigest,
     `LeanKey.Fast.VerifyFors, `LeanKey.Fast.VerifyWots, `LeanKey.Fast.VerifyPath, `LeanKey.Fast.VerifyLayers,
-    `LeanKey.Fast.VerifyFull]
+    `LeanKey.Fast.VerifyFull, `LeanKey.Fast.VerifySeal, `LeanKey.Fast.CheckedProvision]
   precompileModules := false
 
 @[default_target]

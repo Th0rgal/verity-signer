@@ -68,6 +68,7 @@ import Spec.Fast.VerifyDigits
 import Spec.Fast.VerifyWots
 import Spec.Fast.VerifyPath
 import Spec.Fast.VerifyLayers
+import Spec.Fast.VerifySeal
 import Spec.Fast.FixedRelease
 import Spec.Fast.Inputs
 import Spec.Fast.Journal
@@ -316,6 +317,8 @@ import LeanKey.Fast.Signer
 #print axioms Tests.MutantsReply.staleDirection_rejected
 #print axioms Tests.MutantsReply.root_required
 #print axioms Tests.MutantsReply.skippedFirstByte_rejected
+#print axioms Tests.MutantsReply.failure_wipe
+#print axioms Tests.MutantsReply.staleReply_rejected
 #print axioms LeanKey.Tests.SelfTest.flagOf_fail
 #print axioms LeanKey.Tests.SelfTest.flagOf_pass
 #print axioms LeanKey.Fast.size_uset
@@ -661,11 +664,17 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.acceptsRoot_exact
 #print axioms Spec.Fast.composeLayers
 #print axioms Spec.Fast.verifyLayers_exact
+#print axioms Spec.Fast.arena_ext
+#print axioms Spec.Fast.verifyArena_frame
+#print axioms Spec.Fast.seal_after_verify
+#print axioms Spec.Fast.verifySeal_exact
 #print axioms Spec.Fast.Journal.releasePrepared_exact
 #print axioms Spec.Fast.Journal.releaseFixed_iff
 #print axioms Spec.Fast.Journal.releaseFixed_cleanup
 #print axioms Spec.Fast.Journal.releaseFixed_refusal
 #print axioms Spec.Fast.Journal.finishFixed_exact
+#print axioms Spec.Fast.Journal.completeChecked_refines
+#print axioms Spec.Fast.Journal.completeChecked_exact
 #print axioms Spec.Fast.context_writes
 #print axioms Spec.Fast.Writes.extend
 #print axioms Spec.Fast.randomizer_input
@@ -710,3 +719,6 @@ import LeanKey.Fast.Signer
 #print axioms LeanKey.Fast.verifyPathF
 #print axioms LeanKey.Fast.verifyLayersF
 #print axioms LeanKey.Fast.verifyFullF
+#print axioms LeanKey.Fast.verifyArenaF
+#print axioms LeanKey.Fast.verifySealF
+#print axioms LeanKey.Fast.completeCheckedF

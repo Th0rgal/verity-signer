@@ -114,9 +114,10 @@ digest from the serialized randomizer and reconstructs all 16 FORS roots
 in the arena. `verifyFors_exact` covers arbitrary openings, not just valid
 signatures. `verifyFull_exact` now covers the entire bounded cryptographic
 verifier, including the three WOTS+C checks, 5/5/18 Merkle paths and final
-root comparison. The release model uses this entry point. Next prove that
-in-place verification preserves the exact bytes subsequently sealed, and
-enforce capture order and protected storage in firmware. The demo has not
+root comparison. `completeCheckedF` now captures the request, signs and
+seals the post-verification arena. Lean proves exact returned bytes and
+cleanup; offline RV32 replay covers the seal stage only. Next enforce
+capture order and protected storage in firmware. The demo has not
 changed. See the [verification ledger](VERIFICATION_ROADMAP.md) for the
 distinction between the pinned verifier and the constructive upstream PR.
 

@@ -1,4 +1,7 @@
 {
+  "Aquinas-gather": "lean-native new RV32Gather denied-access module",
+  "Dalton-transfers": "scripts/measure_sce_transfers.py and scripts/test_sce_transfers.py",
+  "Sagan-seal": "plugins/bao1x/offline/verify_seal.{sh,py}, full arena replay",
   "Sagan-full": "plugins/bao1x/offline/verify_full.{sh,py}, full verifier replay (completed)",
   "Dalton-path": "LeanKey/Fast/VerifyPath.lean and Spec/Fast/VerifyPath.lean, bounded Merkle path (completed)",
   "Aquinas-wots": "Spec/Fast/VerifyDigits.lean, serialized counter digest (completed)",

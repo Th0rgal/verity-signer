@@ -35,11 +35,14 @@ the original public inputs and candidate bytes. Preserve this equivalence
 through deployment. `verifyFullF` now recomputes all 16 FORS openings,
 checks the three serialized WOTS+C counters without signing retries and
 climbs all Merkle paths. `verifyFull_exact` proves the Bool result for
-arbitrary arenas, including refusal on nonzero status. Next expose the
-post-verification state for a single-arena release proof. Relate the
+arbitrary arenas, including refusal on nonzero status. `verifySeal_exact`
+relates the entire post-verification sealed or refused buffer to that
+decision. `completeCheckedF` composes admission, snapshot, signing,
+preparation and sealing without calling the Boolean verifier separately.
+Next validate the combined entry point, including call order. Relate the
 freestanding fixed-arena decrement, copy and fill shims to the memory model.
-`releasePrepared` seals the original prepared value in the pure model, not
-an independently proved in-place post-hash cleanup or transport.
+The pure buffer proof does not establish physical aliasing, stack cleanup
+or immutable transport.
 `prepareVerify` now clears the returned arena outside the verification
 inputs before hashing. `e152e26` establishes original-input binding at source
 for a snapshot of seed, root and message in that order. `39fd408` implements
