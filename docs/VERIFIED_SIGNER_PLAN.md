@@ -42,7 +42,10 @@ preparation and sealing without calling the Boolean verifier separately.
 `checked_provision.sh` now runs the combined software entry under Unicorn.
 It models the permission change externally, not in the linked code. The
 `--proof` replay checks the loaded entry guard and tail call at `795347b`.
-Next prove the internal call order and protected lifetime. Relate the
+With `a6f3fdb` it also proves stack allocation, saved-register readback
+and non-frame preservation through `0x156aa`. Next relate the compiled
+bounded-pair branches to `Journal.coherent`, then prove internal call
+order and protected lifetime. Relate the
 freestanding fixed-arena decrement, copy and fill shims to the memory model.
 The pure buffer proof does not establish physical aliasing, stack cleanup
 or immutable transport.

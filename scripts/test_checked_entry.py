@@ -1,0 +1,77 @@
+"""Offline extraction controls: python3 scripts/test_checked_entry.py chain.elf"""
+
+from hashlib import sha256
+from pathlib import Path
+from struct import pack_into
+import sys
+from unittest.mock import patch
+
+import check_checked_entry as checker
+
+
+ENTRY_OFFSET = 0x1010
+TARGET_OFFSET = 0x668e
+RX_HEADER = 52 + 2 * 32
+TEXT_HEADER = 0x10728 + 40
+SYMTAB = 0xa6c0
+
+
+def mutations(image):
+    def field(offset, value, fmt='<I'):
+        raw = bytearray(image)
+        pack_into(fmt, raw, offset, value)
+        return bytes(raw)
+
+    for offset in (ENTRY_OFFSET, TARGET_OFFSET):
+        yield f'changed code at {offset:#x}', field(offset, image[offset] ^ 1, 'B'), None
+    for delta in (40, 41):
+        yield f'rejection byte +{delta}', field(ENTRY_OFFSET + delta, 1, 'B'), '0000 rejection'
+
+    header = 'expected RV32IMAC'
+    yield 'ELF type', field(16, 3, '<H'), header
+    yield 'machine', field(18, 3, '<H'), header
+    yield 'entry PC', field(24, 0x10012), header
+    yield 'ELF flags', field(36, 0), header
+    yield 'writable text', field(TEXT_HEADER + 8, 7), 'expected executable .text'
+
+    for name, index in [('checked_entry', 943), ('l_LeanKey_Fast_completeCheckedF', 6)]:
+        symbol = SYMTAB + 16 * index
+        for label, delta, mask in [('address', 4, 2), ('size', 8, 1), ('binding', 12, 16),
+                                   ('type', 12, 1), ('visibility', 13, 2), ('section', 14, 3)]:
+            offset = symbol + delta
+            yield f'{name} {label}', field(offset, image[offset] ^ mask, 'B'), f'unexpected {name} placement'
+
+    entry_mapping = 'checked_entry is not file-backed'
+    yield 'shifted text offset', field(TEXT_HEADER + 16, 0x1002), entry_mapping
+    yield 'non-executable load', field(RX_HEADER + 24, 4), entry_mapping
+    yield 'short entry mapping', field(RX_HEADER + 16, 0x10 + 42 - 1), entry_mapping
+    yield ('short target mapping', field(RX_HEADER + 16, 0x568e + 16034 - 1),
+           'l_LeanKey_Fast_completeCheckedF is not file-backed')
+    invalid_load = 'invalid static load range or permissions'
+    yield 'nonidentity load', field(RX_HEADER + 12, 0x11000), invalid_load
+    yield 'writable executable load', field(RX_HEADER + 24, 7), invalid_load
+    yield 'truncated program headers', image[:52 + 6 * 32 - 1], 'invalid program header table'
+    yield 'truncated entry', image[:ENTRY_OFFSET + 41], invalid_load
+    yield 'truncated target', image[:TARGET_OFFSET + 16033], invalid_load
+
+
+def check(image):
+    checker.extract(image)
+    count = 0
+    for label, mutant, reason in mutations(image):
+        expected = reason or 'unexpected checked_entry ELF hash'
+        digest = sha256(mutant).hexdigest() if reason else checker.DIGEST
+        with patch.object(checker, 'DIGEST', digest):
+            try:
+                checker.extract(mutant)
+            except ValueError as error:
+                if expected not in str(error):
+                    raise AssertionError(f'{label}: expected {expected}, got {error}') from error
+            else:
+                raise AssertionError(f'{label}: mutant accepted')
+        count += 1
+    print(f'PASS checked_entry: pinned ELF accepted, {count} mutants rejected')
+
+
+if __name__ == '__main__':
+    check(Path(sys.argv[1]).read_bytes())

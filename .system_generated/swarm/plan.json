@@ -1,4 +1,6 @@
 {
+  "Nash-frame": "lean-native RV32SaveFrame.lean and independent Proofs/RV32CompressedSave.lean (completed)",
+  "Curie-entry": "scripts/test_checked_entry.py (completed)",
   "Lorentz": "lean-native RV32ShiftTail.lean (completed)",
   "Locke": "scripts/check_checked_entry.py (completed)",
   "Boole": "plugins/bao1x/offline/checked_provision.py (completed)",

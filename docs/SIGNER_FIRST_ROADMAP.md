@@ -79,7 +79,10 @@ transaction path disabled pending account, chain and approval decisions.
 `lean-native` `795347b` checks the combined software image's 42-byte
 entry wrapper. Correct buffer roles reach the internal function with all
 six scalar arguments shifted; other pointers stop without a data write.
-This is the local RV32 model, not yet the callee body or Sail execution.
+`a6f3fdb` extends this path through the first 28 callee bytes. The local
+RV32 proof now reaches the journal check with 13 registers saved and
+all memory outside the 128-byte frame unchanged. Next connect both
+compiled branch outcomes to `Journal.coherent`. This is not Sail execution.
 
 Signer `24a37bc` with `lean-native` `d9da22f` validates the linked
 576-byte gather inside `capturePublic` against the actual Lean result.

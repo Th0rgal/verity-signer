@@ -55,6 +55,7 @@ echo 'd9c679a7834ed470f403f1a3d94a9a56f99af5a6af3b9f4328d28ded7b8b21ad  chain.el
 echo '1b9d3e64b56a9921a035a3b8ac9831d11c1b1b355eaa728f2207cfeddc6f3869  chain.bin' | sha256sum --check
 if [[ ${1:-} == --proof ]]; then
     python3 -B "$root/scripts/check_checked_entry.py" "$out/chain.elf"
+    python3 -B "$root/scripts/test_checked_entry.py" "$out/chain.elf"
 fi
 llvm-readelf-18 -r chain.elf > chain.relocations
 grep -q 'There are no relocations' chain.relocations

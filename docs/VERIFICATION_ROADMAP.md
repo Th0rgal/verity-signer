@@ -10,6 +10,23 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `checked_provision.sh --proof` with compiler `a6f3fdb` also extracts the
+  first 28 bytes at `0x1568e`. `frameRun` composes the accepted entry and
+  compressed saves on one fetch map, ending at `0x156aa` after 27 steps.
+  Given aligned SP with room and permitted stores, SP drops by 128,
+  `ra` and `s0..s11` read back exactly, and all bytes outside the frame
+  agree with initial memory. `frameWitness` realizes both mappings and
+  write access with SP `0x30000` and only `[0x2ff80,0x30000)` writable.
+  Without stack placement constraints this does not imply non-aliasing.
+  Eight strict roots include rejection of changed allocation, register,
+  slot and truncated bytes. The offline extractor rejects 30 mutants.
+  Compiler audit and lint passed, including a separate 16-byte frame.
+  The remaining 16,006 callee bytes, physical permissions, restoration,
+  stack erasure and Sail execution are not established.
+- Carbon event 4192 and Astra event 266 independently replayed `359fa40`
+  with `5e870e3`, with no blocking findings in that scope. They do not
+  cover the later entry and frame proofs. Snapshot protection remains
+  external, and the standalone gather proof does not cover this ELF.
 - `bash plugins/bao1x/offline/checked_provision.sh --proof` validates
   the 42 bytes of `checked_entry` in the same `d9c679a7` ELF below.
   `lean-native` `795347b` checks two distinct pointer roles, six compressed
@@ -22,7 +39,7 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
   model a hardware trap handler. Four strict roots include a loaded witness
   and rejection of eight mutants. A separate backward jump fixture tests
   other buffer addresses. Compiler build, cone audit and lint passed.
-  ELF extraction is external; the callee's 16,034 bytes, memory mapping
+  ELF extraction is external; at this revision the callee's 16,034 bytes, memory mapping
   at runtime, Sail correspondence and physical snapshot lifetime remain open.
 - `Spec/Fast/CheckedCleanup.lean` proves the complete entry's returned
   arena byte by byte for any layout: success retains only the 5,646-byte

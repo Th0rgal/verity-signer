@@ -23,3 +23,58 @@ theorem rejectMutant :
     [2, 9, 14, 21, 24, 34, 38, 40].all (fun index =>
       !RV32RoleGuard.checkEntry entryPC (entryBytes.modify index (· ^^^ 1)) 0x40000 0x60000 targetPC) = true := by
   decide +kernel
+
+open RV32CompressedSave RV32Spill
+
+def slots : List Slot :=
+  [⟨1,124⟩, ⟨8,120⟩, ⟨9,116⟩, ⟨18,112⟩, ⟨19,108⟩, ⟨20,104⟩, ⟨21,100⟩,
+   ⟨22,96⟩, ⟨23,92⟩, ⟨24,88⟩, ⟨25,84⟩, ⟨26,80⟩, ⟨27,76⟩]
+
+theorem validFrame : validate targetPC prologueBytes 128 slots = true := by decide +kernel
+
+def frameRegs (regs : Reg → UInt32) :=
+  allocate (RV32ShiftTail.after (RV32RoleGuard.after regs 0x40000 0x60000)) 128
+
+theorem frameRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (regs : Reg → UInt32) (data : Bytes)
+    (readable writable : Writable) (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (room : 128 ≤ (regs 2).toNat) (aligned : (regs 2).toNat % 16 = 0)
+    (access : Permits writable (regs 2 - 128) slots) :
+    let updated := frameRegs regs
+    let saved := slots.foldl (save updated) data
+    RV32Permissions.run fetch readable writable 27 ⟨⟨entryPC, regs⟩, data⟩ =
+      some ⟨⟨0x156aa, updated⟩, saved⟩ ∧
+    (updated 2).toNat + 128 = (regs 2).toNat ∧ (updated 2).toNat % 16 = 0 ∧
+    (∀ addr : UInt32, addr.toNat < (updated 2).toNat ∨ (regs 2).toNat ≤ addr.toNat →
+      saved addr = data addr) ∧
+    ∀ slot ∈ slots, RV32Word.load saved (updated 2 + slot.offset) = regs slot.src := by
+  have ran := checkedRun entry regs data readable writable
+  rw [ite_eq_left roles] at ran
+  obtain ⟨base, align, stores⟩ := RV32CompressedSave.checked_run validFrame body
+    (RV32ShiftTail.after (RV32RoleGuard.after regs 0x40000 0x60000)) data readable writable room aligned access
+  change (frameRegs regs 2).toNat + 128 = (regs 2).toNat at base
+  obtain ⟨outside, reload⟩ := checked_frame validFrame (frameRegs regs) data
+    (by rw [base]; exact Nat.le_of_lt (regs 2).toNat_lt)
+  refine ⟨?_, base, align, ?_, ?_⟩
+  · rw [show 27 = 13 + 14 by rfl, RV32Permissions.run_append ran]
+    exact stores
+  · rw [base] at outside
+    exact outside
+  · intro slot member
+    rw [reload slot member]
+    simp only [slots, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
+def both : Fetch := fun addr => if addr < targetPC then RV32Scalar.image entryPC entryBytes addr
+  else RV32Scalar.image targetPC prologueBytes addr
+
+def stackOnly : Writable := fun addr => decide (0x2ff80 ≤ addr ∧ addr < 0x30000)
+
+theorem frameWitness : Loaded both entryPC entryBytes ∧ Loaded both targetPC prologueBytes ∧
+    Permits stackOnly (0x30000 - 128) slots := by
+  refine ⟨?_, ?_, List.all_eq_true.mp (by decide +kernel)⟩ <;>
+    simp only [entryBytes, prologueBytes, Loaded] <;> decide +kernel
+
+theorem rejectFrame :
+    [0, 2, 3, 26].all (fun index => !validate targetPC (prologueBytes.modify index (· ^^^ 4)) 128 slots) = true ∧
+    validate targetPC (prologueBytes.take 26) 128 slots = false := by decide +kernel
