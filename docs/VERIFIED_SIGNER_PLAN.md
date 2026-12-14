@@ -32,12 +32,12 @@ the list verifier. Repeat its full-size corruption and cleanup controls on
 the bounded implementation before considering a firmware release gate.
 `checkDigestFixed_iff` now binds the arena digest plus list-based suffix to
 the original public inputs and candidate bytes. Preserve this equivalence
-when replacing `verifyLayers`. `verifyFromDigest_exact` now composes all
-16 FORS openings and root compression without secret tree regeneration or
-signing retries. Next read each WOTS+C counter from its serialized layer,
-reject an invalid digit sum, and run each chain from its digit to 15. Do
-not use the signing counter search. Preserve the digest, candidate, status
-and original public inputs through layer verification.
+through deployment. `verifyFullF` now recomputes all 16 FORS openings,
+checks the three serialized WOTS+C counters without signing retries and
+climbs all Merkle paths. `verifyFull_exact` proves the Bool result for
+arbitrary arenas, including refusal on nonzero status. Next expose the
+post-verification state for a single-arena release proof. Relate the
+freestanding fixed-arena decrement, copy and fill shims to the memory model.
 `releasePrepared` seals the original prepared value in the pure model, not
 an independently proved in-place post-hash cleanup or transport.
 `prepareVerify` now clears the returned arena outside the verification

@@ -10,6 +10,35 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `verifyFull_exact` in `Spec/Fast/VerifyDigest.lean` equates the bounded
+  verifier to `LeanKey.verify` on the arena key, message and 5,646 signature
+  bytes when status is zero, and to false otherwise. `verifyWots_exact`
+  covers arbitrary supplied counters and chain values, `verifyPath_exact`
+  handles heights through 18, and `verifyLayers_exact` propagates failure
+  through the three layers. The first-root-byte omission mutant is refuted.
+  `releasePrepared` now calls `verifyFullF`. Lean 4.36 default build passed
+  198 jobs, strict audit 634 declarations, `reply-kat` passed including
+  changed counters and paths. Both `bash scripts/check_upstream.sh` and
+  its `--constructive-verifier` variant passed. Only the latter establishes
+  `verifyFull_upstream` under the forward permutation contract, using
+  `fea4f667` (open upstream PR 100), not the `a6d1db6` pin.
+- `bash plugins/bao1x/offline/verify_full.sh` with `UNICORN_PYTHON` as for
+  preparation: standalone RV32IMAC ELF SHA-256
+  `65b1f6476cd3bfe165ee9343667036395719d250b9b9324c46b2c31f28ca6f1e`,
+  flat `27dbb9bb8f6e016e3d23637ec193d54632fb666e2165759f807db62a9b885a37`.
+  The linked verifier matched Python on the same valid vector with zero
+  and dirty scratch, 15 one-bit changes and 255 nonzero statuses. Public
+  fields and signature were unchanged on success. Text report 11,228 bytes,
+  static frame sum 416 bytes, observed stack watermark 344 bytes. No allocator
+  symbols. The offline shims assume a single static arena, with checked
+  decrement, copy and fill. `verify_wots.sh` separately passed 123 cases
+  (448-byte frame sum, ELF `272c443cd09a67876eb2a744a12cbaa86020e463c777fa8e0fcf93a253b3ee84`).
+  These flat-image replays are not load, stack, compiler or deployment proofs.
+- Astra `f8ad3fab` event 172 and Carbon `c4ab4efa` event 3141 independently
+  passed `f9e2d47` FORS. Carbon flagged unmigrated legacy ELF layouts,
+  including `snapshot_guard.sh`, as a boundary warning. Do not treat their
+  flat replays as globally validated ELF loading. The full verifier uses
+  separate header and text pages. New verifier review remains pending.
 - `Spec/Fast/VerifyFors.lean` proves the ten sibling choices, addresses,
   all 16 roots and final compression agree with `LeanKey.forsPkFromSig`
   for arbitrary arenas and UInt32 tree and leaf values. `verifyFors_exact`

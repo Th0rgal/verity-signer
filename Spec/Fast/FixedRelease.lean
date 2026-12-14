@@ -5,12 +5,14 @@ namespace Spec.Fast.Journal
 open LeanKey.Fast
 
 def releasePrepared (prepared : Buf) : Buf :=
-  if checkDigestReply (bytesAt prepared 23000 5646) prepared then sealReply prepared else refuseDemo prepared
+  if verifyFullF prepared then sealReply prepared else refuseDemo prepared
 
 theorem releasePrepared_exact (prepared : Buf) :
     releasePrepared prepared = checkedRelease (bytesAt prepared 432 18 ++ bytesAt prepared 482 18)
       (bytesAt prepared 500 36) (bytesAt prepared 23000 5646) prepared := by
-  rw [releasePrepared, checkDigestReply_exact, checkedRelease]
+  have same := checkDigestReply_exact (bytesAt prepared 23000 5646) prepared
+  rw [checkDigestReply, ite_eq_left rfl] at same
+  rw [releasePrepared, same, checkedRelease]
 
 def releaseFixed (request candidate : Buf) (scratch : PublicBuf) (length pressed : UInt32)
     (before after : Slots) : Buf :=

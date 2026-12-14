@@ -1,4 +1,8 @@
 {
+  "Sagan-full": "plugins/bao1x/offline/verify_full.{sh,py}, full verifier replay (completed)",
+  "Dalton-path": "LeanKey/Fast/VerifyPath.lean and Spec/Fast/VerifyPath.lean, bounded Merkle path (completed)",
+  "Aquinas-wots": "Spec/Fast/VerifyDigits.lean, serialized counter digest (completed)",
+  "Sagan-wots": "plugins/bao1x/offline/verify_wots.{sh,py}, offline verifier replay (completed)",
   "Curie-fors": "Spec/Fast/VerifyForsIndex.lean, verifier arithmetic (completed)",
   "Mill-fors": "plugins/bao1x/offline/verify_fors.{sh,py}, column and full FORS replay (completed)",
   "Godel-digest": "plugins/bao1x/offline/verify_digest.sh and verify_digest.py, offline emulator only (completed)",

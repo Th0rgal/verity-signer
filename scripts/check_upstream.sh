@@ -106,6 +106,9 @@ elif (( $# )); then
     exit 2
 fi
 lake build Spec.Fast.Sign Spec.Correct.Lists
+if (( ${#candidate[@]} )); then
+    lake build Spec.Fast.VerifyDigest
+fi
 (cd "$upstream" && lake build Scheme.Spec)
 deps=$(cd "$upstream" && lake env printenv LEAN_PATH)
 build=$(mktemp -d)

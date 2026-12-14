@@ -25,15 +25,15 @@ decreasing_by apply chain_dec; assumption
 def chainHeader (pub : Bytes) (layer tree leaf : Nat) : Bytes :=
   pub ++ (be 1 layer ++ be 8 tree ++ be 1 CHAIN ++ be 4 leaf)
 
-theorem chain_slot (s : Buf) (pub : Bytes) (layer tree leaf : Nat) (index stop : UInt32)
+theorem chain_slot (s : Buf) (pub : Bytes) (layer tree leaf : Nat) (index start stop : UInt32)
     (small : index < 36) (width : pub.length = N)
     (header : bytesAt s 700 32 = chainHeader pub layer tree leaf) :
     let slot := 3240 + 18 * index
     let staged := copy (put32 s 732 index) slot 740 18
-    let hashed := chainF wotsRegion (by decide) staged 0 stop
+    let hashed := chainF wotsRegion (by decide) staged start stop
     let result := copy hashed 740 slot 18
     bytesAt result slot.toNat 18 = chain pub layer tree leaf index.toNat
-      (bytesAt s slot.toNat 18) 0 stop.toNat ∧
+      (bytesAt s slot.toNat 18) start.toNat stop.toNat ∧
     ∀ pos, 400 ≤ pos → (pos < 732 ∨ 758 ≤ pos) → (pos < slot.toNat ∨ slot.toNat + 18 ≤ pos) →
       at_ result pos = at_ s pos := by
   let slot := 3240 + 18 * index
@@ -42,7 +42,7 @@ theorem chain_slot (s : Buf) (pub : Bytes) (layer tree leaf : Nat) (index stop :
     simp only [slot, UInt32.toNat_add, UInt32.toNat_mul, UInt32.reduceToNat]; omega
   have fits : slot.toNat + (18 : UInt32).toNat ≤ arena := by unfold arena; simp; omega
   let staged := copy (put32 s 732 index) slot 740 18
-  let hashed := chainF wotsRegion (by decide) staged 0 stop
+  let hashed := chainF wotsRegion (by decide) staged start stop
   have word := put32_writes s 732 index (by decide)
   have stage := copy_spec (put32 s 732 index) slot 740 18 fits (by decide) (.inr (by simp; omega))
   have save := copy_spec hashed 740 slot 18 (by decide) fits (.inl (by simp; omega))
@@ -60,9 +60,9 @@ theorem chain_slot (s : Buf) (pub : Bytes) (layer tree leaf : Nat) (index stop :
   constructor
   · rw [save.bytes]
     exact chainF_spec wotsRegion (by decide) rfl pub _ previous layer tree leaf index.toNat stop.toNat
-      staged 0 stop (by simp) width input
+      staged start stop (Nat.sub_le ..) width input
   · intro pos low scratch outside
-    have frame : Out 736 22 staged hashed := chain_frame wotsRegion (by decide) staged 0 stop
+    have frame : Out 736 22 staged hashed := chain_frame wotsRegion (by decide) staged start stop
     exact (save.frame pos outside).trans ((frame pos low (by omega)).trans
       ((stage.frame pos (by omega)).trans (word.frame pos (by omega))))
 
@@ -106,7 +106,7 @@ theorem wots_chains (s : Buf) (signing : Bool) (pub : Bytes) (layer tree leaf : 
       simp only [slot, UInt32.toNat_add, UInt32.toNat_mul, UInt32.reduceToNat]; omega
     let staged := copy (put32 s 732 index) slot 740 18
     let mid := copy (chainF wotsRegion (by decide) staged 0 stop) 740 slot 18
-    obtain ⟨written, frame⟩ := chain_slot s pub layer tree leaf index stop small width header
+    obtain ⟨written, frame⟩ := chain_slot s pub layer tree leaf index 0 stop small width header
     change ∀ pos, 400 ≤ pos → (pos < 732 ∨ 758 ≤ pos) → (pos < slot.toNat ∨ slot.toNat + 18 ≤ pos) →
       at_ mid pos = at_ s pos at frame
     have length : 18 * (rest.length + 1) = 18 + 18 * rest.length := by omega
@@ -115,7 +115,7 @@ theorem wots_chains (s : Buf) (signing : Bool) (pub : Bytes) (layer tree leaf : 
     obtain ⟨first, tail⟩ := List.cons.inj input
     have saved : bytesAt mid slot.toNat 18 = chain pub layer tree leaf index.toNat start 0
         (stops s signing index.toNat) := by
-      rw [written, count, offset, first]
+      rw [written, count, offset, first, show (0 : UInt32).toNat = 0 by rfl]
     have keep (off len : Nat) (low : 400 ≤ off) (scratch : off + len ≤ 732 ∨ 758 ≤ off)
         (apart : off + len ≤ slot.toNat ∨ slot.toNat + 18 ≤ off) : bytesAt mid off len = bytesAt s off len :=
       bytesAt_congr fun pos left right => frame pos (by omega) (by omega) (by omega)

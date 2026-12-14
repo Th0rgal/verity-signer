@@ -150,4 +150,33 @@ theorem staleDirection_rejected : ¬ ForsOrder (fun selected _ => decide (select
   have wrong := safe 2 1 (by decide) (by decide)
   exact (by decide : ¬ ((2 : UInt32).toNat / 2 ^ (1 : UInt32).toNat % 2 = 0)) (wrong.mp rfl)
 
+def RootRequired (check : Buf → Bool) : Prop :=
+  ∀ input, check input = true → bytesAt input 610 18 = bytesAt input 482 18
+
+theorem root_required : RootRequired (fun input => matchRoot input 0) := by
+  intro input matched
+  exact (matchRoot_exact input).mp matched
+
+theorem skippedFirstByte_rejected : ¬ RootRequired (fun input => matchRoot input 1) := by
+  intro safe
+  let blank : Buf := ⟨⟨Array.replicate arena 0⟩, by simp [ByteArray.size]⟩
+  let input := store blank 610 1
+  have zero (pos : Nat) (inside : pos < arena) : at_ blank pos = 0 := by
+    simp [blank, at_, inside]
+  have partialMatch : matchRoot input 1 = true := by
+    apply (matchRoot_iff ..).mpr
+    intro pos low high
+    simp only [UInt32.reduceToNat] at low
+    unfold input
+    rw [store_at _ _ _ (by decide), store_at _ _ _ (by decide)]
+    simp only [UInt32.reduceToNat, ite_eq_right (by omega : ¬ 610 = 610 + pos),
+      ite_eq_right (by omega : ¬ 610 = 482 + pos)]
+    rw [zero _ (by unfold arena; omega), zero _ (by unfold arena; omega)]
+  have all := (matchRoot_exact input).mpr (safe input partialMatch)
+  have first := (matchRoot_iff input 0).mp all 0 (by decide) (by decide)
+  unfold input at first
+  simp only [Nat.add_zero, store_at _ _ _ (by decide : (610 : UInt32).toNat < arena),
+    UInt32.reduceToNat, ite_true, ite_eq_right (by decide : ¬ 610 = 482), zero 482 (by decide)] at first
+  contradiction
+
 end Tests.MutantsReply

@@ -1,4 +1,5 @@
 import verification.UpstreamDevice
+import Spec.Fast.VerifyDigest
 
 set_option autoImplicit false
 
@@ -37,6 +38,12 @@ theorem simulate_verify (pk message sig : Bytes) :
         generalize verifyLayer _ _ 2 _ _ = third
         cases third <;> rfl
 
+theorem verifyFull_upstream (arena : Buf) :
+    verifyFullF arena = if at_ arena 646 = 0 then
+      simulateQ oracle (leanSphincs.Spec.verify (bytesAt arena 432 18 ++ bytesAt arena 482 18)
+        (bytesAt arena 500 36) (bytesAt arena 23000 5646)) else false := by
+  rw [simulate_verify oracle forward, verifyFull_exact]
+
 open _root_.Spec.Fast.Journal in
 theorem release_verified {arena : Buf} {length pressed : UInt32} {before after : Slots}
     (sent : Released arena length pressed before after) :
@@ -53,4 +60,5 @@ end LeanKey.Upstream
 
 #print axioms leanSphincs.Spec.verify
 #print axioms LeanKey.Upstream.simulate_verify
+#print axioms LeanKey.Upstream.verifyFull_upstream
 #print axioms LeanKey.Upstream.release_verified

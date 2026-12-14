@@ -1,6 +1,8 @@
 import LeanKey.Fast.VerifyDigest
 import Spec.Fast.Verify
 import Spec.Fast.VerifyFors
+import LeanKey.Fast.VerifyFull
+import Spec.Fast.VerifyLayers
 
 namespace Spec.Fast
 
@@ -67,10 +69,18 @@ theorem verifyFromDigest_exact (s : Buf) :
     preserved 26186 742 (by decide) (by decide), preserved 26928 742 (by decide) (by decide),
     preserved 27670 976 (by decide) (by decide)]
 
+theorem verifyFull_staged (s : Buf) (clean : at_ s 646 = 0) :
+    verifyFullF s = verifyFromDigest (verifyDigestF s) := by
+  rw [verifyFullF, flag_read, ite_eq_right (fun bad => bad clean)]
+  have flag := (verifyDigest_frame s 646 (by decide) (.inr (by decide)) (.inl (by decide))).trans clean
+  generalize verifyDigestF s = hashed at flag ⊢
+  let index := indexF hashed
+  have frame := (verifyFors_exact hashed (index >>> 5) (index &&& 31)).2
+  exact verifyLayers_exact _ index (index_bound hashed)
+    ((frame 646 (by decide) (.inr (by decide)) (.inl (by decide)) (.inl (by decide)) (.inl (by decide))).trans flag)
+
 def checkDigestReply (wire : LeanKey.Bytes) (s : Buf) : Bool :=
-  if replySize s = 5646 ∧ wire = bytesAt s 23000 5646 then
-    verifyFromDigest (verifyDigestF s)
-  else false
+  if wire = bytesAt s 23000 5646 then verifyFullF s else false
 
 theorem verifyAfterDigest_frame (s hashed : Buf) (decoded : Nat × List Nat)
     (frame : ∀ pos, 400 ≤ pos → (pos < 536 ∨ 610 ≤ pos) → (pos < 700 ∨ 832 ≤ pos) →
@@ -87,12 +97,21 @@ theorem verifyAfterDigest_frame (s hashed : Buf) (decoded : Nat × List Nat)
     preserved 26186 742 (by decide) (by decide), preserved 26928 742 (by decide) (by decide),
     preserved 27670 976 (by decide) (by decide)]
 
-theorem checkDigestReply_exact (wire : LeanKey.Bytes) (s : Buf) :
-    checkDigestReply wire s = checkReply (bytesAt s 432 18 ++ bytesAt s 482 18) (bytesAt s 500 36) wire s := by
-  simp only [checkDigestReply, checkReply, verifyRegions, List.length_append, bytesAt_length,
+theorem verifyFull_exact (s : Buf) :
+    verifyFullF s = if at_ s 646 = 0 then LeanKey.verify (bytesAt s 432 18 ++ bytesAt s 482 18)
+      (bytesAt s 500 36) (bytesAt s 23000 5646) else false := by
+  by_cases clean : at_ s 646 = 0
+  · rw [ite_eq_left clean, verifyFull_staged s clean, ← verifyRegions_exact]
+    simp only [verifyRegions, List.length_append, bytesAt_length,
     show 18 + 18 = 36 by rfl, ne_eq, not_true_eq_false, or_self, ite_false, LeanKey.N,
     List.take_left' (bytesAt_length s 432 18), List.drop_left' (bytesAt_length s 432 18),
     verifyFromDigest_exact, verifyAfterDigest_frame s _ _ (verifyDigest_frame s), verifyDigest_exact]
+  · rw [verifyFullF, flag_read, ite_eq_left clean, ite_eq_right clean]
+
+theorem checkDigestReply_exact (wire : LeanKey.Bytes) (s : Buf) :
+    checkDigestReply wire s = checkReply (bytesAt s 432 18 ++ bytesAt s 482 18) (bytesAt s 500 36) wire s := by
+  rw [checkDigestReply, verifyFull_exact, checkReply, replySize, flag_read, verifyRegions_exact]
+  by_cases clean : at_ s 646 = 0 <;> simp [clean]
 
 theorem checkDigestFixed_iff (request candidate : Buf) (scratch : PublicBuf) (wire : LeanKey.Bytes) :
     checkDigestReply wire (prepareFixed candidate (capturePublic request scratch)) = true ↔

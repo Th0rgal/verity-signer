@@ -112,10 +112,13 @@ gate verifies before sealing and returns exactly the admitted reference
 signature under a valid key layout. `releasePrepared` now uses the bounded
 digest from the serialized randomizer and reconstructs all 16 FORS roots
 in the arena. `verifyFors_exact` covers arbitrary openings, not just valid
-signatures. The three layer checks still use lists. Next check WOTS+C
-digits from each supplied counter and finish the chains, then reconstruct
-Merkle paths. Capture order and protected storage remain firmware obligations.
-The demo has not changed.
+signatures. `verifyFull_exact` now covers the entire bounded cryptographic
+verifier, including the three WOTS+C checks, 5/5/18 Merkle paths and final
+root comparison. The release model uses this entry point. Next prove that
+in-place verification preserves the exact bytes subsequently sealed, and
+enforce capture order and protected storage in firmware. The demo has not
+changed. See the [verification ledger](VERIFICATION_ROADMAP.md) for the
+distinction between the pinned verifier and the constructive upstream PR.
 
 `8f16d94` extends the demo gate to the provisioned path at source level.
 Arbitrary candidate bytes must verify against the pre-call public key and
@@ -129,7 +132,7 @@ replay. It preserves the candidate's public fields, not their authenticity.
 preparation binds the local verifier to the original key and message.
 `39fd408` proves fixed-buffer capture and preparation and replays both on
 RV32IMAC. The emulator protects the snapshot; deployed memory isolation,
-bounded cryptographic verification and immutable handoff are still open.
+mandatory verification in the device path and immutable handoff remain open.
 The shared byte-access shim does not enforce distinct pointer roles. Prove
 the call site supplies separate buffers before extending the body claim.
 

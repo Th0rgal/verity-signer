@@ -11,7 +11,8 @@ lean_lib «LeanKey» where
     `LeanKey.Fast.Sponge, `LeanKey.Fast.Chain, `LeanKey.Fast.Work, `LeanKey.Fast.Wots,
     `LeanKey.Fast.Fors, `LeanKey.Fast.Signer, `LeanKey.Fast.Demo, `LeanKey.Fast.Journal, `LeanKey.Fast.Device,
     `LeanKey.Fast.WordLanes, `LeanKey.Fast.Provision, `LeanKey.Fast.Verify, `LeanKey.Fast.VerifyDigest,
-    `LeanKey.Fast.VerifyFors]
+    `LeanKey.Fast.VerifyFors, `LeanKey.Fast.VerifyWots, `LeanKey.Fast.VerifyPath, `LeanKey.Fast.VerifyLayers,
+    `LeanKey.Fast.VerifyFull]
   precompileModules := false
 
 @[default_target]
@@ -23,7 +24,8 @@ lean_lib «Spec» where
     `Spec.Fast.Path, `Spec.Fast.Tree, `Spec.Fast.Root, `Spec.Fast.Fors, `Spec.Fast.Opening,
     `Spec.Fast.Layers, `Spec.Fast.Sign, `Spec.Fast.Provision, `Spec.Fast.Reply, `Spec.Fast.Journal,
     `Spec.Fast.Device, `Spec.Fast.Dispatch, `Spec.Fast.WordLanes, `Spec.Fast.Verify, `Spec.Fast.FixedRelease,
-    `Spec.Fast.VerifyDigest, `Spec.Fast.VerifyForsIndex, `Spec.Fast.VerifyFors]
+    `Spec.Fast.VerifyDigest, `Spec.Fast.VerifyForsIndex, `Spec.Fast.VerifyFors,
+    `Spec.Fast.VerifyDigits, `Spec.Fast.VerifyWots, `Spec.Fast.VerifyPath, `Spec.Fast.VerifyLayers]
   precompileModules := false
 
 @[default_target]

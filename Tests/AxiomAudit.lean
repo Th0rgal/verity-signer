@@ -64,6 +64,10 @@ import Spec.Fast.Verify
 import Spec.Fast.VerifyDigest
 import Spec.Fast.VerifyForsIndex
 import Spec.Fast.VerifyFors
+import Spec.Fast.VerifyDigits
+import Spec.Fast.VerifyWots
+import Spec.Fast.VerifyPath
+import Spec.Fast.VerifyLayers
 import Spec.Fast.FixedRelease
 import Spec.Fast.Inputs
 import Spec.Fast.Journal
@@ -310,6 +314,8 @@ import LeanKey.Fast.Signer
 #print axioms Tests.MutantsReply.staleRandomizer_rejected
 #print axioms Tests.MutantsReply.fors_order
 #print axioms Tests.MutantsReply.staleDirection_rejected
+#print axioms Tests.MutantsReply.root_required
+#print axioms Tests.MutantsReply.skippedFirstByte_rejected
 #print axioms LeanKey.Tests.SelfTest.flagOf_fail
 #print axioms LeanKey.Tests.SelfTest.flagOf_pass
 #print axioms LeanKey.Fast.size_uset
@@ -628,7 +634,9 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.verifyDigest_frame
 #print axioms Spec.Fast.verifyDigest_exact
 #print axioms Spec.Fast.verifyFromDigest_exact
+#print axioms Spec.Fast.verifyFull_staged
 #print axioms Spec.Fast.verifyAfterDigest_frame
+#print axioms Spec.Fast.verifyFull_exact
 #print axioms Spec.Fast.checkDigestReply_exact
 #print axioms Spec.Fast.checkDigestFixed_iff
 #print axioms Spec.Fast.verifyFors_number
@@ -641,6 +649,18 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.verifyFors_column
 #print axioms Spec.Fast.verifyFors_roots
 #print axioms Spec.Fast.verifyFors_exact
+#print axioms Spec.Fast.verifyDigits_exact
+#print axioms Spec.Fast.verifyChains_exact
+#print axioms Spec.Fast.finishWots_exact
+#print axioms Spec.Fast.verifyWots_exact
+#print axioms Spec.Fast.verifyPath_exact
+#print axioms Spec.Fast.matchRoot_iff
+#print axioms Spec.Fast.matchRoot_exact
+#print axioms Spec.Fast.verifyLayer_exact
+#print axioms Spec.Fast.LayerFrame.region
+#print axioms Spec.Fast.acceptsRoot_exact
+#print axioms Spec.Fast.composeLayers
+#print axioms Spec.Fast.verifyLayers_exact
 #print axioms Spec.Fast.Journal.releasePrepared_exact
 #print axioms Spec.Fast.Journal.releaseFixed_iff
 #print axioms Spec.Fast.Journal.releaseFixed_cleanup
@@ -686,3 +706,7 @@ import LeanKey.Fast.Signer
 #print axioms LeanKey.Fast.verifyDigestF
 #print axioms LeanKey.Fast.verifyForsColumn
 #print axioms LeanKey.Fast.verifyForsF
+#print axioms LeanKey.Fast.verifyWotsF
+#print axioms LeanKey.Fast.verifyPathF
+#print axioms LeanKey.Fast.verifyLayersF
+#print axioms LeanKey.Fast.verifyFullF
