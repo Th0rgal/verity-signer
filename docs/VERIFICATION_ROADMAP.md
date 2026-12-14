@@ -10,6 +10,28 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- Compiler `068ab62` (`Bare.refineRun`) connects covered local permission-checked runs to
+  generated fetch, decoder-prefix, execution and PC effects with C enabled.
+  `refineListed` discharges dynamic coverage from a static listing. The
+  `chiResult`, `parityResult` and `thetaResult` proofs for word ELF
+  `bd4ee2c59c155af5a905c07d8b6bf4a34bdbcbd4c3fb6f0dd26bd72536c9cc1a`
+  now require identical outputs under C off and C on. This covers full-size
+  register instructions and return on a fixture page, not compressed
+  instructions, the generated whole step or the combined signer ELF.
+  The clean default replay checked all nine compiler fixtures and three
+  signer kernels; this run did not use `--full-fetch`.
+- Compiler `eef79ce` propagates symbolic byte loads through shifts and
+  logical operations, including compact encodings. This extends local
+  validation only. Carbon event 7046 and Astra event 536 passed the earlier
+  `bd9b997` / `b0f840f` input and clearing review, not these new changes.
+- `16ab8d7`: `plugins/bao1x/offline/test_sce_chain.py` checks all 136 intervals against
+  pinned Python, including ordered transfers and padding. Failure controls
+  check nonpublication. The 15-step model counts 134 MSG writes and 75
+  HOUT reads, 836 bytes excluding polling, setup and cleanup. The Lean
+  `ResidentTemplate.all_steps` proof is conditional on unchanged words
+  outside 9 through 14. It is not C refinement or hardware evidence.
+  The measured SCE signing baseline remains 11.528571 seconds.
+
 - `2f279e0` adds `RV32BytePath` for resolved arithmetic, unsigned branches,
   compressed literals and jumps over symbolic byte loads. `absorbRun`
   reaches `0x15d1a` from entry via six setup instructions, then `0x15c68`

@@ -20,6 +20,13 @@ mission board synchronized. Preserve earlier evidence rather than rewriting
 it to describe a newer binary. Do not start a standalone SHA-256 project.
 Keep existing regression tests and SHA-256 artifact digests.
 
+Priority update, 2026-12-14: lead with reusable local-to-Sail refinement.
+Run the linked Keccak and offline SCE tracks in parallel. Require each
+new instruction family to identify its generated semantic counterpart.
+`refineListed` now bridges loaded base-word prefixes with C enabled;
+the next gaps are compressed instructions, memory effects and the combined
+image's address map. Do not count local-only paths as Sail coverage.
+
 ## Human Spec Card
 
 - **Sources:** pin the exact upstream scheme, transaction verifier, optimized
@@ -183,6 +190,12 @@ the call site supplies separate buffers before extending the body claim.
 The pinned public signing trace models 32,865,600 bytes of SCE state
 traffic, excluding cleanup. This is not a timing attribution. Compare
 against silicon phase counters before adopting a transfer optimization.
+
+The host-only resident WOTS chain now checks 136 intervals. A 15-step
+chain transfers 836 rather than 6,000 payload bytes in the callback model.
+Before a benchmark, establish MSG retention and exclusive access, preserve
+refusal and cleanup, and connect the candidate to the real chain call.
+No firmware selection or physical run is authorized by this milestone.
 
 - [ ] Measure input preparation, SCE setup, transfer and service, counter
   search, WOTS, FORS, storage, verification and transport separately.

@@ -27,7 +27,7 @@ def replay(directory):
         raise ValueError('unexpected Keccak word ELF')
     lean, env = fresh_source(directory, 'Spec/Fast/WordLanes.lean', ROOT)
     env['LEAN_PATH'] += os.pathsep + sail_path
-    proof = ['import Spec.Fast.WordLanes', 'import FetchExecution', 'import LeanNative.Proofs.RV32Words',
+    proof = ['import Spec.Fast.WordLanes', 'import Refinement', 'import LeanNative.Proofs.RV32Words',
              'import LeanNative.Proofs.AxiomCone', source_guard(SOURCE, NAMESPACE, NAMES),
              'namespace LeanKey.CheckedLanes', extract_definitions(elf, NAMES, NAMESPACE),
              (ROOT / 'verification/WordLanes.lean.in').read_text(), 'end LeanKey.CheckedLanes',

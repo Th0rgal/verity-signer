@@ -36,16 +36,20 @@ def ReturnsWord (pc : UInt32) (bytes : List UInt8) (regs : Reg → UInt32) (valu
   Loaded (image pc bytes) pc bytes ∧ ∃ steps, 0 < steps ∧ bytes.length = 4 * steps ∧
     ∀ fetch, Loaded fetch pc bytes → ∀ pending, ∃ out,
       (∀ (handlers : RV32Sail.Bare.Handlers) tail,
-        RV32Sail.Bare.Retires handlers.fetch (RV32Sail.Bare.physical fetch) tail steps
+        RV32Sail.Bare.Retires RV32Sail.Bare.machineIM handlers.fetch (RV32Sail.Bare.physical fetch) tail steps
+          ⟨⟨pc, regs⟩, pending⟩ ⟨⟨regs 1, out⟩, regs 1⟩) ∧
+      (∀ (handlers : RV32Sail.Bare.Handlers) tail,
+        RV32Sail.Bare.Retires RV32Sail.Bare.fixtureConfig handlers.fetch (RV32Sail.Bare.physical fetch) tail steps
           ⟨⟨pc, regs⟩, pending⟩ ⟨⟨regs 1, out⟩, regs 1⟩) ∧
       out 10 = value ∧ (∀ reg, temporary reg = false → out reg = regs reg) ∧
       ∀ allowed data, RV32Memory.run fetch allowed steps ⟨⟨pc, regs⟩, data⟩ = some ⟨⟨regs 1, out⟩, data⟩
 
 theorem returns {pc : UInt32} {bytes : List UInt8} {result : (Reg → UInt32) → UInt32}
-    (checked : RV32Sail.Bare.Execution pc bytes result) (regs : Reg → UInt32)
+    (checked : RV32Sail.Bare.Execution pc bytes result) (cert : RV32Sail.Bare.Certificate pc bytes)
+    (regs : Reg → UInt32)
     (entry : aligned false (regs 1)) : ReturnsWord pc bytes regs (result regs) := by
-  obtain ⟨loaded, block, _, size, run⟩ := checked
-  refine ⟨loaded, block.length + 1, Nat.zero_lt_succ _, size, ?_⟩
+  obtain ⟨loaded, steps, positive, size, run⟩ := checked.dual cert
+  refine ⟨loaded, steps, positive, size, ?_⟩
   intro fetch mapped pending
   have mask := aligned_mask entry
   have actual := run fetch mapped regs pending (by rw [mask]; exact entry)
@@ -69,7 +73,7 @@ theorem chiResult (buffer : Buf) (lane : UInt32) (bound : lane < 25) (upper : Bo
       (caller 13) (caller 14))
       (half upper (ld (chiF buffer 0) lane (by idx))) := by
   rw [chiLane buffer lane bound upper]
-  exact returns chiExecution _ entry
+  exact returns chiExecution (by rv32_sail_listing) _ entry
 
 theorem parityResult (buffer : Buf) (column : UInt32) (bound : column < 5) (upper : Bool)
     (caller : Reg → UInt32) (entry : aligned false (caller 1)) :
@@ -78,7 +82,7 @@ theorem parityResult (buffer : Buf) (column : UInt32) (bound : column < 5) (uppe
       (half upper (ld buffer (column + 15) (by idx))) (half upper (ld buffer (column + 20) (by idx))))
       (half upper (col buffer column bound)) := by
   rw [parityLane buffer column bound upper]
-  exact returns parityExecution _ entry
+  exact returns parityExecution (by rv32_sail_listing) _ entry
 
 theorem thetaResult (buffer : Buf) (lane : UInt32) (bound : lane < 25) (upper : Bool)
     (caller : Reg → UInt32) (entry : aligned false (caller 1)) :
@@ -88,7 +92,7 @@ theorem thetaResult (buffer : Buf) (lane : UInt32) (bound : lane < 25) (upper : 
       (half (!upper) (col buffer ((lane + 1) % 5) (by idx))) (caller 14))
       (half upper (theta buffer lane bound)) := by
   rw [thetaLane buffer lane bound upper]
-  exact returns thetaExecution _ entry
+  exact returns thetaExecution (by rv32_sail_listing) _ entry
 
 theorem rejectLocalRotate : ¬ RV32Sail.Bare.Execution thetaWordPC thetaWordBytes
     (fun regs => thetaWord (regs 10) (regs 11) (regs 12) (regs 12)) := by

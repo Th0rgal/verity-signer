@@ -13,6 +13,15 @@ supported feature must need no new handwritten machine-execution proof.
 Follow the [signer-first roadmap](SIGNER_FIRST_ROADMAP.md) for priorities.
 The merged SW2 receipt closes the public demonstration. Do not repeat it.
 
+Priority order, 2026-12-14: extend the reusable `RV32Permissions.run`
+refinement into generated Sail effects first. Keep local linked absorption
+and resident SCE validation active independently. The Keccak word results
+now require both profiles to retire to the same registers. Extend the
+coverage checker to actual compressed encodings and data memory before
+claiming the combined image. For WOTS, compare the resident candidate to
+full restaging under an explicit retention contract, then check hardware
+ownership, failure cleanup and cycle accounting before adoption.
+
 2026-12-14 integration: use `lean-native` `be35201` and signer `53e0a70`
 for the composed register-only Keccak replay in the verification ledger.
 Cross-word theta now checks. Next connect loads, stores and loop state to
