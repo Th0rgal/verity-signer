@@ -34,7 +34,18 @@ def run : IO Unit := do
   let release := fun buffer => Journal.releaseCandidate request buffer 36 1 (0, 0) (1, 0)
   unless signature.length == 5646 && cleanSuccess (release candidate) do
     throw (IO.userError "valid fixture did not release exactly the signature and clear all other bytes")
-  let prepared := prepareVerify candidate
+  let snapshot := publicSnapshot request
+  let prepared := prepareBound candidate snapshot
+  unless snapshot.data.toList == publicKey ++ message do
+    throw (IO.userError "public snapshot layout changed")
+  for index in [0:72] do
+    let offset := (publicOffset index).toUInt32
+    let altered := store candidate offset (load candidate offset ^^^ 1)
+    unless cleanRefusal (prepareBound altered snapshot) do
+      throw (IO.userError s!"public byte {index} substitution did not wipe")
+  unless cleanRefusal (prepareBound candidate (snapshot.extract 0 71)) &&
+      cleanRefusal (prepareBound candidate (snapshot.push 0)) do
+    throw (IO.userError "malformed snapshot length did not wipe")
   let cleared := (List.range arena).all fun pos =>
     if verificationInput pos then at_ prepared pos == at_ candidate pos else at_ prepared pos == 0
   unless cleared && cleanSuccess (release prepared) && cleanRefusal (prepareVerify (store candidate 646 255)) do

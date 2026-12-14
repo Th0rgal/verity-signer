@@ -27,7 +27,7 @@ lean_lib «Spec» where
 @[default_target]
 lean_lib «Tests» where
   roots := #[`Tests.Keccak, `Tests.Framing, `Tests.Protocol, `Tests.Demo, `Tests.SchemeVectors, `Tests.Scheme, `Tests.Mutants,
-    `Tests.MutantsWallet, `Tests.MutantsEmission, `Tests.MutantsReply, `Tests.SelfTest, `Tests.Journal, `Tests.AxiomAudit]
+    `Tests.MutantsWallet, `Tests.MutantsEmission, `Tests.MutantsReply, `Tests.Reply, `Tests.SelfTest, `Tests.Journal, `Tests.AxiomAudit]
   precompileModules := false
 
 /-- The native run of every check of `Tests.Scheme`, with `--out-dir DIR` for the cross-check. -/

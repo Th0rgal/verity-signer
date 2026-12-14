@@ -1,4 +1,4 @@
-import Spec.Fast.Reply
+import Spec.Fast.Verify
 
 namespace Tests.MutantsReply
 
@@ -43,5 +43,30 @@ theorem reject_skipCleanup : ¬ CleanupRequired skipCleanup := by
   rw [skipCleanup, store_at _ _ _ (by decide), ite_eq_right (by decide),
     store_at _ _ _ (by decide), ite_eq_left (by decide)] at erased
   exact (by decide : (0xa5 : UInt8) ≠ 0) erased
+
+def BindingRequired (prepare : Buf → ByteArray → Buf) : Prop :=
+  ∀ request candidate, at_ (prepare candidate (publicSnapshot request)) 646 = 0 →
+    ∀ pos, pos < 72 → at_ candidate (publicOffset pos) = at_ request (publicOffset pos)
+
+theorem binding_required : BindingRequired prepareBound := by
+  intro request candidate clean pos small
+  by_cases same : matchPublic candidate (publicSnapshot request) 0 = true
+  · exact (matchPublic_iff ..).mp same pos (Nat.zero_le _) small
+  · have denied := (prepareBound_refusal candidate _ (.inr same)).2 646 (by decide)
+    rw [denied] at clean
+    contradiction
+
+theorem reject_skipBinding : ¬ BindingRequired (fun candidate _ => prepareVerify candidate) := by
+  intro safe
+  let scratch : Buf := ⟨⟨Array.replicate arena 0⟩, by simp [ByteArray.size]⟩
+  let request := store scratch 535 0xc3
+  let candidate := store (store request 535 0xc2) 646 0
+  have clean : at_ candidate 646 = 0 := by rw [store_at _ _ _ (by decide)]; rfl
+  have preserved := safe request candidate (by
+    rw [prepareVerify_at _ 646 (by decide), ite_eq_left clean, ite_eq_right (by decide)]) 71 (by decide)
+  change at_ candidate 535 = at_ request 535 at preserved
+  rw [store_at _ _ _ (by decide), ite_eq_right (by decide), store_at _ _ _ (by decide),
+    ite_eq_left (by decide), store_at _ _ _ (by decide), ite_eq_left (by decide)] at preserved
+  exact (by decide : (0xc2 : UInt8) ≠ 0xc3) preserved
 
 end Tests.MutantsReply

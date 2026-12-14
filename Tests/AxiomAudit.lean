@@ -295,6 +295,8 @@ import LeanKey.Fast.Signer
 #print axioms Tests.MutantsReply.cleanup_required
 #print axioms Tests.MutantsReply.reject_skipVerify
 #print axioms Tests.MutantsReply.reject_skipCleanup
+#print axioms Tests.MutantsReply.binding_required
+#print axioms Tests.MutantsReply.reject_skipBinding
 #print axioms LeanKey.Tests.SelfTest.flagOf_fail
 #print axioms LeanKey.Tests.SelfTest.flagOf_pass
 #print axioms LeanKey.Fast.size_uset
@@ -594,6 +596,10 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.prepareVerify_signed
 #print axioms Spec.Fast.prepareVerify_check
 #print axioms Spec.Fast.prepareVerify_inputs
+#print axioms Spec.Fast.matchPublic_iff
+#print axioms Spec.Fast.prepareBound_inputs
+#print axioms Spec.Fast.prepareBound_refusal
+#print axioms Spec.Fast.prepareBound_check
 #print axioms Spec.Fast.Journal.prepareVerify_release
 #print axioms Spec.Fast.context_writes
 #print axioms Spec.Fast.Writes.extend

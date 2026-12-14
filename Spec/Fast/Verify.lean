@@ -72,6 +72,110 @@ theorem prepareVerify_inputs (s : Buf) (clean : at_ s 646 = 0) :
     prepareVerify_region s clean 500 36 (fun _ lo hi => .inr (.inl ⟨by omega, hi⟩))]
   exact ⟨rfl, rfl⟩
 
+def publicOffset (pos : Nat) := if pos < 18 then 432 + pos else 464 + pos
+
+def publicSnapshot (request : Buf) : ByteArray :=
+  ⟨((List.range 72).map fun pos => at_ request (publicOffset pos)).toArray⟩
+
+theorem matchPublic_iff (request candidate : Buf) (index : UInt32) :
+    matchPublic candidate (publicSnapshot request) index = true ↔
+      ∀ pos, index.toNat ≤ pos → pos < 72 →
+        at_ candidate (publicOffset pos) = at_ request (publicOffset pos) := by
+  rw [matchPublic]
+  split
+  · rename_i more
+    have small : index.toNat < 72 := UInt32.lt_iff_toNat_lt.mp more
+    have inc : (index + 1).toNat = index.toNat + 1 := by rw [UInt32.toNat_add]; simp; omega
+    have offset : (if index < 18 then 432 + index else 464 + index).toNat = publicOffset index.toNat := by
+      simp only [publicOffset, UInt32.lt_iff_toNat_lt, UInt32.reduceToNat]
+      split <;> rw [UInt32.toNat_add] <;> simp <;> omega
+    have original : (publicSnapshot request).data.getD index.toNat 0 = at_ request (publicOffset index.toNat) := by
+      simp [publicSnapshot, Array.getD, small]
+    dsimp only
+    rw [load_at _ _ (by rw [offset]; unfold publicOffset arena; split <;> omega), offset, original]
+    split
+    · rename_i same
+      rw [matchPublic_iff, inc]
+      constructor
+      · intro later pos low high
+        by_cases here : pos = index.toNat
+        · subst pos; exact same
+        · exact later pos (by omega) high
+      · exact fun all pos low high => all pos (by omega) high
+    · rename_i different
+      exact ⟨fun impossible => by contradiction, fun all => (different (all _ (Nat.le_refl _) small)).elim⟩
+  · rename_i done
+    rw [UInt32.lt_iff_toNat_lt] at done
+    exact ⟨fun _ pos low high => by simp at done; omega, fun _ => rfl⟩
+termination_by (72 : UInt32).toNat - index.toNat
+decreasing_by apply put_dec; assumption
+
+theorem prepareBound_inputs (request candidate : Buf)
+    (clean : at_ (prepareBound candidate (publicSnapshot request)) 646 = 0) :
+    let prepared := prepareBound candidate (publicSnapshot request)
+    bytesAt prepared 432 18 ++ bytesAt prepared 482 18 = bytesAt request 432 18 ++ bytesAt request 482 18 ∧
+    bytesAt prepared 500 36 = bytesAt request 500 36 := by
+  unfold prepareBound at *
+  split at clean
+  · rename_i sized
+    rw [ite_eq_left sized]
+    split at clean
+    · rename_i matched
+      rw [ite_eq_left matched]
+      have same := (matchPublic_iff ..).mp matched
+      rw [prepareVerify_at _ 646 (by decide)] at clean
+      by_cases good : at_ candidate 646 = 0
+      · obtain ⟨key, message⟩ := prepareVerify_inputs candidate good
+        dsimp only
+        rw [key, message, bytesAt_congr (s' := candidate) (s := request) (o := 432) (l := 18) (by
+          intro pos low high
+          have eq := same (pos - 432) (Nat.zero_le _) (by omega)
+          rwa [publicOffset, ite_eq_left (by omega), Nat.add_sub_of_le low] at eq)]
+        have tail (pos : Nat) (low : 482 ≤ pos) (high : pos < 536) : at_ candidate pos = at_ request pos := by
+          have eq := same (pos - 464) (Nat.zero_le _) (by omega)
+          rwa [publicOffset, ite_eq_right (by omega), Nat.add_sub_of_le (by omega)] at eq
+        exact ⟨congrArg _ (bytesAt_congr fun pos lo hi => tail pos lo (by omega)),
+          bytesAt_congr fun pos lo hi => tail pos (by omega) hi⟩
+      · simp [good] at clean
+    · simp [refuse_at _ 646 (by decide)] at clean
+  · simp [refuse_at _ 646 (by decide)] at clean
+
+theorem prepareBound_refusal (candidate : Buf) (snapshot : ByteArray)
+    (bad : snapshot.size ≠ 72 ∨ matchPublic candidate snapshot 0 ≠ true) :
+    let output := prepareBound candidate snapshot
+    replySize output = 0 ∧ ∀ pos, pos < arena → at_ output pos = if pos = 646 then 1 else 0 := by
+  have denied : prepareBound candidate snapshot = refuseDemo candidate := by
+    unfold prepareBound
+    split
+    · rename_i sized
+      exact ite_eq_right (bad.resolve_left (fun wrong => wrong sized))
+    · rfl
+  rw [denied]
+  exact ⟨refuse_silent candidate, refuse_at candidate⟩
+
+theorem prepareBound_check (request candidate : Buf) (wire : LeanKey.Bytes) :
+    let prepared := prepareBound candidate (publicSnapshot request)
+    checkReply (bytesAt prepared 432 18 ++ bytesAt prepared 482 18) (bytesAt prepared 500 36) wire prepared = true ↔
+      matchPublic candidate (publicSnapshot request) 0 = true ∧
+      signedBytes candidate = some wire ∧
+      LeanKey.verify (bytesAt request 432 18 ++ bytesAt request 482 18) (bytesAt request 500 36) wire = true := by
+  dsimp only
+  rw [checkReply_iff]
+  by_cases matched : matchPublic candidate (publicSnapshot request) 0 = true
+  · have sized : (publicSnapshot request).size = 72 := by simp [publicSnapshot, ByteArray.size]
+    have prepared : prepareBound candidate (publicSnapshot request) = prepareVerify candidate := by
+      simp [prepareBound, sized, matched]
+    rw [and_iff_right matched]
+    by_cases clean : at_ (prepareBound candidate (publicSnapshot request)) 646 = 0
+    · obtain ⟨key, message⟩ := prepareBound_inputs request candidate clean
+      rw [key, message, prepared, prepareVerify_signed]
+    · have failed : signedBytes (prepareBound candidate (publicSnapshot request)) = none := by simp [signedBytes, clean]
+      rw [failed]
+      rw [prepared, prepareVerify_signed] at failed
+      simp [failed]
+  · have denied := (prepareBound_refusal candidate _ (.inr matched)).2 646 (by decide)
+    simp [signedBytes, denied, matched]
+
 namespace Journal
 
 theorem prepareVerify_release (request candidate : Buf) (length pressed : UInt32) (before after : Slots) :
