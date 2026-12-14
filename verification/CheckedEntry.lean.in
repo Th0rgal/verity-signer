@@ -69,6 +69,8 @@ def mapped : Fetch := fun addr =>
   if addr < 0x10000 ∨ 0x19558 ≤ addr then none
   else if 0x157d8 ≤ addr ∧ addr < 0x158d4 then RV32Scalar.image 0x157d8 contextBytes addr
   else if 0x158d4 ≤ addr ∧ addr < 0x15a80 then RV32Scalar.image 0x158d4 stagingBytes addr
+  else if 0x15a80 ≤ addr ∧ addr < 0x15c48 then RV32Scalar.image 0x15a80 payloadBytes addr
+  else if 0x15c48 ≤ addr ∧ addr < 0x15c54 then RV32Scalar.image 0x15c48 clearCallBytes addr
   else if addr < entryPC then RV32Scalar.image 0x10000 decGuardBytes addr
   else if addr < targetPC then RV32Scalar.image entryPC entryBytes addr
   else if addr < 0x156aa then RV32Scalar.image targetPC prologueBytes addr
@@ -130,6 +132,29 @@ private theorem stagingLoaded : Loaded mapped 0x158d4 stagingBytes := by
   rw [mapped, ite_eq_right low, ite_eq_right pastContext, ite_eq_left range]
   exact RV32Scalar.loaded_iff_bytes.mp (RV32Scalar.image_loaded (by decide +kernel)) index byte found
 
+private theorem payloadLoaded : Loaded mapped 0x15a80 payloadBytes := by
+  apply RV32Scalar.loaded_iff_bytes.mpr
+  intro index byte found
+  have limit := (List.getElem?_eq_some_iff.mp found).1
+  rw [show payloadBytes.length = 456 by decide +kernel] at limit
+  let loc := (0x15a80 : UInt32) + UInt32.ofNat index
+  have value : loc.toNat = 88704 + index := by
+    unfold loc
+    rw [UInt32.toNat_add, UInt32.toNat_ofNat']
+    change (88704 + index % 4294967296) % 4294967296 = 88704 + index
+    omega
+  have low : ¬(loc < 0x10000 ∨ 0x19558 ≤ loc) := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; omega
+  have pastContext : ¬(0x157d8 ≤ loc ∧ loc < 0x158d4) := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; omega
+  have pastStaging : ¬(0x158d4 ≤ loc ∧ loc < 0x15a80) := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; omega
+  have range : 0x15a80 ≤ loc ∧ loc < 0x15c48 := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; constructor <;> omega
+  change mapped loc = _
+  rw [mapped, ite_eq_right low, ite_eq_right pastContext, ite_eq_right pastStaging, ite_eq_left range]
+  exact RV32Scalar.loaded_iff_bytes.mp (RV32Scalar.image_loaded (by decide +kernel)) index byte found
+
 theorem frameWitness : Loaded mapped entryPC entryBytes ∧ Loaded mapped targetPC prologueBytes ∧
     Loaded mapped 0x156aa pairBytes ∧ Loaded mapped 0x1571c guardBytes ∧
     Loaded mapped 0x1573c initBytes ∧ Loaded mapped 0x1574a loopBytes ∧
@@ -139,13 +164,14 @@ theorem frameWitness : Loaded mapped entryPC entryBytes ∧ Loaded mapped target
     Loaded mapped 0x156dc fillCallBytes ∧ Loaded mapped 0x19530 fillGuardBytes ∧
     Loaded mapped 0x1954c fillLoopBytes ∧ Loaded mapped 0x156ec finishBytes ∧
     Loaded mapped 0x156fe restoreBytes ∧ Loaded mapped 0x157d8 contextBytes ∧
-    Loaded mapped 0x158d4 stagingBytes ∧
+    Loaded mapped 0x158d4 stagingBytes ∧ Loaded mapped 0x15a80 payloadBytes ∧
+    Loaded mapped 0x15c48 clearCallBytes ∧
     Permits stackOnly (0x30000 - 128) slots := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, contextLoaded,
-    stagingLoaded, List.all_eq_true.mp (by decide +kernel)⟩ <;>
+    stagingLoaded, payloadLoaded, ?_, List.all_eq_true.mp (by decide +kernel)⟩ <;>
     simp only [entryBytes, prologueBytes, pairBytes, guardBytes, initBytes, loopBytes, updateBytes,
       gatherInitBytes, gatherCopyBytes, gatherSelectBytes, decGuardBytes, decCallBytes,
-      fillCallBytes, fillGuardBytes, fillLoopBytes, finishBytes, restoreBytes, Loaded] <;>
+      fillCallBytes, fillGuardBytes, fillLoopBytes, finishBytes, restoreBytes, clearCallBytes, Loaded] <;>
       decide +kernel
 
 theorem rejectFrame :

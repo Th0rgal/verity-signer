@@ -1,0 +1,86 @@
+def payloadRead : Writable := fun loc => captureReadable loc && decide (0x401f4 ≤ loc ∧ loc < 0x40218)
+def payloadWrite : Writable := fun loc => refusalWritable loc && decide (0x402ee ≤ loc ∧ loc < 0x4033c)
+
+def payloadCheck (bytes : List UInt8) :=
+  match RV32ByteStream.scan (RV32Scalar.image 0x15a80 bytes) payloadRead payloadWrite 114 0x15a80
+      (seedFrom livePayload) with
+  | none => false
+  | some out =>
+    (List.range 42).all (fun pos => decide (out.mem (addr 0x40000 (750 + pos)) =
+      some (Value.literal (LeanKey.FRAME[pos]?.getD 0).toUInt32))) &&
+    (List.range 36).all (fun pos => decide (out.mem (addr 0x40000 (792 + pos)) =
+      some (Value.byte (addr 0x40000 (500 + pos))))) &&
+    decide (out.regs 2 = none ∧ out.regs 25 = some (Value.literal 0x40000))
+
+theorem validPayload : payloadCheck payloadBytes = true := by decide +kernel
+
+theorem rejectPayload : [0, 164, 168, 184, 452].all (fun index =>
+    !payloadCheck (payloadBytes.modify index (· ^^^ 4))) = true := by decide +kernel
+
+theorem payloadRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (pair : Loaded fetch 0x156aa pairBytes)
+    (guard : Loaded fetch 0x1571c guardBytes) (init : Loaded fetch 0x1573c initBytes)
+    (loop : Loaded fetch 0x1574a loopBytes) (update : Loaded fetch 0x15768 updateBytes)
+    (setup : Loaded fetch 0x15784 gatherInitBytes) (copy : Loaded fetch 0x1579e gatherCopyBytes)
+    (select : Loaded fetch 0x157b2 gatherSelectBytes) (context : Loaded fetch 0x157d8 contextBytes)
+    (stage : Loaded fetch 0x158d4 stagingBytes) (payload : Loaded fetch 0x15a80 payloadBytes)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (stack : regs 2 = 0x30000) (request : Fast.Buf) (scratch : Fast.PublicBuf)
+    (input : Represents data 0x40000 request.data)
+    (allowed : enters request (regs 12) (regs 13) (regs 14, regs 15) (regs 16, regs 17) = true) :
+    ∃ steps final, RV32Permissions.run fetch stageAccess combinedWritable (steps + 114)
+        ⟨⟨entryPC, regs⟩, data⟩ = some final ∧
+      final.cpu.pc = 0x15c48 ∧ final.cpu.regs 2 = 0x2ff80 ∧ final.cpu.regs 25 = 0x40000 ∧
+      Represents final.data 0x60000 (Fast.capturePublic request scratch).data ∧
+      (∀ pos, pos < 128 → final.data (addr 0x40000 (700 + pos)) =
+        Spec.Fast.at_ (randomizerInput request) (700 + pos)) ∧
+      (∀ pos, pos < 42 → final.data (addr 0x40000 (536 + pos)) = LeanKey.FRAME[pos]?.getD 0) ∧
+      final.data (0x40000 + 646) = 0 ∧
+      (∀ loc, untouched loc → payloadWrite loc = false →
+        final.data loc = slots.foldl (save (frameRegs regs)) data loc) ∧
+      (CodeBacked fetch captureWritable data → CodeBacked fetch refusalWritable data →
+        CodeBacked fetch refusalWritable final.data) := by
+  obtain ⟨steps, mid, head, pc, stackNow, _, snapshot, front, frame, flag, message, ⟨prior, live⟩, exterior, backing⟩ :=
+    stagingRun entry body pair guard init loop update setup copy select context stage regs data roles stack
+      request scratch input allowed
+  have valid := validPayload
+  unfold payloadCheck at valid
+  split at valid
+  · exact False.elim (Bool.false_ne_true valid)
+  rename_i out scanned
+  rw [Bool.and_eq_true_iff, Bool.and_eq_true_iff, decide_eq_true_eq] at valid
+  obtain ⟨⟨contextBytesOK, messageBytesOK⟩, sp, base⟩ := valid
+  have ran := RV32ByteStream.loaded_run mid.cpu.regs mid.data payload scanned
+  have seed : (seedFrom livePayload).state 0x15a80 mid.cpu.regs mid.data = mid := by
+    rw [seedFrom_live live, ← pc]
+  rw [seed] at ran
+  have restricted := RV32Permissions.run_widen (moreRead := stageAccess) (moreWrite := refusalWritable)
+    (fun _ ok => Bool.or_eq_true_iff.mpr (.inl (Bool.and_eq_true_iff.mp ok).1))
+    (fun _ ok => (Bool.and_eq_true_iff.mp ok).1) ran
+  have tail := RV32Permissions.run_widen (moreRead := stageAccess) (moreWrite := combinedWritable)
+    (fun _ ok => ok) (fun _ ok => Bool.or_eq_true_iff.mpr (.inr ok)) restricted
+  have off (index : Nat) (small : index < 750) : payloadWrite (addr 0x40000 index) = false := by
+    simp only [payloadWrite, UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt,
+      addr_nat (base := 0x40000) (len := 750) (by decide) small, UInt32.reduceToNat,
+      Bool.and_eq_false_iff, decide_eq_false_iff_not]
+    exact .inr (by omega)
+  refine ⟨_, _, chainRuns head tail, rfl, ?_, ?_, sealedSnapshot snapshot restricted, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [Trace.state, sp, stackNow]
+  · simp [Trace.state, base, eval]
+  · intro pos inside
+    by_cases first : pos < 50
+    · rw [RV32Permissions.run_frame ran _ (off _ (by omega))]; exact front pos first
+    by_cases second : pos < 92
+    · have hit := of_decide_eq_true (List.all_eq_true.mp contextBytesOK (pos - 50) (List.mem_range.mpr (by omega)))
+      rw [show 700 + pos = 750 + (pos - 50) by omega, randomizerContext _ _ (by omega)]
+      simp [Trace.state, hit, eval]
+    · have hit := of_decide_eq_true (List.all_eq_true.mp messageBytesOK (pos - 92) (List.mem_range.mpr (by omega)))
+      rw [show 700 + pos = 792 + (pos - 92) by omega, randomizerMessage _ _ (by omega)]
+      simp only [Trace.state, hit, Option.map_some, Option.getD_some, eval, UInt8.toUInt8_toUInt32]
+      exact message _ (by omega)
+  · intro pos inside
+    rw [RV32Permissions.run_frame ran _ (off _ (by omega))]; exact frame pos inside
+  · rw [RV32Permissions.run_frame ran _ (by decide)]; exact flag
+  · intro loc stable denied
+    rw [RV32Permissions.run_frame ran _ denied, exterior loc stable]
+  · intro first second; exact RV32Permissions.code_preserved (backing first second) restricted

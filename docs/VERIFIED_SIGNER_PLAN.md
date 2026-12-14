@@ -62,8 +62,12 @@ offsets 536 through 572. `randomizerSource` identifies the next hash input
 as 32 key, 18 seed, 42 frame and 36 message bytes. `461cf8b` connects
 the first two fields and the remaining five scheme frame stores through
 `0x15a80`. The staging block can read only arena offsets `[432,482)` and
-write only `[573,578)` and `[700,750)`. Next validate the remaining
-78 input bytes, then the remaining copy and partial-fill calls.
+write only `[573,578)` and `[700,750)`. The next block reuses register
+constants for the frame and reads the original 36 message bytes. At
+`0x15c54` the linked run with `b0f840f` has cleared the first 200 arena
+bytes and preserved the full hash input. `hashWork_keccak` specifies the
+18-byte source result for exactly this input. The compiled absorption,
+permutation and output writes remain open.
 The pure buffer proof does not establish physical aliasing, stack cleanup
 or immutable transport.
 `prepareVerify` now clears the returned arena outside the verification

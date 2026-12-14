@@ -10,6 +10,21 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `b0f840f` adds `RV32PartialFill.checked_fill` for a register-based call
+  with positive length bounded by a separate capacity. `payloadRun` checks
+  114 instructions to `0x15c48` using the previous block's live values.
+  `clearRun` follows 814 more steps through the call, guard, 200 iterations
+  and return to `0x15c54`. The state is zero, the flag is clear, and bytes
+  `[700,828)` equal the original key, seed, scheme frame and message in
+  order. The source `hashAt` result equals the first 18 Keccak-256 bytes
+  of that memory block. No compiled permutation or digest output is claimed.
+  Unchanged exterior is relative to post-spill memory, not stack erasure.
+  Five Unicorn traces check all 200 stores, registers, arena and snapshot.
+  Extraction checks 21 slices (1,560 bytes across both paths), 66 ELF
+  mutants and eight placement controls. Carbon event 6810 passed `3ad6eb7`
+  / `461cf8b`; the new live-register and exterior claims address its staging
+  boundary warning. Astra event 472 passed `60a7609` / `18a97a8`. Neither
+  verdict covers this extension. Physical write enforcement remains open.
 - `461cf8b` validates interleaved full-width immediate, byte load and byte
   store instructions. `RV32ByteStream` tracks literals and initial-memory
   bytes, rejecting unresolved addresses and reads of previously written

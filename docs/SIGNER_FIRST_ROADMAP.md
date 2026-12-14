@@ -99,8 +99,10 @@ with the exact refusal arena, restored stack pointer and saved registers.
 The model switches to a write policy excluding the snapshot, not a proven
 firmware permission change. With `461cf8b`, execution reaches `0x15a80`
 with all 42 scheme frame bytes and the first 50 of 128 randomizer input
-bytes established. Next connect the frame and message copies at offsets
-750 and 792 to the source projections. This is not Sail execution or proof
+bytes established. With `b0f840f`, `payloadRun` completes all 128 bytes at
+`0x15c48` and `clearRun` follows the guarded 200-byte zero fill to `0x15c54`.
+Next validate absorption and padding of this actual block, then the linked
+permutation. This is not Sail execution or proof
 that the readback arguments came from nonvolatile storage.
 
 Signer `24a37bc` with `lean-native` `d9da22f` validates the linked

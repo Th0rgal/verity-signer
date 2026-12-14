@@ -17,7 +17,7 @@ SYMTAB = 0xa6c0
 RANGES = ((ENTRY_OFFSET, 42), (TARGET_OFFSET, 28), (0x66aa, 38), (0x671c, 32),
           (0x673c, 14), (0x674a, 30), (0x6768, 28), (0x6784, 26), (0x679e, 20), (0x67b2, 22),
           (0x1000, 16), (0x66d0, 12), (0x66dc, 16), (0xa530, 28), (0xa54c, 12),
-          (0x66ec, 18), (0x66fe, 30), (0x67d8, 252), (0x68d4, 428))
+          (0x66ec, 18), (0x66fe, 30), (0x67d8, 252), (0x68d4, 428), (0x6a80, 456), (0x6c48, 12))
 
 
 def mutations(image):
@@ -30,6 +30,8 @@ def mutations(image):
         yield f'changed code at {offset:#x}', field(offset, image[offset] ^ 1, 'B'), None
     yield 'last context byte', field(0x68d3, image[0x68d3] ^ 1, 'B'), None
     yield 'last staging byte', field(0x6a7f, image[0x6a7f] ^ 1, 'B'), None
+    yield 'last payload byte', field(0x6c47, image[0x6c47] ^ 1, 'B'), None
+    yield 'last clear call byte', field(0x6c53, image[0x6c53] ^ 1, 'B'), None
     for delta in (40, 41):
         yield f'rejection byte +{delta}', field(ENTRY_OFFSET + delta, 1, 'B'), '0000 rejection'
 
@@ -66,7 +68,7 @@ def mutations(image):
 def check(image):
     if checker.extract(image) != tuple(image[start:start + size] for start, size in RANGES):
         raise AssertionError('unexpected checked_entry slice boundaries')
-    for name, size in [('context', 252), ('staging', 428)]:
+    for name, size in [('context', 252), ('staging', 428), ('payload', 456), ('clear_call', 12)]:
         for pc in (checker.TARGET - 1, checker.TARGET + checker.TARGET_SIZE - size + 1):
             with patch.object(checker, name.upper(), pc):
                 try:
