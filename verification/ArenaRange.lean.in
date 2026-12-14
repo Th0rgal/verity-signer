@@ -26,29 +26,38 @@ theorem linked_pair_failure {fetch : Fetch} (loaded : Loaded fetch l_LeanKey_Fas
   exact RV32ForwardBytes.pair_failure (RV32ForwardBytes.checkPair_loaded loaded body)
     cursor data srcEnd dstEnd more
 
+theorem pair_image : RV32ForwardBytes.checkPairImage l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes
+    0x40000 0x40000 0 16 = true := by decide +kernel
+
+theorem linked_entry_failure {fetch : Fetch} (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
+    {regs : Reg → UInt32} (ptr : regs 10 = 0x40000) (data : Bytes) {readable writable : Writable}
+    (srcEnd : (regs 11).toNat + (regs 13).toNat ≤ 65536)
+    (dstEnd : (regs 12).toNat + (regs 13).toNat ≤ 65536) (more : 0 < regs 13) :
+    RV32Permissions.run fetch readable writable (RV32ForwardBytes.pairFuel (regs 13))
+      ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, data⟩ = none ↔
+      ∃ pos : UInt32, pos < regs 13 ∧ RV32ForwardBytes.PairDenied 0x40000 (regs 11) (regs 12) pos readable writable :=
+  RV32ForwardBytes.loaded_pair_failure pair_image loaded ptr data srcEnd dstEnd more
+
 theorem no_rollback {fetch : Fetch} (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes) :
-    let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 11 then 2 else
+    let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 13 then 2 else
       if reg = 12 then 1 else 0
     let data : Bytes := fun addr => if addr = 0x40000 then 1 else if addr = 0x40001 then 2 else 3
     let writable : Writable := fun addr => decide (addr ≠ 0x40002)
-    ∃ final : Machine, RV32Permissions.run fetch (fun _ => true) writable 18
-        ⟨⟨l_LeanKey_Fast_copyPC + 142, regs⟩, data⟩ = some final ∧
+    ∃ final : Machine, RV32Permissions.run fetch (fun _ => true) writable 37
+        ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, data⟩ = some final ∧
       final.cpu.pc = l_LeanKey_Fast_copyPC + 170 ∧ final.data 0x40001 = 1 ∧ final.data 0x40002 = 3 ∧
       RV32Permissions.step fetch (fun _ => true) writable final = none := by
   intro regs data writable
-  have body : RV32ForwardBytes.checkPair (image l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
-      (l_LeanKey_Fast_copyPC + 142) 16 = true := by decide +kernel
-  have cursor : RV32ForwardBytes.PairCursor regs 0x40000 0 1 0 2 := ⟨rfl, rfl, rfl, rfl⟩
-  have earlier : ∀ pos : UInt32, 0 ≤ pos → pos < 1 →
+  have earlier : ∀ pos : UInt32, pos < 1 →
       true = true ∧ writable (0x40000 + (1 + pos)) = true := by
-    intro pos _ bound
+    intro pos bound
     rw [UInt32.lt_iff_toNat_lt, UInt32.toNat_one] at bound
     have zero : pos = 0 := UInt32.toNat_inj.mp (Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ bound))
     subst pos
     exact ⟨rfl, rfl⟩
-  obtain ⟨⟨out, ran, failed⟩, _⟩ := RV32ForwardBytes.pair_denied (readable := fun _ => true)
-    (writable := writable) (stop := 1) (RV32ForwardBytes.checkPair_loaded loaded body) cursor data
-    (by decide) (by decide) (by decide) (by decide) earlier (.inr rfl)
+  obtain ⟨⟨out, ran, failed⟩, _⟩ := RV32ForwardBytes.loaded_pair_later (readable := fun _ => true)
+    (writable := writable) (stop := 1) (regs := regs) pair_image loaded rfl data
+    (by decide +kernel) (by decide +kernel) (by decide) (by decide +kernel) earlier (.inr rfl)
   exact ⟨_, ran, rfl, rfl, rfl, failed⟩
 
 theorem checked : checkExits l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes

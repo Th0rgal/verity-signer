@@ -16,11 +16,15 @@ dispatch and scheduling with the full Sail machine.
 Paired-copy permissions (`7a94031`): `linked_pair_failure` checks the
 loaded `Fast.copy` body at offset 142. Given a valid cursor, bounded offsets
 and a nonempty remainder, failure at the loop budget is equivalent to a
-denied visited read or write. `no_rollback` starts the body with `[1,2,3]`,
-copying two bytes from offset 0 to 1. With the second write denied, memory
-is `[1,1,3]` at symbol offset 170 before the failed step. The generic
-`pair_denied` proves the exact sequential prefix. This does not yet derive
-denial from ABI entry through the peeled first byte or model a trap handler.
+denied visited read or write. At `cd9f572`, `linked_entry_failure` derives
+the same equivalence from ABI entry for nonempty bounded arguments with
+the arena pointer, without assuming a loop cursor. `loaded_pair_first`
+stops before the peeled load or store with unchanged memory. For later
+denials `loaded_pair_later` gives the exact sequential prefix. The revised
+`no_rollback` copies two bytes from offset 0 to 1 starting at ABI entry.
+After 37 steps `[1,2,3]` is `[1,1,3]` at symbol offset 170 before the
+denied store. This is the local permission model, not a trap handler,
+hardware permission map or assertion about the installed firmware.
 
 Carbon review `b6681117`, event 8902 (`91b0976` / `67116e7`): clean older
 runtime replay reproduced. Boundary warning, kernel-checked: a high-word

@@ -348,7 +348,15 @@ copy. Other bytes are pinned by the digest, not claimed executed. The
 two Work links share source equations in `verification/ArenaSource.lean.in`.
 At `7a94031`, the same replay checks `linked_pair_failure` under a paired
 body cursor and `no_rollback` for denial of the second overlapping write.
-Next derive the fault path from ABI entry, including the peeled byte.
+At `cd9f572`, `linked_entry_failure` and the revised `no_rollback` start
+at ABI entry. On this loaded `Fast.copy` fixture, bounded positive-length
+copies with the ABI pointer fail at their return budget iff an indexed
+read or write is denied. The generic proof identifies the first denied
+operation including the peeled byte, preserving the exact earlier writes.
+Replay passed with 164 rejected mutations and 74 accepted off-path flips.
+The audit admits only `propext` and `Quot.sound` for these roots. Independent
+review remains pending. Next connect actual caller footprints to byte 646
+separation and distinguish local permission failure from platform traps.
 Run `python3 -B scripts/check_arena_word.py` with `046ff83`. The generic
 `RV32CheckedStores.Kernel.stream_represents` handles arbitrary sequences of
 checked stores. `LeanKey.CheckedWord.source` specializes it to `Fast.put32`
