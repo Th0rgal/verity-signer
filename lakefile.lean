@@ -10,7 +10,7 @@ lean_lib «LeanKey» where
     `LeanKey.Protocol, `LeanKey.SelfTest, `LeanKey.Fast.Lanes, `LeanKey.Fast.Idx, `LeanKey.Fast.Permute,
     `LeanKey.Fast.Sponge, `LeanKey.Fast.Chain, `LeanKey.Fast.Work, `LeanKey.Fast.Wots,
     `LeanKey.Fast.Fors, `LeanKey.Fast.Signer, `LeanKey.Fast.Demo, `LeanKey.Fast.Journal, `LeanKey.Fast.Device,
-    `LeanKey.Fast.WordLanes]
+    `LeanKey.Fast.WordLanes, `LeanKey.Fast.Provision]
   precompileModules := false
 
 @[default_target]
@@ -20,7 +20,7 @@ lean_lib «Spec» where
     `Spec.Fast.Address, `Spec.Fast.Secrets, `Spec.Fast.Index, `Spec.Fast.Inputs,
     `Spec.Fast.Counter, `Spec.Fast.Search, `Spec.Fast.Digits, `Spec.Fast.Wots,
     `Spec.Fast.Path, `Spec.Fast.Tree, `Spec.Fast.Root, `Spec.Fast.Fors, `Spec.Fast.Opening,
-    `Spec.Fast.Layers, `Spec.Fast.Sign, `Spec.Fast.Reply, `Spec.Fast.Journal,
+    `Spec.Fast.Layers, `Spec.Fast.Sign, `Spec.Fast.Provision, `Spec.Fast.Reply, `Spec.Fast.Journal,
     `Spec.Fast.Device, `Spec.Fast.Dispatch, `Spec.Fast.WordLanes]
   precompileModules := false
 

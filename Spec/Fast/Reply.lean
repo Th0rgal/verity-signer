@@ -1,4 +1,4 @@
-import Spec.Fast.Sign
+import Spec.Fast.Provision
 
 namespace Spec.Fast
 
@@ -125,4 +125,91 @@ theorem Journal.release_complete (s : Buf) (length pressed : UInt32) (before aft
   rw [checkReply_iff] at accepted
   simp only [checkedRelease_exact, accepted]
 
+theorem checkedRelease_cleanup (pk message wire : Bytes) (s : Buf) (pos : Nat)
+    (inside : pos < arena) (outside : pos < 23000 ∨ 28646 ≤ pos) (notFlag : pos ≠ 646) :
+    at_ (checkedRelease pk message wire s) pos = 0 := by
+  unfold checkedRelease
+  split
+  · rw [sealReply_at _ _ inside, ite_eq_right (by omega)]
+  · simp [refuse_at _ _ inside, notFlag]
+
+namespace Journal
+
+def releaseCandidate (s candidate : Buf) (length pressed : UInt32) (before after : Slots) : Buf :=
+  if enters s length pressed before after then
+    checkedRelease (bytesAt s 432 18 ++ bytesAt s 482 18) (bytesAt s 500 36)
+      (bytesAt candidate 23000 5646) candidate
+  else refuseDemo s
+
+theorem releaseCandidate_iff (s candidate : Buf) (length pressed : UInt32) (before after : Slots)
+    (wire : Bytes) :
+    signedBytes (releaseCandidate s candidate length pressed before after) = some wire ↔
+      enters s length pressed before after = true ∧ signedBytes candidate = some wire ∧
+      LeanKey.verify (bytesAt s 432 18 ++ bytesAt s 482 18) (bytesAt s 500 36) wire = true := by
+  unfold releaseCandidate
+  split
+  · rename_i admitted
+    rw [checkedRelease_exact]
+    by_cases clean : at_ candidate 646 = 0
+    · simp only [signedBytes, clean, ite_true, Option.some.injEq, admitted, true_and]
+      by_cases same : bytesAt candidate 23000 5646 = wire
+      · subst wire; split <;> simp_all
+      · split <;> simp [same]
+    · simp [signedBytes, clean]
+  · rename_i denied
+    simp [denied, signedBytes, refuse_at s 646 (by decide)]
+
+theorem releaseCandidate_invalid (s candidate : Buf) (length pressed : UInt32) (before after : Slots)
+    (invalid : LeanKey.verify (bytesAt s 432 18 ++ bytesAt s 482 18) (bytesAt s 500 36)
+      (bytesAt candidate 23000 5646) = false) :
+    let output := releaseCandidate s candidate length pressed before after
+    replySize output = 0 ∧ ∀ pos, pos < arena → at_ output pos = if pos = 646 then 1 else 0 := by
+  unfold releaseCandidate
+  split
+  · exact checkedRelease_refusal _ _ _ _ (.inr invalid)
+  · exact ⟨refuse_silent s, refuse_at s⟩
+
+theorem releaseCandidate_cleanup (s candidate : Buf) (length pressed : UInt32) (before after : Slots)
+    (pos : Nat) (inside : pos < arena) (outside : pos < 23000 ∨ 28646 ≤ pos) (notFlag : pos ≠ 646) :
+    at_ (releaseCandidate s candidate length pressed before after) pos = 0 := by
+  unfold releaseCandidate
+  split
+  · exact checkedRelease_cleanup _ _ _ _ _ inside outside notFlag
+  · simp [refuse_at s pos inside, notFlag]
+
+def checkedProvisioned (s : Buf) (length pressed : UInt32) (before after : Slots) : Buf :=
+  if enters s length pressed before after then
+    releaseCandidate s (signProvisionedF s) length pressed before after
+  else refuseDemo s
+
+theorem checkedProvisioned_exact (s : Buf) (length pressed : UInt32) (before after : Slots)
+    (seed : Bytes) (layout : KeyLayout s (LeanKey.keygen seed 10).2) :
+    signedBytes (checkedProvisioned s length pressed before after) =
+      if enters s length pressed before after then
+        LeanKey.sign (LeanKey.keygen seed 10).2 (bytesAt s 500 36) else none := by
+  unfold checkedProvisioned
+  split
+  · rename_i admitted
+    rw [releaseCandidate, ite_eq_left admitted]
+    let signed := signProvisionedF s
+    have result := signProvisioned_spec s _ layout rfl
+    have pk : bytesAt s 432 18 ++ bytesAt s 482 18 = (LeanKey.keygen seed 10).1 := by
+      rw [layout.pub, layout.root]; rfl
+    rw [checkedRelease_exact, pk, ← result]
+    by_cases clean : at_ signed 646 = 0
+    · have success : signedBytes signed = some (bytesAt signed 23000 5646) := by simp [signedBytes, clean]
+      have verified := LeanKey.Spec.Correct.verify_sign seed 10 (by decide) _ _ (result.symm.trans success)
+      rw [ite_eq_left (And.intro success verified)]
+      exact success.symm
+    · have failed : signedBytes signed = none := by simp [signedBytes, clean]
+      simp only [show signedBytes (signProvisionedF s) = none from failed, reduceCtorEq, false_and, ite_false]
+  · simp [signedBytes, refuse_at s 646 (by decide)]
+
+theorem checkedProvisioned_agrees (s : Buf) (length pressed : UInt32) (before after : Slots)
+    (seed : Bytes) (layout : KeyLayout s (LeanKey.keygen seed 10).2) :
+    signedBytes (checkedProvisioned s length pressed before after) =
+      signedBytes (completeProvisionedDemo s length pressed before.1 before.2 after.1 after.2) := by
+  rw [checkedProvisioned_exact _ _ _ _ _ seed layout, completeProvisioned_spec _ _ _ _ _ _ layout rfl]
+
+end Journal
 end Spec.Fast

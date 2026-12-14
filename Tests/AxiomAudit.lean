@@ -56,6 +56,7 @@ import Spec.Fast.Fors
 import Spec.Fast.Opening
 import Spec.Fast.Layers
 import Spec.Fast.Sign
+import Spec.Fast.Provision
 import Spec.Fast.Reply
 import Spec.Fast.Inputs
 import Spec.Fast.Journal
@@ -565,6 +566,10 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.checked_reply
 #print axioms Spec.Fast.Journal.complete_spec
 #print axioms Spec.Fast.Journal.release_exact
+#print axioms Spec.Fast.provision_spec
+#print axioms Spec.Fast.signProvisioned_spec
+#print axioms Spec.Fast.provisionDigest_spec
+#print axioms Spec.Fast.Journal.completeProvisioned_spec
 #print axioms Spec.Fast.verifyRegions_exact
 #print axioms Spec.Fast.checkReply_iff
 #print axioms Spec.Fast.checkedRelease_refusal
@@ -572,6 +577,12 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.partialReply_refused
 #print axioms Spec.Fast.Journal.check_complete
 #print axioms Spec.Fast.Journal.release_complete
+#print axioms Spec.Fast.checkedRelease_cleanup
+#print axioms Spec.Fast.Journal.releaseCandidate_iff
+#print axioms Spec.Fast.Journal.releaseCandidate_invalid
+#print axioms Spec.Fast.Journal.releaseCandidate_cleanup
+#print axioms Spec.Fast.Journal.checkedProvisioned_exact
+#print axioms Spec.Fast.Journal.checkedProvisioned_agrees
 #print axioms Spec.Fast.context_writes
 #print axioms Spec.Fast.Writes.extend
 #print axioms Spec.Fast.randomizer_input
