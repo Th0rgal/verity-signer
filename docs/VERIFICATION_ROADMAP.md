@@ -1,5 +1,22 @@
 # Verification roadmap
 
+Fetch review response (`2df3fea`, `65627b1`): Carbon `581882fc` independently
+replayed `3e18fee`, corroborated the toolchain issue and identified gaps in
+input pinning and negative coverage. Before building, the replay now checks
+195 paths and hashes across the generated model and Sail source trees,
+including Lake inputs. Isolated changes to Xlen, ArchSem, the manifest and
+the source file set were rejected. This is not a build-cache attestation.
+`FetchedResult.agree` uses one loaded mapping and deterministic effects to
+refute `wrong_fetched` on the duplicated register.
+
+`decodeAt` now checks PC alignment and the extracted generated `isRVC`
+before decoder dispatch. Kernel equality checks restoration of the original
+lookup; proofs use the profiled Zca reply. All nine linked leaves passed
+again with only `propext` and `Quot.sound`. The replay rejects compressed
+input with Zca, and checks a full-width return at PC 2 with both settings.
+This is not compressed execution or the actual memory request sequence.
+The reviews of `3e18fee` do not cover the new head.
+
 Shared executable bytes (`29aa6f7`): `RV32Memory.liveRun_eq` proves that
 recomputing fetch from current data at every local mapped step gives the
 same result, including failure, as freezing the initial view. It holds for
