@@ -4,9 +4,32 @@ Current priorities: [signer-first roadmap](SIGNER_FIRST_ROADMAP.md).
 PR #5 (`b7dd5d2`) records the successful physical SW2 capture and recovery.
 Offline replay of the merged 5,646-byte signature accepted `a0..c3` and
 rejected 36 zero bytes. Both Astra and substitute Antigravity Carbon passed
-the default `475ccac` fetch replay, not a composed execution proof.
+the default `475ccac` fetch replay. Subsequent isolated default replays
+(`03556b2c` event 436 and `581882fc` event 4619) covered `be35201` and
+`49b7d36` chi and parity, not theta, full `RvfiDii` or installed firmware.
 
 ### 2026-12-14: register kernels and signer evidence
+
+- `e152e26`: `matchPublic_iff` covers all 72 bytes of the original public
+  seed, root and message. `prepareBound_check` proves local verification
+  succeeds exactly on matching fields, clean candidate with the specified
+  wire bytes and successful original-request verification. `prepareBound_refusal`
+  gives complete logical wiping except marker 646 on mismatch or wrong size.
+  `reject_skipBinding` refutes bypass on a changed final message byte.
+  Snapshot creation is a specification, not a protected target implementation.
+  The verifier still uses lists. No claim about physical erasure or USB handoff.
+- Lean 4.36 default build passed 170 jobs including `Tests.Reply` (Carbon
+  `c4ab4efa` event 1490 flagged its omission). Strict audit passed 569 declarations.
+  Native `reply-kat` passed all 72 single-byte substitutions and 71/73-byte
+  snapshot refusals. The pinned RV32 replay still tests `prepareVerify` only.
+  Astra and Carbon rechecks requested through `e152e26`, not counted as votes.
+- `8d5c634`: nine profiler tests passed. The ten-level path copies 180 bytes;
+  the last 144 bytes are a separate surrogate copy. Standalone reporting now
+  checks the benchmark histogram and rejects omitted whole groups. No timing change.
+- The offline `58842f9` Bogota replay stopped before collection (uv 0.13.1
+  below 0.13.4, missing cached dependencies). Replayed six scheme controls
+  with pinned Python, three accepted and three rejected. No account transition,
+  poststate or transaction replay result.
 
 Astra `f8ad3fab` event 27 found no blockers for `c89b399..c3ea7e5`,
 rebuilding 162 jobs and auditing 553 declarations. It inspected the mutant

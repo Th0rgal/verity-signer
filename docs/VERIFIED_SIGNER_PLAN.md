@@ -26,8 +26,10 @@ Keep `reply-kat` as the positive and negative host baseline when replacing
 the list verifier. Repeat its full-size corruption and cleanup controls on
 the bounded implementation before considering a firmware release gate.
 `prepareVerify` now clears the returned arena outside the verification
-inputs before hashing. Next establish original-input binding and keep the
-verifier scratch disjoint from the retained bytes. The separate RV32 replay
+inputs before hashing. `e152e26` establishes original-input binding at source
+for a snapshot of seed, root and message in that order. Next realize the
+separate read-only 72-byte storage, prove capture before candidate writes,
+and keep verifier scratch disjoint from the retained bytes. The separate RV32 replay
 does not discharge the compiler obligation for generated fills and loops.
 Prioritize FORS and WOTS public-key generation per the [host counts](../receipts/host/signature-cost.md).
 Keep the [transaction candidate](TRANSACTION_TARGET.md) offline and separate

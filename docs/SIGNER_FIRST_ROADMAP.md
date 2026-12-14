@@ -28,7 +28,8 @@ Keep existing regression tests and SHA-256 artifact digests.
   `lean-native` `252914a`, nine linked functions cover 59 instruction words
   through return with composed fetch and clocked execution. Signer `24130ed`
   connects three standalone word kernels to both halves of Keccak chi,
-  column parity and theta. Two-family approval currently covers only `475ccac`.
+  column parity and theta. Two families replayed the default compiler gate at
+  `be35201` and the earlier two-kernel signer at `49b7d36`, not the full signer.
 - **RTL-checked:** existing configuration and transfer checks do not prove
   the accelerator, storage, physical input or boot implementation correct.
 - **Silicon-checked:** signed merge `b7dd5d2d8db4fff9f80414437c9335ba01b33751`
@@ -107,7 +108,9 @@ zero-heap firmware. No physical or device enforcement claim follows.
 
 `847bd68` adds bounded pre-verification cleanup and a standalone RV32IMAC
 replay. It preserves the candidate's public fields, not their authenticity.
-Keep the original request binding independent of candidate writes.
+`e152e26` proves that comparing a separate 72-byte public snapshot before
+preparation binds the local verifier to the original key and message. Still
+implement protected capture, bounded verification and immutable handoff on target.
 
 - [ ] Bind one request to its confirmed message, retained public key,
   durable reservation and exact serialized reply. Implement a zero-heap
