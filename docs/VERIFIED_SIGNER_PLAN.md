@@ -199,7 +199,7 @@ a research target, not a release gate. Report distributions and regressions.
 
 ### E. Compose realistic cryptographic programs (primary research track)
 
-At `3e18fee`, build `lean-native` and run
+At `29aa6f7`, build `lean-native` and run
 `bash scripts/check_rv32_sail_words.sh /path/to/Lean_RV32D`
 in lean-native with the model from `receipts/sail/README.md`. The strict
 register relation interprets generated raw effects, not Sail's sequential
@@ -217,8 +217,14 @@ JALR. The `*_fetched` proofs cover arbitrary initial registers with aligned
 masked links, arbitrary pending PC and every fixed mapping of the bytes.
 All nine pass the strict axiom and executable-cone checks. This is a leaf
 fixture, not the signer. See the roadmap for the decoder extension profile.
-Next connect the profile to configuration and replace the static fetch map
-with an architectural memory contract. Independent review is not complete.
+`29aa6f7` adds `*_live` witnesses and a shared local memory contract.
+For fixed masks, executable bytes cannot be ordinary writable data. Local
+fetch can now read current memory at each step instead of assuming that
+its code map stays constant. The generated-action runner still uses the
+initial view. All nine linked proofs passed the strict replay; the build
+and lint passed. Astra reviewed `db824ca` only at this checkpoint, and its
+toolchain finding is addressed. Next connect actual generated memory reads
+and extension configuration. Two-family acceptance remains open.
 
 - [ ] Extend B to typed word operations, constants, joins, argument reshuffling,
   stack separation, spills and reloads, direct calls and checked resource bounds.
