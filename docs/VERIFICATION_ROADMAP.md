@@ -8,6 +8,28 @@ the default `475ccac` fetch replay, not a composed execution proof.
 
 ### 2026-12-14: register kernels and signer evidence
 
+Astra `f8ad3fab` event 27 found no blockers for `c89b399..c3ea7e5`,
+rebuilding 162 jobs and auditing 553 declarations. It inspected the mutant
+and first-exit changes statically, not via Sail. Later commits excluded.
+
+`847bd68` pre-verification cleanup:
+
+- Kernel-checked: `prepareVerify_at` covers all 65,536 returned arena bytes.
+  Clean status preserves `[432,450)`, `[482,536)` and `[23000,28646)` only.
+  All other statuses yield only refusal marker 1 at 646. `prepareVerify_release`
+  preserves the observable decision under the same independent request.
+  `lake build` passed 168 jobs and the strict audit passed 563 declarations.
+- Host `reply-kat` also rejects the full-length zeroed candidate with clean
+  status and verifies preparation on the public fixture. Run
+  `bash plugins/bao1x/offline/prepare_verify.sh` with LLVM 18, sibling
+  `lean-native` at `be35201` built and `UNICORN_PYTHON` pointing to Python
+  with Unicorn 2.1.4. Two builds matched standalone RV32IMAC ELF SHA-256
+  `5cf73a2bdf89e6edba6969d4c4600835781beda0d3c85fcc03894160424ee75c`.
+  All 256 status values matched the expected full arena on a nonzero pattern.
+  Static stack reports: 16 bytes for preparation, 0 for `__wrap_memset`.
+- Not a cryptographic verifier or proof of compiled memory operations.
+  No firmware change, input authentication, erasure of copies or silicon claim.
+
 Astra `9be3bf3b` event 34 passed the source-level `adc5c73..e285263`
 review and 543-root audit, not linked execution or subsequent revisions.
 Regression coverage warning addressed at `3509a68`:

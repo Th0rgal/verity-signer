@@ -105,6 +105,10 @@ request. Even successful release clears non-reply data in the returned
 arena. The separate pre-call snapshot must still be realized safely in
 zero-heap firmware. No physical or device enforcement claim follows.
 
+`847bd68` adds bounded pre-verification cleanup and a standalone RV32IMAC
+replay. It preserves the candidate's public fields, not their authenticity.
+Keep the original request binding independent of candidate writes.
+
 - [ ] Bind one request to its confirmed message, retained public key,
   durable reservation and exact serialized reply. Implement a zero-heap
   on-device verifier and prove that only verified, unchanged bytes can leave.
