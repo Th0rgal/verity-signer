@@ -25,9 +25,10 @@ Keep existing regression tests and SHA-256 artifact digests.
 - **Sources:** pin the exact upstream scheme, transaction verifier, optimized
   signer, compiler, Sail model, hardware interface and build inputs.
 - **Kernel-checked:** selected application and compiler results exist. At
-  `lean-native` `475ccac`, nine linked functions cover 59 instruction words
-  through return. Generated fetch and clocked execution are separate proofs.
-  Both review families passed the default replay at this revision.
+  `lean-native` `252914a`, nine linked functions cover 59 instruction words
+  through return with composed fetch and clocked execution. Signer `49b7d36`
+  connects two standalone word kernels to both halves of Keccak chi and
+  column parity. Two-family approval currently covers only `475ccac`.
 - **RTL-checked:** existing configuration and transfer checks do not prove
   the accelerator, storage, physical input or boot implementation correct.
 - **Silicon-checked:** signed merge `b7dd5d2d8db4fff9f80414437c9335ba01b33751`
@@ -55,6 +56,10 @@ Keep existing regression tests and SHA-256 artifact digests.
 
 ### 1. Define exactly what the user authorizes
 
+See the [draft interoperability candidate](TRANSACTION_TARGET.md). The
+15 verifier fixtures check claims, not transaction acceptance. Keep the
+transaction path disabled pending account, chain and approval decisions.
+
 - [ ] Pin one Ethereum integration target and its independent verifier.
   Identify the transaction type, chain, account or contract, replay rules,
   encoding, domain separation and mapping to the scheme's 36-byte input.
@@ -69,7 +74,7 @@ Keep existing regression tests and SHA-256 artifact digests.
 
 ### 2. Connect generated fetch to execution
 
-- [ ] Reconcile the C-enabled fetch fixture with the RV32IM execution
+- [x] Reconcile the C-enabled fetch fixture with the RV32IM execution
   profile. Derive subsequent fetch addresses from the evolving machine
   state, not a supplied list of expected PCs. Keep the split-path example.
 - [ ] Use one configuration for fetch, decode, execute, PC update and
@@ -130,7 +135,7 @@ Keep existing regression tests and SHA-256 artifact digests.
   assumptions. Independently rebuild and obtain authorized physical evidence
   for that candidate without overwriting the preserved demo.
 - [ ] Obtain independent read-only review by two model families at each major
-  gate. Use the live catalog, request Pi Carbon when available, record gaps
+  gate. Use the live catalog, request Gemini Carbon when available, record gaps
   and substitutions, resolve material findings and recheck the exact head.
   An unavailable quorum is not approval. Use scoped signed contributions.
 

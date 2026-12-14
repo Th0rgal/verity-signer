@@ -6,6 +6,37 @@ Offline replay of the merged 5,646-byte signature accepted `a0..c3` and
 rejected 36 zero bytes. Both Astra and substitute Antigravity Carbon passed
 the default `475ccac` fetch replay, not a composed execution proof.
 
+### 2026-12-14: register kernels and signer evidence
+
+`lean-native` `252914a` composes evolving-PC generated fetch, decoding,
+clocked execution and return in `Bare.Retires`, with C disabled throughout
+the composed path. Nine functions, 59 words, ELF SHA-256
+`ac3a5e39059adc7febd5df97a1211d8bf943fd862a2a7782c14a99f2f1a7a55a`.
+Determinism excludes the wrong-result control. This local relation is not
+the whole generated Sail step, trap handling or physical initialization.
+
+With `be35201` and signer `49b7d36`, run from the signer checkout:
+
+```sh
+python3 -B scripts/axiom_audit.py --check
+bash ../lean-native/scripts/check_rv32_sail_words.sh "${RV32D_MODEL:?}" -- python3 -B scripts/check_word_lanes.py
+```
+
+Standalone RV32IM ELF SHA-256
+`50cdba613c69df0f5cae87e7d8cd22504ff5b8a3fdbd35b61aa28b3ec2e6d474`.
+`chiResult` and `parityResult` cover either half of all 25 `chiF` lanes
+and five `col` outputs for arbitrary input buffers. Arguments are already
+in registers; unrelated caller registers are arbitrary, link word-aligned.
+The checked runs include return, non-temporary preservation and unchanged
+local data memory. Direct replay allowed only `propext` and `Quot.sound`.
+Not proved: loading the arguments, production loop lowering, acceleration
+or deployment. Full clean reference and two-family acceptance remain open.
+
+`7e9df54` [host instrumentation](../receipts/host/signature-cost.md) counts
+70,195 of 82,164 signing permutations in FORS and WOTS public-key generation.
+These are not silicon timings. [Draft transaction checks](TRANSACTION_TARGET.md)
+replayed four accepted and eleven rejected claims, not a transaction.
+
 Outer instruction fetch (`475ccac`, lean-native #258): `Scheduler.Runs`
 records actual effects paired with dependent replies. Worker `447bd9d1`
 supplied the parameterized scheduler. `Bare.granule` connects its byte

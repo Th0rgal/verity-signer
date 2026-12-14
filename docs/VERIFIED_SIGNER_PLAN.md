@@ -13,6 +13,14 @@ supported feature must need no new handwritten machine-execution proof.
 Follow the [signer-first roadmap](SIGNER_FIRST_ROADMAP.md) for priorities.
 The merged SW2 receipt closes the public demonstration. Do not repeat it.
 
+2026-12-14 integration: use `lean-native` `be35201` and signer `49b7d36`
+for the composed register-only Keccak replay in the verification ledger.
+Next connect cross-word rotation, loads, stores and loop state to real
+permutation code. Do not infer firmware coverage from isolated kernels.
+Prioritize FORS and WOTS public-key generation per the [host counts](../receipts/host/signature-cost.md).
+Keep the [transaction candidate](TRANSACTION_TARGET.md) offline and separate
+from both the public SW2 receipt and any decision to enable signing.
+
 Review update: Carbon's earlier `07c3637` range audit correctly identified
 that the wrapped offset test stopped before subtraction. The new witnesses
 reach both remaining-space comparisons, distinguish altered length operands
