@@ -1,4 +1,7 @@
 {
+  "Lorentz-context": "checked_entry extraction and mapped witness (completed)",
+  "Goodall-context": "test_journal_branch.py protected context replay (completed)",
+  "Chandrasekhar-context": "verification/ContextSource.lean.in source projection (completed)",
   "Dalton-refusal": "lean-native RV32FixedCall and signer extraction, mapped witness and tests (completed)",
   "Poincare-refusal": "lean-native Semantics/RV32FillSetup.lean (completed)",
   "Mencius-refusal": "lean-native RV32FillFinish and Unicorn rejection returns (completed)",

@@ -95,8 +95,10 @@ result and the pre-call arena intact. Snapshot protection after this
 point is open. With `cd5c012`, denied admission under the pointer,
 stack, message and access conditions returns to the masked caller address
 with the exact refusal arena, restored stack pointer and saved registers.
-Next validate the successful path's constant stores starting at `0x157d8`
-and the snapshot permission transition. This is not Sail execution or proof
+`18a97a8` validates the successful path's constant stores through `0x158d4`.
+The model switches to a write policy excluding the snapshot, not a proven
+firmware permission change. Next validate the interleaved key loads and
+remaining context stores before hashing. This is not Sail execution or proof
 that the readback arguments came from nonvolatile storage.
 
 Signer `24a37bc` with `lean-native` `d9da22f` validates the linked

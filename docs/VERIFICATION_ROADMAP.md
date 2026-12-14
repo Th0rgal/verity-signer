@@ -10,6 +10,25 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `18a97a8` adds automatic literal propagation for full-width immediate
+  assignments and byte stores, rejecting unknown operands and checking
+  ordered effects and live outputs. `verification/CheckedContext.lean.in`
+  composes capture and 63 more instructions on one loaded fetch map, with
+  SP initially `0x30000`. At `0x158d4` the status byte is clear and offsets
+  536 through 572 match the first 37 of 42 `FRAME` bytes from `contextF`.
+  The remaining five stores are interleaved with randomizer input staging.
+  This scheme context is not Ethereum transaction domain separation.
+  `sealedSnapshot` preserves the represented snapshot for any successful
+  continuation with writes restricted to the frame and arena. `contextRun`
+  also gives continuous execution under the union of both write policies;
+  this wider policy does not itself protect the snapshot. No MPU operation
+  is claimed. Unicorn externally sets the page read-only and checks exact
+  stores, arena, snapshot, SP and PC for five reservations. Extraction checks
+  18 slices (664 bytes across both paths), 60 mutants and two placement cases.
+- Carbon event 6049 passed refusal at `b0aad21` / `cd5c012`. Stack residue,
+  physical permission enforcement and readable-input premises remain open.
+- Astra event 408 and Carbon event 5636 passed the earlier combined gather
+  at `5cf8ec6` / `67f945a`. Neither review covers the later context block.
 - `cd5c012` adds fixed-pointer call/return, full-region fill setup, counted
   byte fill, marker store and compressed restore validators. The combined
   ELF checker now extracts 17 slices (412 bytes across both paths).

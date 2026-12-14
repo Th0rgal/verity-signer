@@ -1,4 +1,4 @@
-"""Check pinned RV32 journal admission, message, reservation readback and public snapshot."""
+"""Check pinned RV32 journal admission, message, readback, snapshot and frame prefix."""
 
 import argparse
 from hashlib import sha256
@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from unicorn import (Uc, riscv_const, UC_ARCH_RISCV, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
-                     UC_MEM_READ, UC_MEM_WRITE, UC_MODE_RISCV32)
+                     UC_MEM_READ, UC_MEM_WRITE, UC_MODE_RISCV32, UC_PROT_READ, UC_PROT_WRITE)
 from unicorn.riscv_const import (UC_RISCV_REG_A0, UC_RISCV_REG_A1, UC_RISCV_REG_A2,
                                 UC_RISCV_REG_A3, UC_RISCV_REG_A4, UC_RISCV_REG_A5,
                                 UC_RISCV_REG_A6, UC_RISCV_REG_PC, UC_RISCV_REG_S1)
@@ -20,6 +20,8 @@ from check_rv32_scalar import load_table
 START, REJECT, RECOVER, ACCEPT = 0x156aa, 0x156d0, 0x1571c, 0x1573c
 MATCH, RESERVED, MESSAGE = 0x15768, 0x15784, 0x401f4
 CAPTURED, ARENA, SNAPSHOT = 0x157d8, 0x40000, 0x60000
+PREFIX_END = 0x158d4
+CONTEXT = b'leanSPHINCS:n18:h5.5.18:k16a10w16v36T340'
 LIMIT, MASK = 340000, 0xffffffff
 
 
@@ -36,7 +38,7 @@ def replay(elf):
     cpu = Uc(UC_ARCH_RISCV, UC_MODE_RISCV32)
     for address in (ENTRY, TARGET, 0x19530):
         cpu.mem_map(address & ~0xfff, 0x1000)
-    for start, end in ((0x10000, ENTRY + SIZE), (TARGET, CAPTURED), (0x19530, 0x1955a)):
+    for start, end in ((0x10000, ENTRY + SIZE), (TARGET, PREFIX_END), (0x19530, 0x1955a)):
         offset, = (base + start - address for base, address, length, flags in loads
                    if flags == 5 and address <= start < end <= address + length)
         cpu.mem_write(start, image[offset:offset + end - start])
@@ -81,7 +83,10 @@ def replay(elf):
     accesses = []
 
     def trace_access(uc, access, address, size, value, data):
-        accesses.append((access, address, size))
+        if access == UC_MEM_WRITE:
+            accesses.append((access, address, size, value))
+        else:
+            accesses.append((access, address, size))
 
     trace = cpu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, trace_access)
     for mismatch in (None, *range(len(message))):
@@ -144,18 +149,28 @@ def replay(elf):
     print(f'PASS reservation readback: {len(reservations)} journals, stale, swapped, '
           'both words corrupted independently and direct wrap rejection')
 
-    cpu.ctl_set_exits([CAPTURED, REJECT])
     page = b'\x55' * 0x1000
-    cpu.mem_map(SNAPSHOT, len(page))
+    cpu.mem_map(SNAPSHOT, len(page), UC_PROT_READ | UC_PROT_WRITE)
     public = bytes(range(36)) + message
+    snapshot = public + page[len(public):]
     arena = bytearray(b'\xff' * 0x10000)
     arena[432:450] = public[:18]
     arena[482:536] = public[18:]
     expected_accesses = reads.copy()
     for index, offset in enumerate((*range(432, 450), *range(482, 536))):
         expected_accesses.append((UC_MEM_READ, ARENA + offset, 1))
-        expected_accesses.append((UC_MEM_WRITE, SNAPSHOT + index, 1))
+        expected_accesses.append((UC_MEM_WRITE, SNAPSHOT + index, 1, public[index]))
+    prefix = (bytes((0, len(CONTEXT))) + CONTEXT)[:37]
+    stores = [(UC_MEM_WRITE, ARENA + 0x286, 1, 0)]
+    stores.extend((UC_MEM_WRITE, ARENA + 0x218 + index, 1, value)
+                  for index, value in enumerate(prefix))
+    framed = arena.copy()
+    framed[0x286] = 0
+    framed[0x218:0x23d] = prefix
+    sp = 0x30000 - 128
     for journal, valid in reservations:
+        cpu.ctl_set_exits([CAPTURED, REJECT])
+        cpu.reg_write(riscv_const.UC_RISCV_REG_SP, sp)
         cpu.mem_write(ARENA, bytes(arena))
         cpu.mem_write(SNAPSHOT, page)
         run_readback(START, journal, valid, 1400)
@@ -166,10 +181,26 @@ def replay(elf):
             raise AssertionError(f'journal={journal}: unexpected snapshot accesses: {accesses}')
         if cpu.mem_read(ARENA, len(arena)) != arena:
             raise AssertionError(f'journal={journal}: snapshot changed arena')
-        if cpu.mem_read(SNAPSHOT, len(page)) != public + page[len(public):]:
+        if cpu.mem_read(SNAPSHOT, len(page)) != snapshot:
             raise AssertionError(f'journal={journal}: wrong public snapshot or changed exterior')
+        cpu.mem_protect(SNAPSHOT, len(page), UC_PROT_READ)
+        cpu.ctl_set_exits([PREFIX_END, REJECT])
+        accesses.clear()
+        cpu.emu_start(CAPTURED, 0, count=63)
+        actual = (cpu.reg_read(UC_RISCV_REG_PC), cpu.reg_read(riscv_const.UC_RISCV_REG_SP))
+        if actual != (PREFIX_END, sp):
+            raise AssertionError(f'journal={journal}: unexpected prefix PC and SP: {actual}')
+        if accesses != stores:
+            raise AssertionError(f'journal={journal}: unexpected prefix accesses: {accesses}')
+        if cpu.mem_read(ARENA, len(arena)) != framed:
+            raise AssertionError(f'journal={journal}: incorrect arena after frame prefix')
+        if cpu.mem_read(SNAPSHOT, len(page)) != snapshot:
+            raise AssertionError(f'journal={journal}: frame prefix changed snapshot')
+        cpu.mem_protect(SNAPSHOT, len(page), UC_PROT_READ | UC_PROT_WRITE)
     print(f'PASS combined snapshot: {len(reservations)} reservations, exact loads and writes, '
           '72 distinct public bytes, unchanged arena and exterior')
+    print(f'PASS frame prefix: {len(reservations)} reservations, 63 instructions, 38 byte stores, '
+          'exact arena, unchanged read-only snapshot and SP, next PC 0x158d4')
     cpu.hook_del(trace)
     replay_rejections(cpu, arena, page)
 

@@ -17,7 +17,7 @@ SYMTAB = 0xa6c0
 RANGES = ((ENTRY_OFFSET, 42), (TARGET_OFFSET, 28), (0x66aa, 38), (0x671c, 32),
           (0x673c, 14), (0x674a, 30), (0x6768, 28), (0x6784, 26), (0x679e, 20), (0x67b2, 22),
           (0x1000, 16), (0x66d0, 12), (0x66dc, 16), (0xa530, 28), (0xa54c, 12),
-          (0x66ec, 18), (0x66fe, 30))
+          (0x66ec, 18), (0x66fe, 30), (0x67d8, 252))
 
 
 def mutations(image):
@@ -28,6 +28,7 @@ def mutations(image):
 
     for offset, _ in RANGES:
         yield f'changed code at {offset:#x}', field(offset, image[offset] ^ 1, 'B'), None
+    yield 'last context byte', field(0x68d3, image[0x68d3] ^ 1, 'B'), None
     for delta in (40, 41):
         yield f'rejection byte +{delta}', field(ENTRY_OFFSET + delta, 1, 'B'), '0000 rejection'
 
@@ -64,6 +65,15 @@ def mutations(image):
 def check(image):
     if checker.extract(image) != tuple(image[start:start + size] for start, size in RANGES):
         raise AssertionError('unexpected checked_entry slice boundaries')
+    for pc in (checker.TARGET - 1, checker.TARGET + checker.TARGET_SIZE - 251):
+        with patch.object(checker, 'CONTEXT', pc):
+            try:
+                checker.extract(image)
+            except ValueError as error:
+                if 'context outside completeCheckedF' not in str(error):
+                    raise
+            else:
+                raise AssertionError(f'out-of-target context accepted at {pc:#x}')
     count = 0
     for label, mutant, reason in mutations(image):
         expected = reason or 'unexpected checked_entry ELF hash'

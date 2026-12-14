@@ -1,0 +1,12 @@
+open LeanNative RV32Buffers RV32CopyRange RV32Memory
+
+theorem contextSource (request : Fast.Buf) (pos : Nat) (inside : pos < 37) :
+    Spec.Fast.at_ (Fast.contextF (Fast.store request 646 0)) (536 + pos) =
+      LeanKey.FRAME[pos]?.getD 0 := by
+  rw [← (Spec.Fast.context_writes (Fast.store request 646 0)).bytes]
+  simp [Spec.Fast.bytesAt, List.getElem?_range (show pos < 42 by omega)]
+
+theorem contextFlag (request : Fast.Buf) :
+    Spec.Fast.at_ (Fast.contextF (Fast.store request 646 0)) 646 = 0 := by
+  rw [(Spec.Fast.context_writes _).frame 646 (by decide), Spec.Fast.store_at _ _ _ (by decide)]
+  rfl

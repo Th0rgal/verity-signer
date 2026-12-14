@@ -54,9 +54,11 @@ from `0x15784` to `0x157d8`, before the first arena write. `captureRun`
 uses the original request, not the unrolled standalone gather proof.
 `cd5c012` connects denied admission to the fixed pointer decrement guard,
 full arena fill, marker, register restoration and return in the combined
-software ELF. This is not the later verification-failure path. Next
-establish protected lifetime, validate the constant stores at `0x157d8`
-and relate the remaining copy and partial-fill calls to the memory model.
+software ELF. This is not the later verification-failure path. `18a97a8`
+validates the first 38 successful-path stores. The snapshot is preserved
+for any subsequent successful run under the restricted write policy;
+enforcement remains external. Next connect the interleaved loads and stores
+from `0x158d4` to `randomizer_input`, then the remaining copy and partial-fill calls.
 The pure buffer proof does not establish physical aliasing, stack cleanup
 or immutable transport.
 `prepareVerify` now clears the returned arena outside the verification

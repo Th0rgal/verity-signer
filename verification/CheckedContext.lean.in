@@ -1,0 +1,93 @@
+open RV32LiteralStores
+
+def contextWrites : List Effect :=
+  (0x40000 + 646, 0) :: (List.range 37).map fun pos =>
+    (addr 0x40000 (536 + pos), LeanKey.FRAME[pos]?.getD 0)
+
+def liveContext : List (Reg × Option UInt32) :=
+  [(2, none), (8, none), (25, some 0x40000), (15, some 54),
+   (5, some 101), (6, some 80), (7, some 72), (9, some 51), (10, some 0x40000), (11, some 49),
+   (13, some 46), (14, some 58), (16, some 40), (17, some 108), (18, some 110), (19, some 104),
+   (20, some 83), (21, some 107), (22, some 56), (23, some 119), (24, some 118), (26, some 48),
+   (27, some 53), (28, some 73), (29, some 78), (30, some 97), (31, some 67)]
+
+def contextCheck (bytes : List UInt8) := RV32LiteralStores.check 0x157d8 bytes 63 contextWrites liveContext
+
+def combinedWritable : Writable := fun loc => captureWritable loc || refusalWritable loc
+
+theorem validContext : contextCheck contextBytes = true ∧
+    contextWrites.all (fun effect => refusalWritable effect.1) = true ∧
+    RV32LiteralStores.lookup contextWrites (0x40000 + 646) = some 0 ∧
+    (List.range 37).all (fun pos => decide (RV32LiteralStores.lookup contextWrites
+      (addr 0x40000 (536 + pos)) = some (LeanKey.FRAME[pos]?.getD 0))) = true := by
+  decide +kernel
+
+theorem rejectContext : [2, 6, 9, 18, 106, 250].all (fun index =>
+    !contextCheck (contextBytes.modify index (· ^^^ 4))) = true := by decide +kernel
+
+theorem sealedSnapshot {fetch : Fetch} {start final : Machine} {steps : Nat} {readable : Writable}
+    {snapshot : Fast.PublicBuf} (captured : Represents start.data 0x60000 snapshot.data)
+    (ran : RV32Permissions.run fetch readable refusalWritable steps start = some final) :
+    Represents final.data 0x60000 snapshot.data := by
+  refine ⟨captured.fits, ?_⟩
+  intro pos inside
+  have deny : refusalWritable (addr 0x60000 pos) = false := by
+    have all : (List.range 72).all (fun index => !refusalWritable (addr 0x60000 index)) = true := by
+      decide +kernel
+    have small : pos < 72 := by rwa [snapshot.size_eq] at inside
+    simpa using List.all_eq_true.mp all pos (List.mem_range.mpr small)
+  rw [RV32Permissions.run_frame ran _ deny]; exact captured.byte pos inside
+
+theorem contextRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (pair : Loaded fetch 0x156aa pairBytes)
+    (guard : Loaded fetch 0x1571c guardBytes) (init : Loaded fetch 0x1573c initBytes)
+    (loop : Loaded fetch 0x1574a loopBytes) (update : Loaded fetch 0x15768 updateBytes)
+    (setup : Loaded fetch 0x15784 gatherInitBytes) (copy : Loaded fetch 0x1579e gatherCopyBytes)
+    (select : Loaded fetch 0x157b2 gatherSelectBytes) (context : Loaded fetch 0x157d8 contextBytes)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (stack : regs 2 = 0x30000) (request : Fast.Buf) (scratch : Fast.PublicBuf)
+    (input : Represents data 0x40000 request.data)
+    (allowed : enters request (regs 12) (regs 13) (regs 14, regs 15) (regs 16, regs 17) = true) :
+    let staged := Fast.contextF (Fast.store request 646 0)
+    ∃ steps middle captured result final,
+      RV32Permissions.run fetch captureReadable captureWritable steps ⟨⟨entryPC, regs⟩, data⟩ =
+        some ⟨⟨0x157d8, middle⟩, captured⟩ ∧
+      RV32Permissions.run fetch captureReadable refusalWritable 63 ⟨⟨0x157d8, middle⟩, captured⟩ =
+        some ⟨⟨0x158d4, result⟩, final⟩ ∧
+      RV32Permissions.run fetch captureReadable combinedWritable (steps + 63) ⟨⟨entryPC, regs⟩, data⟩ =
+        some ⟨⟨0x158d4, result⟩, final⟩ ∧
+      (result 2 = 0x2ff80 ∧ result 8 = 0x60000 ∧ result 25 = 0x40000 ∧ result 15 = 54) ∧
+      (∀ item ∈ liveContext, result item.1 = item.2.getD (middle item.1)) ∧
+      Represents final 0x60000 (Fast.capturePublic request scratch).data ∧
+      final = contextWrites.foldl applyByte captured ∧
+      final (0x40000 + 646) = Spec.Fast.at_ staged 646 ∧
+      (∀ pos, pos < 37 → final (addr 0x40000 (536 + pos)) = Spec.Fast.at_ staged (536 + pos)) ∧
+      (CodeBacked fetch captureWritable data → CodeBacked fetch refusalWritable data →
+        CodeBacked fetch refusalWritable final) := by
+  intro staged
+  obtain ⟨steps, middle, captured, ran, live, snapshot, _, backing, _⟩ := captureRun entry body pair guard init
+    loop update setup copy select regs data captureReadable captureWritable roles (by rw [stack]; decide)
+    (by rw [stack]; decide) (by rw [stack]; exact capturePermissions.1) (by rw [stack]; decide) request scratch
+    input (fun pos small => (capturePermissions.2 pos small).1) (fun pos small => (capturePermissions.2 pos small).2)
+    allowed
+  obtain ⟨result, tail, outputs⟩ := RV32LiteralStores.checked_run validContext.1 context middle captured
+    captureReadable refusalWritable (List.all_eq_true.mp validContext.2.1)
+  refine ⟨steps, middle, captured, result, _, ran, tail, ?_, ?_, outputs, sealedSnapshot snapshot tail,
+    rfl, ?_, ?_, ?_⟩
+  · have first := RV32Permissions.run_widen (moreWrite := combinedWritable) (moreRead := captureReadable)
+      (fun _ ok => ok) (fun _ ok => Bool.or_eq_true_iff.mpr (.inl ok)) ran
+    have second := RV32Permissions.run_widen (moreWrite := combinedWritable) (moreRead := captureReadable)
+      (fun _ ok => ok) (fun _ ok => Bool.or_eq_true_iff.mpr (.inr ok)) tail
+    exact chainRuns first second
+  · exact ⟨(outputs (2, none) (.head _)).trans (live.1.trans (by rw [stack]; rfl)),
+      (outputs (8, none) (.tail _ (.head _))).trans live.2.1,
+      outputs (25, some 0x40000) (.tail _ (.tail _ (.head _))),
+      outputs (15, some 54) (.tail _ (.tail _ (.tail _ (.head _))))⟩
+  · rw [byte_at, validContext.2.2.1]; exact (contextFlag request).symm
+  · intro pos inside
+    have value := of_decide_eq_true (List.all_eq_true.mp validContext.2.2.2 pos (List.mem_range.mpr inside))
+    rw [byte_at, value]; exact (contextSource request pos inside).symm
+  · intro before after
+    apply RV32Permissions.code_preserved _ tail
+    intro loc byte hit
+    exact ⟨(after loc byte hit).1, (backing before loc byte hit).2⟩
