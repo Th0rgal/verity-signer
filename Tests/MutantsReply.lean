@@ -69,4 +69,23 @@ theorem reject_skipBinding : ¬ BindingRequired (fun candidate _ => prepareVerif
     ite_eq_left (by decide), store_at _ _ _ (by decide), ite_eq_left (by decide)] at preserved
   exact (by decide : (0xc2 : UInt8) ≠ 0xc3) preserved
 
+def CaptureRequired (capture : Buf → PublicBuf → PublicBuf) : Prop :=
+  ∀ request scratch, (capture request scratch).data = publicSnapshot request
+
+theorem capture_required : CaptureRequired capturePublic := capturePublic_exact
+
+theorem reject_staleSnapshot : ¬ CaptureRequired (fun _ scratch => scratch) := by
+  intro safe
+  let blank : Buf := ⟨⟨Array.replicate arena 0⟩, by simp [ByteArray.size]⟩
+  let old := store blank 535 0xc2
+  let current := store blank 535 0xc3
+  let scratch : PublicBuf := ⟨publicSnapshot old, by simp [publicSnapshot, ByteArray.size]⟩
+  have same : publicSnapshot old = publicSnapshot current := safe current scratch
+  have byte (buffer : Buf) : (publicSnapshot buffer).data.getD 71 0 = at_ buffer 535 := by
+    simp [publicSnapshot, Array.getD, publicOffset]
+  have different := (byte old).symm.trans ((congrArg (fun bytes => bytes.data.getD 71 0) same).trans (byte current))
+  rw [store_at _ _ _ (by decide), store_at _ _ _ (by decide), ite_eq_left (by decide),
+    ite_eq_left (by decide)] at different
+  exact (by decide : (0xc2 : UInt8) ≠ 0xc3) different
+
 end Tests.MutantsReply

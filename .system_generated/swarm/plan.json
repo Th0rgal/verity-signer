@@ -1,5 +1,6 @@
 {
   "coordinator": "integration, compiler and exclusive hardware access",
+  "Russell": "offline two-buffer RV32IMAC capture and preparation harness",
   "Wegener": "offline signer phase reporting, regression tests and host receipt",
   "8b1f237e": "lean-native isolated dynamic copy and XOR source probe, RV32WriteIteration body",
   "447bd9d1": "lean-native isolated equality branches and conditional source probes",

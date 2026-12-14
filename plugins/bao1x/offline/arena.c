@@ -3,6 +3,11 @@
 extern uint8_t arena[65536];
 
 static void check(const uint8_t *buffer, uint64_t index) {
+#ifdef BAO1X_FIXED_SNAPSHOT
+    extern uint8_t snapshot[72];
+    if (buffer == snapshot && index < sizeof snapshot)
+        return;
+#endif
     if (buffer != arena || index >= sizeof arena)
         __builtin_trap();
 }

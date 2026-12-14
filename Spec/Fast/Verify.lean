@@ -176,7 +176,93 @@ theorem prepareBound_check (request candidate : Buf) (wire : LeanKey.Bytes) :
   · have denied := (prepareBound_refusal candidate _ (.inr matched)).2 646 (by decide)
     simp [signedBytes, denied, matched]
 
+theorem captureLoop_at (request : Buf) (snapshot : PublicBuf) (index : UInt32) (pos : Nat) (small : pos < 72) :
+    (captureLoop request snapshot index).data.data.getD pos 0 =
+      if index.toNat ≤ pos then at_ request (publicOffset pos) else snapshot.data.data.getD pos 0 := by
+  rw [captureLoop]
+  split
+  · rename_i more
+    have bound : index.toNat < 72 := UInt32.lt_iff_toNat_lt.mp more
+    have inc : (index + 1).toNat = index.toNat + 1 := by rw [UInt32.toNat_add]; simp; omega
+    have offset : (publicSource index).toNat = publicOffset index.toNat := by
+      simp only [publicSource, publicOffset, UInt32.lt_iff_toNat_lt, UInt32.reduceToNat]
+      split <;> rw [UInt32.toNat_add] <;> simp <;> omega
+    dsimp only
+    rw [captureLoop_at _ _ _ pos small, inc]
+    simp only [ByteArray.uset, Array.uset, getD_set, UInt32.toNat_toUSize]
+    rw [load_at _ _ (by rw [offset]; unfold publicOffset arena; split <;> omega), offset]
+    by_cases same : index.toNat = pos
+    · subst pos; simp
+    · rw [ite_eq_right same]
+      split <;> split <;> first | rfl | omega
+  · rename_i done
+    rw [UInt32.lt_iff_toNat_lt] at done
+    rw [ite_eq_right (by simp at done; omega)]
+termination_by (72 : UInt32).toNat - index.toNat
+decreasing_by apply put_dec; assumption
+
+theorem capturePublic_exact (request : Buf) (snapshot : PublicBuf) :
+    (capturePublic request snapshot).data = publicSnapshot request := by
+  apply ByteArray.ext
+  have size : (capturePublic request snapshot).data.data.size = 72 := (capturePublic request snapshot).size_eq
+  apply Array.ext (by simp [size, publicSnapshot])
+  intro pos inside _
+  have small := size ▸ inside
+  have value := captureLoop_at request snapshot 0 pos small
+  simp only [UInt32.reduceToNat, Nat.zero_le, ite_true] at value
+  change (capturePublic request snapshot).data.data.getD pos 0 = _ at value
+  simp only [Array.getD, dite_eq_left inside] at value
+  simpa [publicSnapshot] using value
+
+theorem matchFixed_exact (candidate : Buf) (snapshot : PublicBuf) (index : UInt32) :
+    matchFixed candidate snapshot index = matchPublic candidate snapshot.data index := by
+  rw [matchFixed, matchPublic]
+  split
+  · rename_i more
+    have read : snapshot.data.uget index.toUSize (publicBound snapshot index more) =
+        snapshot.data.data.getD index.toNat 0 := by
+      have readAt (data : ByteArray) (idx : USize) (valid : idx.toNat < data.size) :
+          data.uget idx valid = data.data.getD idx.toNat 0 := by
+        cases data
+        simp only [ByteArray.uget, Array.getD]
+        split
+        · rfl
+        · rename_i invalid; exact absurd valid invalid
+      rw [readAt, UInt32.toNat_toUSize]
+    rw [read, matchFixed_exact]
+    rfl
+  · rfl
+termination_by (72 : UInt32).toNat - index.toNat
+decreasing_by apply put_dec; assumption
+
+theorem prepareFixed_exact (request candidate : Buf) (snapshot : PublicBuf) :
+    prepareFixed candidate (capturePublic request snapshot) = prepareBound candidate (publicSnapshot request) := by
+  have sized : (publicSnapshot request).size = 72 := by simp [publicSnapshot, ByteArray.size]
+  rw [prepareFixed, matchFixed_exact, capturePublic_exact, prepareBound, ite_eq_left sized]
+
 namespace Journal
+
+def checkFixedReply (request candidate : Buf) (scratch : PublicBuf) (length pressed : UInt32)
+    (before after : Slots) (wire : LeanKey.Bytes) : Bool :=
+  if enters request length pressed before after then
+    let prepared := prepareFixed candidate (capturePublic request scratch)
+    checkReply (bytesAt prepared 432 18 ++ bytesAt prepared 482 18) (bytesAt prepared 500 36) wire prepared
+  else false
+
+theorem checkFixedReply_iff (request candidate : Buf) (scratch : PublicBuf) (length pressed : UInt32)
+    (before after : Slots) (wire : LeanKey.Bytes) :
+    checkFixedReply request candidate scratch length pressed before after wire = true ↔
+      (∀ pos, pos < 72 → at_ candidate (publicOffset pos) = at_ request (publicOffset pos)) ∧
+      signedBytes (releaseCandidate request candidate length pressed before after) = some wire := by
+  rw [checkFixedReply, prepareFixed_exact, releaseCandidate_iff]
+  split
+  · rename_i admitted
+    have checked := prepareBound_check request candidate wire
+    dsimp only at checked ⊢
+    rw [checked, matchPublic_iff, and_iff_right admitted]
+    simp only [UInt32.reduceToNat, Nat.zero_le, true_implies]
+  · rename_i denied
+    simp [denied]
 
 theorem prepareVerify_release (request candidate : Buf) (length pressed : UInt32) (before after : Slots) :
     signedBytes (releaseCandidate request (prepareVerify candidate) length pressed before after) =

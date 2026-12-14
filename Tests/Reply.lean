@@ -35,13 +35,17 @@ def run : IO Unit := do
   unless signature.length == 5646 && cleanSuccess (release candidate) do
     throw (IO.userError "valid fixture did not release exactly the signature and clear all other bytes")
   let snapshot := publicSnapshot request
-  let prepared := prepareBound candidate snapshot
+  let scratch : PublicBuf := ⟨⟨Array.replicate 72 0xa5⟩, by simp [ByteArray.size]⟩
+  let captured := capturePublic request scratch
+  let prepared := prepareFixed candidate captured
+  unless captured.data == snapshot && Journal.checkFixedReply request candidate scratch 36 1 (0, 0) (1, 0) signature do
+    throw (IO.userError "fixed capture or admitted verification failed")
   unless snapshot.data.toList == publicKey ++ message do
     throw (IO.userError "public snapshot layout changed")
   for index in [0:72] do
     let offset := (publicOffset index).toUInt32
     let altered := store candidate offset (load candidate offset ^^^ 1)
-    unless cleanRefusal (prepareBound altered snapshot) do
+    unless cleanRefusal (prepareFixed altered captured) do
       throw (IO.userError s!"public byte {index} substitution did not wipe")
   unless cleanRefusal (prepareBound candidate (snapshot.extract 0 71)) &&
       cleanRefusal (prepareBound candidate (snapshot.push 0)) do

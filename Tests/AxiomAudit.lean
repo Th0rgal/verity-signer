@@ -28,6 +28,7 @@ import Tests.MutantsEmission
 import Tests.MutantsReply
 import Tests.SelfTest
 import LeanKey.Fast.Lanes
+import LeanKey.Fast.Verify
 import LeanKey.Fast.Permute
 import Spec.Fast.Linear
 import Spec.Fast.Loops
@@ -297,6 +298,8 @@ import LeanKey.Fast.Signer
 #print axioms Tests.MutantsReply.reject_skipCleanup
 #print axioms Tests.MutantsReply.binding_required
 #print axioms Tests.MutantsReply.reject_skipBinding
+#print axioms Tests.MutantsReply.capture_required
+#print axioms Tests.MutantsReply.reject_staleSnapshot
 #print axioms LeanKey.Tests.SelfTest.flagOf_fail
 #print axioms LeanKey.Tests.SelfTest.flagOf_pass
 #print axioms LeanKey.Fast.size_uset
@@ -308,6 +311,7 @@ import LeanKey.Fast.Signer
 #print axioms LeanKey.Fast.packBit
 #print axioms LeanKey.Fast.pack_bytes
 #print axioms LeanKey.Fast.ld_st
+#print axioms LeanKey.Fast.publicBound
 #print axioms LeanKey.Fast.all25
 #print axioms LeanKey.Fast.piDst_lt
 #print axioms LeanKey.Fast.nb1_lt
@@ -600,6 +604,11 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.prepareBound_inputs
 #print axioms Spec.Fast.prepareBound_refusal
 #print axioms Spec.Fast.prepareBound_check
+#print axioms Spec.Fast.captureLoop_at
+#print axioms Spec.Fast.capturePublic_exact
+#print axioms Spec.Fast.matchFixed_exact
+#print axioms Spec.Fast.prepareFixed_exact
+#print axioms Spec.Fast.Journal.checkFixedReply_iff
 #print axioms Spec.Fast.Journal.prepareVerify_release
 #print axioms Spec.Fast.context_writes
 #print axioms Spec.Fast.Writes.extend
@@ -636,3 +645,5 @@ import LeanKey.Fast.Signer
 #print axioms LeanKey.Fast.keygenF
 #print axioms LeanKey.Fast.signF
 #print axioms LeanKey.Fast.sealReply
+#print axioms LeanKey.Fast.capturePublic
+#print axioms LeanKey.Fast.prepareFixed
