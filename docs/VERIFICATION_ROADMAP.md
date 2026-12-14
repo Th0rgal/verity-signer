@@ -1,5 +1,32 @@
 # Verification roadmap
 
+Generated memory reads (`d0d39dc`, `76c2955`): `Checked.enter` derives
+one full-width chunk from the actual PMA response. Astra `447bd9d1`
+supplied the loop projection and `singleRead` normalization for arbitrary
+effectful permission, MMIO and RAM operations. Reassembling the prefix,
+loop and update with the generated device handler gives kernel definitional
+equality with the complete `checked_mem_read` function. The strict roots
+instead quantify over every device handler. For both schedules, ordered
+PMA, PMP, hart and disabled HTIF responses leave one generated instruction
+RAM action. A missing high byte stops a word read. With X cleared only in
+the PMP response, the generated loop returns a fetch access fault at the
+requested physical address without issuing a RAM action.
+
+`MemoryRead.plain` checks the outer `mem_read` projection for acquire,
+release and reservation all false. Its proof removes the identity bind,
+drops metadata and preserves the fault address. `Checked.link_reader`
+reuses the same physical page contract for nine `*_checked` and nine
+`*_mem_read` linked roots. The underlying reader is no longer a local
+composition of individual memory checks. The register and RAM responder,
+address resolution, scheduling and decoder remain explicitly scoped.
+Multi-chunk, translation, trap delivery and installed CSR state remain open.
+Both families replayed `7028d80`. Astra additionally checked both first-entry
+PMP outcomes after PMA denial and a non-executable region shadowing a later
+executable region. Clean isolated model builds, both ELF replays at
+`ac3a5e39059adc7febd5df97a1211d8bf943fd862a2a7782c14a99f2f1a7a55a`,
+strict cone and axiom checks, 691-job builds and lint passed at both new
+heads. Review of the new memory path is pending.
+
 Linked PMA (`7028d80`): all nine `*_pma` roots now use the generated
 priority check before split planning. An explicit `pma_regions` response
 starts with executable `[0x20000, 0x21000)`. A contained aligned fetch

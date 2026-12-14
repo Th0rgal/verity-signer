@@ -199,7 +199,7 @@ a research target, not a release gate. Report distributions and regressions.
 
 ### E. Compose realistic cryptographic programs (primary research track)
 
-At `7028d80`, build `lean-native` and run
+At `76c2955`, build `lean-native` and run
 `bash scripts/check_rv32_sail_words.sh /path/to/Lean_RV32D`
 in lean-native with the model from `receipts/sail/README.md`. The strict
 register relation interprets generated raw effects, not Sail's sequential
@@ -247,9 +247,12 @@ are refused when the snapshot lacks execute permission. Astra and
 substitute Antigravity Carbon independently replayed `0c8b900`.
 `7028d80` derives the split policy from the generated PMA register read
 on both schedules and proves the first-entry PMP fault priority separately.
-Next connect the actual `checked_mem_read` loop, translation and
+Astra and substitute Antigravity Carbon replayed `7028d80`. `d0d39dc`
+connects the actual `checked_mem_read` loop for single-chunk aligned
+fetches. `76c2955` carries the same nine symbols through plain `mem_read`
+with any MMIO handler. Next connect `fetch_bytes`, Bare translation and
 CSR-dependent queries. These are fixture results, not a proof of the
-installed platform configuration.
+installed platform configuration or the deployed signer.
 
 - [ ] Extend B to typed word operations, constants, joins, argument reshuffling,
   stack separation, spills and reloads, direct calls and checked resource bounds.
