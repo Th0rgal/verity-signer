@@ -1,0 +1,140 @@
+def laneLive (index : Nat) : List (Reg × Option UInt32) :=
+  [(25, some 0x40000), (9, some (UInt32.ofNat (8 * index))), (11, some (UInt32.ofNat index)),
+   (16, some 15), (29, some 127), (17, some 136)]
+
+def laneRegs : List Reg := [5, 6, 7, 28, 30, 31, 18, 19]
+
+def laneRead : Writable := fun loc => decide (0x402bc ≤ loc ∧ loc < 0x4033c)
+def noWrite : Writable := fun _ => false
+def laneFuel (index : Nat) := if index < 16 then 24 else 26
+
+def laneValue (index pos : Nat) : Value :=
+  if index < 16 then .byte (addr 0x40000 (700 + (8 * index + pos))) else .literal 0
+
+def laneCheck (bytes : List UInt8) (index : Nat) :=
+  match RV32BytePath.scan (RV32Scalar.image 0x15c54 bytes) laneRead noWrite (laneFuel index)
+      (0x15d1a, seedFrom (laneLive index)) with
+  | none => false
+  | some (pc, out) =>
+    decide (pc = 0x15c68 ∧ out.regs 10 = some (Value.literal (addr 0x40000 (8 * index))) ∧
+      out.regs 2 = none) &&
+    (laneLive index).all (fun item => decide (out.regs item.1 = item.2.map Value.literal)) &&
+    (List.range 8).all (fun pos => decide (out.regs (laneRegs[pos]?.getD 0) = some (laneValue index pos)))
+
+def absorbSeed := seedFrom [(25, some 0x40000)]
+
+def initCheck (bytes : List UInt8) :=
+  match RV32BytePath.scan (RV32Scalar.image 0x15c54 bytes) noWrite noWrite 6 (0x15c54, absorbSeed) with
+  | none => false
+  | some (pc, out) => decide (pc = 0x15d1a ∧ out.regs 2 = none) &&
+    (laneLive 0).all (fun item => decide (out.regs item.1 = item.2.map Value.literal))
+
+theorem validAbsorb : initCheck absorbBytes = true ∧ (List.range 17).all (laneCheck absorbBytes) = true := by
+  decide +kernel
+
+theorem rejectAbsorb : initCheck (absorbBytes.modify 0 (· ^^^ 4)) = false ∧
+    laneCheck (absorbBytes.modify 206 (· ^^^ 4)) 0 = false ∧
+    laneCheck (absorbBytes.modify 280 (· ^^^ 4)) 16 = false := by decide +kernel
+
+theorem selectLane {fetch : Fetch} (loaded : Loaded fetch 0x15c54 absorbBytes)
+    (index : Nat) (inside : index < 17) (regs : Reg → UInt32) (data : RV32Memory.Bytes)
+    (live : ∀ item ∈ laneLive index, regs item.1 = item.2.getD (regs item.1)) :
+    ∃ result, RV32Permissions.run fetch laneRead noWrite (laneFuel index) ⟨⟨0x15d1a, regs⟩, data⟩ =
+        some ⟨⟨0x15c68, result⟩, data⟩ ∧ result 2 = regs 2 ∧ result 10 = addr 0x40000 (8 * index) ∧
+      (∀ item ∈ laneLive index, result item.1 = item.2.getD (result item.1)) ∧
+      ∀ pos, pos < 8 → result (laneRegs[pos]?.getD 0) = eval data (laneValue index pos) := by
+  have valid := List.all_eq_true.mp validAbsorb.2 index (List.mem_range.mpr inside)
+  unfold laneCheck at valid
+  split at valid
+  · exact False.elim (Bool.false_ne_true valid)
+  rename_i pc out scanned
+  rw [Bool.and_eq_true_iff, Bool.and_eq_true_iff, decide_eq_true_eq] at valid
+  obtain ⟨⟨⟨rfl, base, sp⟩, carried⟩, values⟩ := valid
+  have ran := RV32BytePath.loaded_run regs data loaded scanned
+  rw [seedFrom_live live] at ran
+  have same := funext (fun loc => RV32Permissions.run_frame ran loc rfl)
+  refine ⟨(out.state 0x15c68 regs data).cpu.regs, ran.trans ?_, ?_, ?_, ?_, ?_⟩
+  · exact congrArg (fun memory => some (Machine.mk (out.state 0x15c68 regs data).cpu memory)) same
+  · simp [Trace.state, sp]
+  · simp [Trace.state, base, eval]
+  · intro item member
+    have hit := of_decide_eq_true (List.all_eq_true.mp carried item member)
+    simp only [Trace.state, hit]; cases item.2 <;> rfl
+  · intro pos small
+    have hit := of_decide_eq_true (List.all_eq_true.mp values pos (List.mem_range.mpr small))
+    simp only [Trace.state, hit, Option.map_some, Option.getD_some]
+
+def absorbRead : Writable := fun loc => stageAccess loc || laneRead loc
+
+theorem absorbRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (pair : Loaded fetch 0x156aa pairBytes)
+    (guard : Loaded fetch 0x1571c guardBytes) (init : Loaded fetch 0x1573c initBytes)
+    (loop : Loaded fetch 0x1574a loopBytes) (update : Loaded fetch 0x15768 updateBytes)
+    (setup : Loaded fetch 0x15784 gatherInitBytes) (copy : Loaded fetch 0x1579e gatherCopyBytes)
+    (select : Loaded fetch 0x157b2 gatherSelectBytes) (context : Loaded fetch 0x157d8 contextBytes)
+    (stage : Loaded fetch 0x158d4 stagingBytes) (payload : Loaded fetch 0x15a80 payloadBytes)
+    (call : Loaded fetch 0x15c48 clearCallBytes) (bounds : Loaded fetch 0x19530 fillGuardBytes)
+    (fill : Loaded fetch 0x1954c fillLoopBytes) (absorb : Loaded fetch 0x15c54 absorbBytes)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (stack : regs 2 = 0x30000) (request : Fast.Buf) (scratch : Fast.PublicBuf)
+    (input : Represents data 0x40000 request.data)
+    (allowed : enters request (regs 12) (regs 13) (regs 14, regs 15) (regs 16, regs 17) = true) :
+    ∃ steps header result final,
+      RV32Permissions.run fetch absorbRead combinedWritable steps ⟨⟨entryPC, regs⟩, data⟩ =
+        some ⟨⟨0x15d1a, header⟩, final⟩ ∧
+      (∀ item ∈ laneLive 0, header item.1 = item.2.getD (header item.1)) ∧
+      RV32Permissions.run fetch absorbRead combinedWritable (steps + 24) ⟨⟨entryPC, regs⟩, data⟩ =
+        some ⟨⟨0x15c68, result⟩, final⟩ ∧
+      result 2 = 0x2ff80 ∧ result 10 = 0x40000 ∧
+      (∀ item ∈ laneLive 0, result item.1 = item.2.getD (result item.1)) ∧
+      (∀ pos, pos < 8 → result (laneRegs[pos]?.getD 0) = (final (addr 0x40000 (700 + pos))).toUInt32) ∧
+      Represents final 0x60000 (Fast.capturePublic request scratch).data ∧
+      (∀ pos, pos < 200 → final (addr 0x40000 pos) = 0) ∧
+      hashBlock final = Spec.Fast.bytesAt (randomizerInput request) 700 128 ∧
+      Keccak.padBlock Keccak.padFirst (hashBlock final) = Spec.Fast.bytesAt request 450 32 ++
+        Spec.Fast.bytesAt request 432 18 ++ LeanKey.FRAME ++ Spec.Fast.bytesAt request 500 36 ++
+        [1, 0, 0, 0, 0, 0, 0, 128] ∧
+      final (0x40000 + 646) = 0 ∧
+      (∀ loc, untouched loc → payloadWrite loc = false → loc.toNat < 0x40000 ∨ 0x400c8 ≤ loc.toNat →
+        final loc = slots.foldl (save (frameRegs regs)) data loc) ∧
+      (CodeBacked fetch captureWritable data → CodeBacked fetch refusalWritable data →
+        CodeBacked fetch refusalWritable final) := by
+  obtain ⟨steps, start, final, head, sp, _, base, snapshot, cleared, bytes, _, flag, exterior, backing⟩ :=
+    clearRun entry body pair guard init loop update setup copy select context stage payload call bounds fill
+      regs data roles stack request scratch input allowed
+  have valid := validAbsorb.1
+  unfold initCheck at valid
+  split at valid
+  · exact False.elim (Bool.false_ne_true valid)
+  rename_i pc out scanned
+  rw [Bool.and_eq_true_iff, decide_eq_true_eq] at valid
+  obtain ⟨⟨rfl, stackOut⟩, carried⟩ := valid
+  have seed : absorbSeed.state 0x15c54 start final = ⟨⟨0x15c54, start⟩, final⟩ := by
+    apply seedFrom_live (prior := start)
+    intro item member
+    obtain rfl := List.mem_singleton.mp member
+    exact base
+  have ran := RV32BytePath.loaded_run start final absorb scanned
+  rw [seed] at ran
+  let header := (out.state 0x15d1a start final).cpu.regs
+  have setupRun : RV32Permissions.run fetch noWrite noWrite 6 ⟨⟨0x15c54, start⟩, final⟩ =
+      some ⟨⟨0x15d1a, header⟩, final⟩ := ran.trans
+    (congrArg (fun memory => some (Machine.mk ⟨0x15d1a, header⟩ memory))
+      (funext fun loc => RV32Permissions.run_frame ran loc rfl))
+  have live : ∀ item ∈ laneLive 0, header item.1 = item.2.getD (header item.1) := by
+    intro item member
+    have hit := of_decide_eq_true (List.all_eq_true.mp carried item member)
+    simp only [header, Trace.state, hit]; cases item.2 <;> rfl
+  obtain ⟨result, first, stackEnd, pointer, kept, values⟩ := selectLane absorb 0 (by decide) header final live
+  have prefixRun := chainRuns (RV32Permissions.run_widen (moreRead := absorbRead) (moreWrite := combinedWritable)
+    (fun _ ok => Bool.or_eq_true_iff.mpr (.inl ok)) (fun _ ok => ok) head)
+    (RV32Permissions.run_widen (fun _ ok => False.elim (Bool.false_ne_true ok))
+      (fun _ ok => False.elim (Bool.false_ne_true ok)) setupRun)
+  have tail := RV32Permissions.run_widen (moreRead := absorbRead) (moreWrite := combinedWritable)
+    (fun _ ok => Bool.or_eq_true_iff.mpr (.inr ok)) (fun _ ok => False.elim (Bool.false_ne_true ok)) first
+  have source := bytes.trans (randomizerSource request).symm
+  refine ⟨_, header, result, final, prefixRun, live, chainRuns prefixRun tail, stackEnd.trans ?_, pointer,
+    kept, ?_, snapshot, cleared, source, ?_, flag, exterior, backing⟩
+  · simp [header, Trace.state, stackOut, sp]
+  · intro pos inside; simpa [laneValue, eval] using values pos inside
+  · rw [source, randomizerPadBlock]

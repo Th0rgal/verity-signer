@@ -1,4 +1,8 @@
 {
+  "Parfit-absorb": "test_journal_branch.py first permutation entry replay (completed)",
+  "Kant-absorb": "absorption ELF extraction, loaded witness and mutants (completed)",
+  "Descartes-absorb": "verification/AbsorbSource.lean.in source padding and digest projection (completed)",
+  "Lagrange-path": "lean-native RV32BytePath controls and audit registration (completed)",
   "Raman-payload": "test_journal_branch.py hash input and zeroing replay (completed)",
   "Socrates-payload": "ELF extraction, loaded witnesses and mutants for payload and clear call (completed)",
   "Heisenberg-partial": "lean-native RV32PartialFill generic setup and loop composition (completed)",

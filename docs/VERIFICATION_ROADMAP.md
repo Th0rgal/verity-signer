@@ -10,6 +10,19 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `2f279e0` adds `RV32BytePath` for resolved arithmetic, unsigned branches,
+  compressed literals and jumps over symbolic byte loads. `absorbRun`
+  reaches `0x15d1a` from entry via six setup instructions, then `0x15c68`
+  with eight input bytes in registers. `selectLane` checks the same header
+  for each index below 17 given its live values, with 24 steps for data
+  and 26 for the zero-input padding lane. These paths preserve memory.
+  `randomizerKeccak` connects the source digest to the single padded block.
+  Five Unicorn runs reached `0x1003a` with 264 ordered byte reads, 136
+  stores and the expected 200 state bytes. This is not a linked proof of
+  the packing, XOR, stores, loop induction or permutation call. The checker
+  extracts 22 slices (1,940 bytes, including instructions not yet proved),
+  rejects 68 ELF mutants and checks ten placement controls. Astra event
+  502 and Carbon event 6810 passed earlier staging at `3ad6eb7` / `461cf8b`.
 - `b0f840f` adds `RV32PartialFill.checked_fill` for a register-based call
   with positive length bounded by a separate capacity. `payloadRun` checks
   114 instructions to `0x15c48` using the previous block's live values.

@@ -26,6 +26,7 @@ CONTEXT, CONTEXT_SIZE = 0x157d8, 252
 STAGING, STAGING_SIZE = 0x158d4, 428
 PAYLOAD, PAYLOAD_SIZE = 0x15a80, 456
 CLEAR_CALL, CLEAR_CALL_SIZE = 0x15c48, 12
+ABSORB, ABSORB_SIZE = 0x15c54, 380
 MODULES = ('LeanNative.Semantics.RV32RoleGuard', 'LeanNative.Semantics.RV32ShiftTail',
            'LeanNative.Semantics.RV32CompressedSave', 'LeanNative.Semantics.RV32BoundedPair',
            'LeanNative.Semantics.RV32MaxGuard', 'LeanNative.Semantics.RV32AffineInit',
@@ -35,7 +36,7 @@ MODULES = ('LeanNative.Semantics.RV32RoleGuard', 'LeanNative.Semantics.RV32Shift
            'LeanNative.Semantics.RV32FillLoop', 'LeanNative.Semantics.RV32FillFinish',
            'LeanNative.Semantics.RV32CompressedRestore', 'LeanNative.Semantics.RV32LiteralStores',
            'LeanNative.Semantics.RV32ByteStream', 'LeanNative.Semantics.RV32PartialFill',
-           'LeanNative.Proofs.AxiomCone')
+           'LeanNative.Semantics.RV32BytePath', 'LeanNative.Proofs.AxiomCone')
 
 
 def extract(image):
@@ -99,6 +100,9 @@ def extract(image):
     clear_call = target + CLEAR_CALL - TARGET
     if not target <= clear_call < clear_call + CLEAR_CALL_SIZE <= target + TARGET_SIZE:
         raise ValueError('clear_call outside completeCheckedF')
+    absorb = target + ABSORB - TARGET
+    if not target <= absorb < absorb + ABSORB_SIZE <= target + TARGET_SIZE:
+        raise ValueError('absorb outside completeCheckedF')
     return (entry, image[target:pair], image[pair:dec_call], image[guard:init],
             image[init:loop], image[loop:update], image[update:gather_init],
             image[gather_init:gather_copy], image[gather_copy:gather_select],
@@ -106,7 +110,8 @@ def extract(image):
             image[dec:dec + DEC_SIZE], image[dec_call:fill_call], image[fill_call:finish],
             image[fill:fill_loop], image[fill_loop:fill_loop + 12], image[finish:restore],
             image[restore:guard], image[context:context + CONTEXT_SIZE], image[staging:staging + STAGING_SIZE],
-            image[payload:payload + PAYLOAD_SIZE], image[clear_call:clear_call + CLEAR_CALL_SIZE])
+            image[payload:payload + PAYLOAD_SIZE], image[clear_call:clear_call + CLEAR_CALL_SIZE],
+            image[absorb:absorb + ABSORB_SIZE])
 
 
 def signer_sources():
@@ -137,7 +142,7 @@ def replay(elf):
     image = elf.read_bytes()
     names = ('entry', 'prologue', 'pair', 'guard', 'init', 'loop', 'update', 'gatherInit',
              'gatherCopy', 'gatherSelect', 'decGuard', 'decCall', 'fillCall', 'fillGuard',
-             'fillLoop', 'finish', 'restore', 'context', 'staging', 'payload', 'clearCall')
+             'fillLoop', 'finish', 'restore', 'context', 'staging', 'payload', 'clearCall', 'absorb')
     slices = zip(names, extract(image), strict=True)
     proof = [*(f'import {module}' for module in MODULES),
              'import Spec.Fast.CheckedCleanup',
@@ -155,6 +160,7 @@ def replay(elf):
              source_guard('LeanKey/Params.lean', 'LeanKey', ['FRAME', 'CONTEXT', 'keccak256']),
              source_guard('LeanKey/Fast/Work.lean', 'LeanKey.Fast', ['hashAt', 'hashWork']),
              source_guard('Spec/Fast/Work.lean', 'Spec.Fast', ['hashWork_keccak']),
+             source_guard('LeanKey/Keccak.lean', 'LeanKey.Keccak', ['padBlock', 'absorbBlock', 'keccak256']),
              'namespace LeanKey.CheckedEntry',
              f'def entryPC : UInt32 := 0x{ENTRY:x}',
              f'def targetPC : UInt32 := 0x{TARGET:x}',
@@ -171,6 +177,8 @@ def replay(elf):
              (ROOT / 'verification/CheckedStaging.lean.in').read_text(),
              (ROOT / 'verification/CheckedPayload.lean.in').read_text(),
              (ROOT / 'verification/CheckedClear.lean.in').read_text(),
+             (ROOT / 'verification/AbsorbSource.lean.in').read_text(),
+             (ROOT / 'verification/CheckedAbsorb.lean.in').read_text(),
              'end LeanKey.CheckedEntry',
              axiom_guard(['LeanKey.CheckedEntry.validEntry', 'LeanKey.CheckedEntry.checkedRun',
                           'LeanKey.CheckedEntry.entryLoaded', 'LeanKey.CheckedEntry.rejectMutant',
@@ -200,7 +208,11 @@ def replay(elf):
                           'LeanKey.CheckedEntry.stagingRun', 'LeanKey.CheckedEntry.validPayload',
                           'LeanKey.CheckedEntry.rejectPayload', 'LeanKey.CheckedEntry.payloadRun',
                           'LeanKey.CheckedEntry.validClear', 'LeanKey.CheckedEntry.rejectClear',
-                          'LeanKey.CheckedEntry.clearRun'])]
+                          'LeanKey.CheckedEntry.clearRun', 'LeanKey.CheckedEntry.padBlock128',
+                          'LeanKey.CheckedEntry.randomizerPadBlock', 'LeanKey.CheckedEntry.randomizerAbsorb',
+                          'LeanKey.CheckedEntry.randomizerKeccak',
+                          'LeanKey.CheckedEntry.selectLane', 'LeanKey.CheckedEntry.validAbsorb',
+                          'LeanKey.CheckedEntry.rejectAbsorb', 'LeanKey.CheckedEntry.absorbRun'])]
     subprocess.run(['lake', 'build', *MODULES], cwd=NATIVE, check=True)
     check_snapshot(proof)
     if elf.read_bytes() != image:
@@ -210,7 +222,8 @@ def replay(elf):
           f'{GUARD_SIZE + INIT_SIZE + MATCH_SIZE + UPDATE_SIZE} bytes at {GUARD:#x}, '
           f'{GATHER_INIT_SIZE + GATHER_COPY_SIZE + GATHER_SELECT_SIZE} bytes at 0x15784, '
           f'{CONTEXT_SIZE} bytes at {CONTEXT:#x}, {STAGING_SIZE} bytes at {STAGING:#x}, '
-          f'{PAYLOAD_SIZE} bytes at {PAYLOAD:#x}, {CLEAR_CALL_SIZE} bytes at {CLEAR_CALL:#x}, ELF {DIGEST}')
+          f'{PAYLOAD_SIZE} bytes at {PAYLOAD:#x}, {CLEAR_CALL_SIZE} bytes at {CLEAR_CALL:#x}, '
+          f'{ABSORB_SIZE} bytes at {ABSORB:#x}, ELF {DIGEST}')
 
 
 if __name__ == '__main__':

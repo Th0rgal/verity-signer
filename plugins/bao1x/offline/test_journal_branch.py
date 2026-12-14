@@ -1,4 +1,4 @@
-"""Check pinned RV32 journal admission through randomizer input and state zeroing."""
+"""Check pinned RV32 journal admission through the first randomizer permutation entry."""
 
 import argparse
 from hashlib import sha256
@@ -22,6 +22,7 @@ MATCH, RESERVED, MESSAGE = 0x15768, 0x15784, 0x401f4
 CAPTURED, ARENA, SNAPSHOT = 0x157d8, 0x40000, 0x60000
 PREFIX_END, STAGED, STAGING_END = 0x158d4, 0x15a80, 0x15a84
 HASH_INPUT_READY, ZERO_RETURN = 0x15c48, 0x15c54
+PERMUTE, PERMUTE_RETURN = 0x1003a, 0x15dd0
 STATE_SIZE = 200
 CONTEXT = b'leanSPHINCS:n18:h5.5.18:k16a10w16v36T340'
 LIMIT, MASK = 340000, 0xffffffff
@@ -40,7 +41,7 @@ def replay(elf):
     cpu = Uc(UC_ARCH_RISCV, UC_MODE_RISCV32)
     for address in (ENTRY, TARGET, FILL):
         cpu.mem_map(address & ~0xfff, 0x1000)
-    for start, end in ((0x10000, ENTRY + SIZE), (TARGET, ZERO_RETURN), (FILL, FILL + FILL_SIZE)):
+    for start, end in ((0x10000, ENTRY + SIZE), (TARGET, PERMUTE_RETURN), (FILL, FILL + FILL_SIZE)):
         offset, = (base + start - address for base, address, length, flags in loads
                    if flags == 5 and address <= start < end <= address + length)
         cpu.mem_write(start, image[offset:offset + end - start])
@@ -205,6 +206,17 @@ def replay(elf):
     zeroed = complete.copy()
     zeroed[:STATE_SIZE] = bytes(STATE_SIZE)
     zero_stores = [(UC_MEM_WRITE, ARENA + index, 1, 0) for index in range(STATE_SIZE)]
+    block = hash_input + b'\x01' + bytes(6) + b'\x80'
+    state = block + bytes(STATE_SIZE - len(block))
+    absorb_accesses = []
+    for lane in range(0, len(block), 8):
+        if lane < len(hash_input):
+            absorb_accesses.extend((UC_MEM_READ, ARENA + 0x2bc + lane + index, 1)
+                                   for index in range(8))
+        absorb_accesses.extend((UC_MEM_READ, ARENA + lane + index, 1)
+                               for index in (1, 0, 2, 3, 5, 4, 6, 7))
+        absorb_accesses.extend((UC_MEM_WRITE, ARENA + index, 1, block[index])
+                               for index in range(lane, lane + 8))
     registers = [getattr(riscv_const, f'UC_RISCV_REG_X{index}') for index in range(1, 32)]
     sp = 0x30000 - 128
     for journal, valid in reservations:
@@ -278,6 +290,24 @@ def replay(elf):
                 raise AssertionError(f'journal={journal}: incorrect fill arena at {end:#x}')
             if cpu.mem_read(SNAPSHOT, len(page)) != snapshot:
                 raise AssertionError(f'journal={journal}: fill changed snapshot at {end:#x}')
+        accesses.clear()
+        cpu.ctl_set_exits([PERMUTE, REJECT])
+        cpu.emu_start(ZERO_RETURN, 0, count=1600)
+        for reg, expected in ((UC_RISCV_REG_PC, PERMUTE), (UC_RISCV_REG_A0, ARENA),
+                              (riscv_const.UC_RISCV_REG_RA, PERMUTE_RETURN),
+                              (riscv_const.UC_RISCV_REG_SP, sp)):
+            actual = cpu.reg_read(reg)
+            if actual != expected:
+                raise AssertionError(f'journal={journal}: permute register {reg} '
+                                     f'expected {expected:#x}, got {actual:#x}')
+        if accesses != absorb_accesses:
+            raise AssertionError(f'journal={journal}: unexpected absorb accesses: {accesses}')
+        if cpu.mem_read(ARENA, STATE_SIZE) != state:
+            raise AssertionError(f'journal={journal}: incorrect first permutation state')
+        if cpu.mem_read(ARENA + STATE_SIZE, len(arena) - STATE_SIZE) != complete[STATE_SIZE:]:
+            raise AssertionError(f'journal={journal}: absorb changed state exterior')
+        if cpu.mem_read(SNAPSHOT, len(page)) != snapshot:
+            raise AssertionError(f'journal={journal}: absorb changed snapshot')
         cpu.mem_protect(SNAPSHOT, len(page), UC_PROT_READ | UC_PROT_WRITE)
     print(f'PASS combined snapshot: {len(reservations)} reservations, exact loads and writes, '
           '72 distinct public bytes, unchanged arena and exterior')
@@ -291,6 +321,9 @@ def replay(elf):
           'unchanged read-only snapshot and SP at 0x15c48')
     print(f'PASS state zeroing: {len(reservations)} reservations, 200 sequential byte stores, '
           'exact registers and arena, unchanged read-only snapshot, return PC 0x15c54')
+    print(f'PASS first permute entry: {len(reservations)} reservations, 264 byte reads and '
+          '136 byte stores, exact 200-byte state and argument, unchanged exterior, snapshot '
+          'and SP at 0x1003a')
     cpu.hook_del(trace)
     replay_rejections(cpu, arena, page)
 

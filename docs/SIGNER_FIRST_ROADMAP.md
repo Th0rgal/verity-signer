@@ -101,8 +101,10 @@ firmware permission change. With `461cf8b`, execution reaches `0x15a80`
 with all 42 scheme frame bytes and the first 50 of 128 randomizer input
 bytes established. With `b0f840f`, `payloadRun` completes all 128 bytes at
 `0x15c48` and `clearRun` follows the guarded 200-byte zero fill to `0x15c54`.
-Next validate absorption and padding of this actual block, then the linked
-permutation. This is not Sail execution or proof
+With `2f279e0` the continuous run reaches the first lane body at `0x15c68`.
+All 17 lane input paths are checked from their loop-header invariants.
+Next validate byte packing, padding XOR and stores, then close the loop
+and connect the linked permutation. This is not Sail execution or proof
 that the readback arguments came from nonvolatile storage.
 
 Signer `24a37bc` with `lean-native` `d9da22f` validates the linked
