@@ -214,3 +214,62 @@ KAX62A returned to boot1 before signature retrieval after 3.986s
 ttyACM1 Baochip-1x USB device 40 after 0.000s
 factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
 ```
+
+## Physical SW2 confirmation and signature retrieval
+
+`live-sw2.sig` (`5,646` bytes, SHA-256
+`c4695ca32e892dea01f77d1535bed0482204c3f65590545935a49e7d98fbca85`) was
+captured from the same installed `live.sh` application (`payload`
+`80f05427fadfee1bfefeb77aa757ef2a9a5d7c20bae63c81ba6fdfb9711a0d8b`) on KAX62A
+without reflashing or re-provisioning.
+
+In Phase 1 (`python3 -Bu scripts/live_demo.py --output receipts/silicon/live-sw2.sig --timeout 900`),
+`boot1` validated the factory and developer partitions on `/sys/devices/platform/NVDA8000:00/usb1/1-1`,
+booted `LeanKey PQ Wallet` on `ttyACM0` (USB device `5`), accepted `D` followed
+by `a0..c3`, and returned `Y`. Pressing and releasing physical `SW2` pulled
+shared `PC13` / `EMS4000RSW` `SEL` low, disconnecting USB during counter/journal
+commit and `combohash`-accelerated `completeProvisionedDemo`, before
+re-enumerating `LeanKey PQ Wallet` on `ttyACM0` (USB device `6`). Because an
+agent turn boundary terminated the detached staging process before re-enumeration,
+Phase 2 connected directly to USB device `6` via `device_sign.py` helpers, sent
+`G`, read all `5,646` signature bytes with zero trailing bytes, sent `X` to
+close and reset, verified the signature against `refs/lean-sphincs/evm/sphincs.py`,
+and confirmed `boot1` recovery on `ttyACM0` (USB device `8`). Because staging
+and retrieval spanned two host processes, end-to-end confirmation wall-clock was
+not measured as one continuous `time.monotonic()` interval, and no subsequent
+`V` boot was run to read back the incremented counter value. Power-cut fault
+injection and `340,000`-cycle ReRAM endurance remain untested on physical silicon.
+
+```text
+Public demo only. Fixed message: a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+boot command sent once
+ttyACM0 LeanKey PQ Wallet USB device 5 after 1.323s
+Fixed public demo (a0 through c3). Press and release SW2 on the device.
+
+Connected to post-SW2 wallet: (PosixPath('/sys/devices/platform/NVDA8000:00/usb1/1-1'), 6)
+CAPTURED 5646 bytes! SHA256: c4695ca32e892dea01f77d1535bed0482204c3f65590545935a49e7d98fbca85
+PASS evm/sphincs.py + EXPECTED vector match!
+
+ttyACM0 Baochip-1x USB device 8
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+PASS post-SW2 boot1 recovery verified
+```
+
+Independent verification of `live-sw2.sig` without hardware, from the repository root:
+
+```bash
+(cd refs/lean-sphincs && sha256sum --check SHA256SUMS)
+PYTHONPATH=refs/lean-sphincs/evm python3 -B - <<'PY'
+from hashlib import sha256
+from pathlib import Path
+import sphincs
+pk = bytes.fromhex('44912ee3d24337b15f6a4a72f5a7660a52498f47d487be44cb276ae40de787f98b48a2d3')
+message = bytes(range(0xa0, 0xc4))
+sig = Path('receipts/silicon/live-sw2.sig').read_bytes()
+assert len(sig) == 5646
+assert sha256(sig).hexdigest() == 'c4695ca32e892dea01f77d1535bed0482204c3f65590545935a49e7d98fbca85'
+assert sphincs.verify(pk, message, sig) and not sphincs.verify(pk, bytes(36), sig)
+print('PASS live-sw2.sig', sha256(sig).hexdigest())
+PY
+```

@@ -201,7 +201,7 @@ sha256sum demo.sig
 # Expected (standard fixture): c4695ca32e892dea01f77d1535bed0482204c3f65590545935a49e7d98fbca85
 ```
 
-See [`receipts/silicon/README.md`](receipts/silicon/README.md) for physical benchmarks (`427.6 s` software RV32 vs. `11.5 s` hardware `combohash`, `37 ms` ReRAM restore after reset, refusal checks, and cancellation recovery).
+See [`receipts/silicon/README.md`](receipts/silicon/README.md) and [`receipts/silicon/live-sw2.sig`](receipts/silicon/live-sw2.sig) for physical silicon receipts (`427.6 s` software RV32 vs. `11.5 s` hardware `combohash`, `37 ms` ReRAM restore after reset, physical `SW2` confirmation + USB air-gap signature retrieval, refusal checks, and cancellation recovery).
 
 ### 2. Reproduce All Proofs & Emulated RISC-V Tests (No Board Needed)
 
