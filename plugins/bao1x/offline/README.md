@@ -5,6 +5,32 @@ RV32IMAC image and runs selected functions in Unicorn. This is not a boot image.
 It checks the local `evm/sphincs.py` against `refs/lean-sphincs/SHA256SUMS`
 and uses its `chain` function, not a host build of the Lean implementation.
 
+## Host-only resident MSG candidate
+
+Run `python3 -B offline/test_sce_chain.py -v` from `plugins/bao1x`. The test
+builds `sce_chain.c` in a temporary directory with `LEANKEY_OFFLINE_SCE_CHAIN`.
+It uses public inputs and the pinned Python permutation behind word callbacks,
+not MMIO. No firmware link step selects this code.
+
+The candidate returns the updated 58-byte `Fast.chainF` region, not the
+200-byte scratch state expected by `sce_permute`. Each nonempty chain stages
+all 50 MSG words once. Later steps rewrite logical words 9 through 14
+(step, value and suffix). Each step reads five HOUT words and keeps 18 bytes.
+This requires exclusive ownership and MSG retention across starts within a
+chain. The clobber control demonstrates incorrect output without retention.
+Failures leave the region unchanged. The caller must abandon a failed engine.
+
+For 15 steps the host checks 134 writes and 75 reads, versus 750 of each
+for full transfers in `hal/sce.c`: 836 versus 6,000 payload bytes. This
+excludes setup registers, polls and cleanup. It does not establish hardware
+retention, bus traffic, signer integration or elapsed time.
+
+From the repository root, run `lean -DwarningAsError=true verification/ResidentTemplate.lean`.
+`all_steps` proves equality of the logical input traces and final regions
+for any permutation if `Retains` holds outside the six rewritten words.
+`lost_padding_changes_second_input` shows why retaining word 33 matters.
+This does not prove the C implementation, swapped MMIO addresses or cleanup.
+
 ## Checks
 
 From the workspace containing `leankey`, `lean-native` and Lean 4.36.0, with
