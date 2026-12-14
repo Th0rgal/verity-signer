@@ -5,6 +5,15 @@ theorem checkedChi : Validated imageUsesRVC chiWordPC chiWordBytes 3 chiWord := 
 theorem checkedParity : Validated imageUsesRVC parityWordPC parityWordBytes 5 parityWord := by rv32_words
 theorem checkedTheta : Validated imageUsesRVC thetaWordPC thetaWordBytes 4 thetaWord := by rv32_words
 
+theorem chiExit : FirstExitResult imageUsesRVC chiWordPC chiWordBytes
+    (fun regs => chiWord (regs 10) (regs 11) (regs 12)) := checkedChi.firstExit
+
+theorem parityExit : FirstExitResult imageUsesRVC parityWordPC parityWordBytes
+    (fun regs => parityWord (regs 10) (regs 11) (regs 12) (regs 13) (regs 14)) := checkedParity.firstExit
+
+theorem thetaExit : FirstExitResult imageUsesRVC thetaWordPC thetaWordBytes
+    (fun regs => thetaWord (regs 10) (regs 11) (regs 12) (regs 13)) := checkedTheta.firstExit
+
 theorem thetaExecution : RV32Sail.Bare.Execution thetaWordPC thetaWordBytes
     (fun regs => thetaWord (regs 10) (regs 11) (regs 12) (regs 13)) :=
   RV32Sail.Bare.execution checkedTheta (by decide +kernel) (by decide +kernel)
@@ -85,4 +94,17 @@ theorem rejectLocalRotate : ¬ RV32Sail.Bare.Execution thetaWordPC thetaWordByte
     (fun regs => thetaWord (regs 10) (regs 11) (regs 12) (regs 12)) := by
   intro wrong
   have same := thetaExecution.agree wrong (arguments (fun _ => 0) 0 0 0 0x80000000 0) rfl
+  exact absurd (show (1 : UInt32) = 0 from same) (by decide)
+
+def localRotate (current previous next _opposite : UInt32) : UInt32 :=
+  current ^^^ previous ^^^ ((next <<< 1) ||| (next >>> 31))
+
+def mutantBytes := thetaWordBytes.set 5 0x56
+
+theorem checkedMutant : Validated imageUsesRVC thetaWordPC mutantBytes 4 localRotate := by rv32_words
+
+theorem rejectMutant : ¬ Validated imageUsesRVC thetaWordPC mutantBytes 4 thetaWord := by
+  intro claimed
+  have same := claimed.firstExit.agree checkedMutant.firstExit checkedMutant.witness
+    (arguments (fun _ => 0) 0 0 0 0x80000000 0) rfl (by decide +kernel)
   exact absurd (show (1 : UInt32) = 0 from same) (by decide)

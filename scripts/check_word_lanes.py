@@ -34,7 +34,8 @@ def replay(directory):
              axiom_guard('LeanKey.CheckedLanes.' + name for name in
                          ['checkedChi', 'checkedParity', 'chiExecution', 'parityExecution',
                           'returns', 'chiResult', 'parityResult', 'checkedTheta', 'thetaExecution',
-                          'thetaResult', 'rejectLocalRotate']), '''
+                          'thetaResult', 'rejectLocalRotate', 'chiExit', 'parityExit', 'thetaExit',
+                          'checkedMutant', 'rejectMutant']), '''
   let patched := [``LeanRV32D.Functions.legalize_trigger_privilege_modes, ``LeanRV32D.Functions.match_mcontrol6]
   let reached := LeanNative.Proofs.coneViolations (← getEnv) (fun info =>
     if patched.any (·.isPrefixOf info.name) then some "patched trigger" else none) 1000000 roots {} []
