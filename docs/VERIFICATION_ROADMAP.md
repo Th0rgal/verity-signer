@@ -10,6 +10,19 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `461cf8b` validates interleaved full-width immediate, byte load and byte
+  store instructions. `RV32ByteStream` tracks literals and initial-memory
+  bytes, rejecting unresolved addresses and reads of previously written
+  locations. `verification/CheckedStaging.lean.in` composes 107 more
+  instructions with `contextRun` on one fetch map. At `0x15a80` the status
+  remains clear, the complete frame is at 536, and the 50 bytes at 700
+  equal `randomizerInput` from the original request. The snapshot, stack
+  pointer, arena base and conditional code backing are preserved. The
+  continuous run uses the union policy, not hardware permission enforcement.
+  Extraction checks 19 slices (1,092 bytes across both paths), 62 ELF
+  mutants and four placement controls. No hash execution is claimed.
+  Carbon event 6432 passed `e2098d4` / `18a97a8`, not staging. Astra event
+  442 passed `b0aad21` / `cd5c012`, including eight extra refusal traces.
 - After `e2098d4`, `contextRun` exports the pre-store arena representation,
   post-spill exterior and preservation outside the 38 permitted bytes.
   `verification/RandomizerSource.lean.in` connects `randomizerF` to the

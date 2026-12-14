@@ -1,4 +1,6 @@
 {
+  "Banach-stream": "staging ELF extraction, loaded witness and mutants (completed)",
+  "Dirac-stream": "lean-native RV32ByteStream controls and audit registration (completed)",
   "Feynman-staging": "verification/RandomizerSource.lean.in byte projections (completed)",
   "Bohr-staging": "test_journal_branch.py interleaved access replay (completed)",
   "Lorentz-context": "checked_entry extraction and mapped witness (completed)",

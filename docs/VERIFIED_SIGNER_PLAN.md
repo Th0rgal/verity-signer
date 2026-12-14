@@ -59,9 +59,11 @@ validates the first 38 successful-path stores. The snapshot is preserved
 for any subsequent successful run under the restricted write policy;
 enforcement remains external. The context prefix changes only the flag and
 offsets 536 through 572. `randomizerSource` identifies the next hash input
-as 32 key, 18 seed, 42 frame and 36 message bytes. Next connect the
-interleaved loads and stores from `0x158d4` to those source projections,
-then the remaining copy and partial-fill calls.
+as 32 key, 18 seed, 42 frame and 36 message bytes. `461cf8b` connects
+the first two fields and the remaining five scheme frame stores through
+`0x15a80`. The staging block can read only arena offsets `[432,482)` and
+write only `[573,578)` and `[700,750)`. Next validate the remaining
+78 input bytes, then the remaining copy and partial-fill calls.
 The pure buffer proof does not establish physical aliasing, stack cleanup
 or immutable transport.
 `prepareVerify` now clears the returned arena outside the verification

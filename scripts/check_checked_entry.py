@@ -23,6 +23,7 @@ GUARD, GUARD_SIZE = 0x1571c, 32
 INIT_SIZE, MATCH_SIZE, UPDATE_SIZE = 14, 30, 28
 GATHER_INIT_SIZE, GATHER_COPY_SIZE, GATHER_SELECT_SIZE = 26, 20, 22
 CONTEXT, CONTEXT_SIZE = 0x157d8, 252
+STAGING, STAGING_SIZE = 0x158d4, 428
 MODULES = ('LeanNative.Semantics.RV32RoleGuard', 'LeanNative.Semantics.RV32ShiftTail',
            'LeanNative.Semantics.RV32CompressedSave', 'LeanNative.Semantics.RV32BoundedPair',
            'LeanNative.Semantics.RV32MaxGuard', 'LeanNative.Semantics.RV32AffineInit',
@@ -31,7 +32,7 @@ MODULES = ('LeanNative.Semantics.RV32RoleGuard', 'LeanNative.Semantics.RV32Shift
            'LeanNative.Semantics.RV32FixedCall', 'LeanNative.Semantics.RV32FillSetup',
            'LeanNative.Semantics.RV32FillLoop', 'LeanNative.Semantics.RV32FillFinish',
            'LeanNative.Semantics.RV32CompressedRestore', 'LeanNative.Semantics.RV32LiteralStores',
-           'LeanNative.Proofs.AxiomCone')
+           'LeanNative.Semantics.RV32ByteStream', 'LeanNative.Proofs.AxiomCone')
 
 
 def extract(image):
@@ -86,13 +87,16 @@ def extract(image):
     context = target + CONTEXT - TARGET
     if not target <= context < context + CONTEXT_SIZE <= target + TARGET_SIZE:
         raise ValueError('context outside completeCheckedF')
+    staging = target + STAGING - TARGET
+    if not target <= staging < staging + STAGING_SIZE <= target + TARGET_SIZE:
+        raise ValueError('staging outside completeCheckedF')
     return (entry, image[target:pair], image[pair:dec_call], image[guard:init],
             image[init:loop], image[loop:update], image[update:gather_init],
             image[gather_init:gather_copy], image[gather_copy:gather_select],
             image[gather_select:gather_select + GATHER_SELECT_SIZE],
             image[dec:dec + DEC_SIZE], image[dec_call:fill_call], image[fill_call:finish],
             image[fill:fill_loop], image[fill_loop:fill_loop + 12], image[finish:restore],
-            image[restore:guard], image[context:context + CONTEXT_SIZE])
+            image[restore:guard], image[context:context + CONTEXT_SIZE], image[staging:staging + STAGING_SIZE])
 
 
 def signer_sources():
@@ -123,7 +127,7 @@ def replay(elf):
     image = elf.read_bytes()
     names = ('entry', 'prologue', 'pair', 'guard', 'init', 'loop', 'update', 'gatherInit',
              'gatherCopy', 'gatherSelect', 'decGuard', 'decCall', 'fillCall', 'fillGuard',
-             'fillLoop', 'finish', 'restore', 'context')
+             'fillLoop', 'finish', 'restore', 'context', 'staging')
     slices = zip(names, extract(image), strict=True)
     proof = [*(f'import {module}' for module in MODULES),
              'import Spec.Fast.CheckedCleanup',
@@ -152,6 +156,7 @@ def replay(elf):
              (ROOT / 'verification/ContextSource.lean.in').read_text(),
              (ROOT / 'verification/CheckedContext.lean.in').read_text(),
              (ROOT / 'verification/RandomizerSource.lean.in').read_text(),
+             (ROOT / 'verification/CheckedStaging.lean.in').read_text(),
              'end LeanKey.CheckedEntry',
              axiom_guard(['LeanKey.CheckedEntry.validEntry', 'LeanKey.CheckedEntry.checkedRun',
                           'LeanKey.CheckedEntry.entryLoaded', 'LeanKey.CheckedEntry.rejectMutant',
@@ -176,7 +181,9 @@ def replay(elf):
                           'LeanKey.CheckedEntry.contextRun', 'LeanKey.CheckedEntry.sealedSnapshot',
                           'LeanKey.CheckedEntry.randomizerPipeline', 'LeanKey.CheckedEntry.randomizerSource',
                           'LeanKey.CheckedEntry.randomizerKey', 'LeanKey.CheckedEntry.randomizerPublicSeed',
-                          'LeanKey.CheckedEntry.randomizerContext', 'LeanKey.CheckedEntry.randomizerMessage'])]
+                          'LeanKey.CheckedEntry.randomizerContext', 'LeanKey.CheckedEntry.randomizerMessage',
+                          'LeanKey.CheckedEntry.validStaging', 'LeanKey.CheckedEntry.rejectStaging',
+                          'LeanKey.CheckedEntry.stagingRun'])]
     subprocess.run(['lake', 'build', *MODULES], cwd=NATIVE, check=True)
     check_snapshot(proof)
     if elf.read_bytes() != image:
@@ -185,7 +192,7 @@ def replay(elf):
           f'{GUARD - TARGET} bytes at {TARGET:#x}, 40 bytes at {FILL:#x}, '
           f'{GUARD_SIZE + INIT_SIZE + MATCH_SIZE + UPDATE_SIZE} bytes at {GUARD:#x}, '
           f'{GATHER_INIT_SIZE + GATHER_COPY_SIZE + GATHER_SELECT_SIZE} bytes at 0x15784, '
-          f'{CONTEXT_SIZE} bytes at {CONTEXT:#x}, ELF {DIGEST}')
+          f'{CONTEXT_SIZE} bytes at {CONTEXT:#x}, {STAGING_SIZE} bytes at {STAGING:#x}, ELF {DIGEST}')
 
 
 if __name__ == '__main__':
