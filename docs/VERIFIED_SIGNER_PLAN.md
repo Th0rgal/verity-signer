@@ -49,9 +49,11 @@ bounded-pair exits to `Journal.coherent` and rejection to source refusal.
 to the compiled prefix. `bd82662` proves the early-exit comparison at
 `0x1574a` under a readable pre-call message mapping and stack bound.
 `f0cd9da` connects the readback branch to `Journal.acknowledge` through
-`enters`. Next validate the two-source-range snapshot loop from `0x15784`
-to `0x157d8` before the first arena write, then establish protected lifetime.
-Do not substitute the unrolled standalone gather proof. Relate the
+`enters`. `67f945a` validates the combined two-source-range snapshot loop
+from `0x15784` to `0x157d8`, before the first arena write. `captureRun`
+uses the original request, not the unrolled standalone gather proof.
+Next establish protected lifetime and follow refusal through the restore
+of the saved registers and return. Relate the
 freestanding fixed-arena decrement, copy and fill shims to the memory model.
 The pure buffer proof does not establish physical aliasing, stack cleanup
 or immutable transport.

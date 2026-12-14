@@ -1,4 +1,4 @@
-"""Check pinned RV32 journal coherence, recovery, admission, message and reservation readback."""
+"""Check pinned RV32 journal admission, message, reservation readback and public snapshot."""
 
 import argparse
 from hashlib import sha256
@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 from unicorn import (Uc, UC_ARCH_RISCV, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
-                     UC_MEM_READ, UC_MODE_RISCV32)
+                     UC_MEM_READ, UC_MEM_WRITE, UC_MODE_RISCV32)
 from unicorn.riscv_const import (UC_RISCV_REG_A0, UC_RISCV_REG_A1, UC_RISCV_REG_A2,
                                 UC_RISCV_REG_A3, UC_RISCV_REG_A4, UC_RISCV_REG_A5,
                                 UC_RISCV_REG_A6, UC_RISCV_REG_PC, UC_RISCV_REG_S1)
@@ -19,6 +19,7 @@ from check_rv32_scalar import load_table
 
 START, REJECT, RECOVER, ACCEPT = 0x156aa, 0x156d0, 0x1571c, 0x1573c
 MATCH, RESERVED, MESSAGE = 0x15768, 0x15784, 0x401f4
+CAPTURED, ARENA, SNAPSHOT = 0x157d8, 0x40000, 0x60000
 LIMIT, MASK = 340000, 0xffffffff
 
 
@@ -34,7 +35,7 @@ def replay(elf):
     loads = list(load_table(image, byte_loader=False))
     cpu = Uc(UC_ARCH_RISCV, UC_MODE_RISCV32)
     cpu.mem_map(START & ~0xfff, 0x1000)
-    for start, end in ((START, REJECT), (RECOVER, RESERVED)):
+    for start, end in ((START, REJECT), (RECOVER, CAPTURED)):
         offset, = (base + start - address for base, address, length, flags in loads
                    if flags == 5 and address <= start < end <= address + length)
         cpu.mem_write(start, image[offset:offset + end - start])
@@ -73,7 +74,7 @@ def replay(elf):
     print(f'PASS combined journal admission: {len(words) ** 2 * len(lengths) * len(presses)} cases')
 
     cpu.ctl_set_exits([MATCH, REJECT])
-    cpu.mem_map(MESSAGE & ~0xfff, 0x1000)
+    cpu.mem_map(ARENA, 0x10000)
     message = bytes(range(0xa0, 0xc4))
     reads = [(UC_MEM_READ, MESSAGE + index, 1) for index in range(len(message))]
     accesses = []
@@ -106,7 +107,7 @@ def replay(elf):
     cpu.ctl_set_exits([RESERVED, REJECT])
     cpu.mem_write(MESSAGE, message)
 
-    def check_readback(start, journal, readback, recovered, expected_pc):
+    def run_readback(start, journal, readback, count):
         cpu.reg_write(UC_RISCV_REG_A0, len(message))
         cpu.reg_write(UC_RISCV_REG_A1, 1)
         cpu.reg_write(UC_RISCV_REG_A2, journal[0])
@@ -115,7 +116,10 @@ def replay(elf):
         cpu.reg_write(UC_RISCV_REG_A5, readback[1])
         cpu.reg_write(UC_RISCV_REG_A6, MASK)
         accesses.clear()
-        cpu.emu_start(start, 0, count=352)
+        cpu.emu_start(start, 0, count=count)
+
+    def check_readback(start, journal, readback, recovered, expected_pc):
+        run_readback(start, journal, readback, 352)
         expected = (expected_pc, recovered, (recovered + 1) & MASK, reads if start == START else [])
         actual = (cpu.reg_read(UC_RISCV_REG_PC), cpu.reg_read(UC_RISCV_REG_A6),
                   cpu.reg_read(UC_RISCV_REG_S1), accesses)
@@ -138,6 +142,33 @@ def replay(elf):
     check_readback(MATCH, (MASK - 1, MASK), (0, MASK), MASK, REJECT)
     print(f'PASS reservation readback: {len(reservations)} journals, stale, swapped, '
           'both words corrupted independently and direct wrap rejection')
+
+    cpu.ctl_set_exits([CAPTURED, REJECT])
+    page = b'\x55' * 0x1000
+    cpu.mem_map(SNAPSHOT, len(page))
+    public = bytes(range(36)) + message
+    arena = bytearray(b'\xff' * 0x10000)
+    arena[432:450] = public[:18]
+    arena[482:536] = public[18:]
+    expected_accesses = reads.copy()
+    for index, offset in enumerate((*range(432, 450), *range(482, 536))):
+        expected_accesses.append((UC_MEM_READ, ARENA + offset, 1))
+        expected_accesses.append((UC_MEM_WRITE, SNAPSHOT + index, 1))
+    for journal, valid in reservations:
+        cpu.mem_write(ARENA, bytes(arena))
+        cpu.mem_write(SNAPSHOT, page)
+        run_readback(START, journal, valid, 1400)
+        actual = (cpu.reg_read(UC_RISCV_REG_PC), cpu.reg_read(UC_RISCV_REG_A6))
+        if actual != (CAPTURED, max(journal)):
+            raise AssertionError(f'journal={journal}: unexpected snapshot PC and a6: {actual}')
+        if accesses != expected_accesses:
+            raise AssertionError(f'journal={journal}: unexpected snapshot accesses: {accesses}')
+        if cpu.mem_read(ARENA, len(arena)) != arena:
+            raise AssertionError(f'journal={journal}: snapshot changed arena')
+        if cpu.mem_read(SNAPSHOT, len(page)) != public + page[len(public):]:
+            raise AssertionError(f'journal={journal}: wrong public snapshot or changed exterior')
+    print(f'PASS combined snapshot: {len(reservations)} reservations, exact loads and writes, '
+          '72 distinct public bytes, unchanged arena and exterior')
 
 
 if __name__ == '__main__':

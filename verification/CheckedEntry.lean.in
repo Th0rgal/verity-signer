@@ -71,16 +71,22 @@ def mapped : Fetch := fun addr => if addr < targetPC then RV32Scalar.image entry
   else if addr < 0x1573c then RV32Scalar.image 0x1571c guardBytes addr
   else if addr < 0x1574a then RV32Scalar.image 0x1573c initBytes addr
   else if addr < 0x15768 then RV32Scalar.image 0x1574a loopBytes addr
-  else RV32Scalar.image 0x15768 updateBytes addr
+  else if addr < 0x15784 then RV32Scalar.image 0x15768 updateBytes addr
+  else if addr < 0x1579e then RV32Scalar.image 0x15784 gatherInitBytes addr
+  else if addr < 0x157b2 then RV32Scalar.image 0x1579e gatherCopyBytes addr
+  else RV32Scalar.image 0x157b2 gatherSelectBytes addr
 
 def stackOnly : Writable := fun addr => decide (0x2ff80 ≤ addr ∧ addr < 0x30000)
 
 theorem frameWitness : Loaded mapped entryPC entryBytes ∧ Loaded mapped targetPC prologueBytes ∧
     Loaded mapped 0x156aa pairBytes ∧ Loaded mapped 0x1571c guardBytes ∧
     Loaded mapped 0x1573c initBytes ∧ Loaded mapped 0x1574a loopBytes ∧
-    Loaded mapped 0x15768 updateBytes ∧ Permits stackOnly (0x30000 - 128) slots := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, List.all_eq_true.mp (by decide +kernel)⟩ <;>
-    simp only [entryBytes, prologueBytes, pairBytes, guardBytes, initBytes, loopBytes, updateBytes, Loaded] <;>
+    Loaded mapped 0x15768 updateBytes ∧ Loaded mapped 0x15784 gatherInitBytes ∧
+    Loaded mapped 0x1579e gatherCopyBytes ∧ Loaded mapped 0x157b2 gatherSelectBytes ∧
+    Permits stackOnly (0x30000 - 128) slots := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, List.all_eq_true.mp (by decide +kernel)⟩ <;>
+    simp only [entryBytes, prologueBytes, pairBytes, guardBytes, initBytes, loopBytes, updateBytes,
+      gatherInitBytes, gatherCopyBytes, gatherSelectBytes, Loaded] <;>
       decide +kernel
 
 theorem rejectFrame :

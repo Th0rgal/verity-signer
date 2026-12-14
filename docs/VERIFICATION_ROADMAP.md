@@ -10,6 +10,25 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `67f945a` adds a loaded two-range gather validator with a terminating
+  loop proof, relocated controls and 20 rejections. `captureRun` in
+  `verification/CheckedCapture.lean.in` composes ten slices (280 bytes) on
+  one fetch map starting at `0x10010`. Under `enters`, a represented arena,
+  the prior stack conditions, readable public ranges and writable snapshot,
+  the run reaches `0x157d8`. For all 72 indices the selected offset is
+  below 65536, so the 16-byte zero-fill fallback is unreachable. The result
+  represents `capturePublic` for any initial scratch, retains the pre-call
+  arena and leaves all bytes outside the snapshot as they were after spills.
+  `capturePermissions` gives a restricted stack/snapshot write policy and
+  public-only read policy. Initially read-only, data-backed fetch bytes
+  remain backed. This conditional result does not establish a physical MPU,
+  immutable snapshot lifetime, stack clearing or Sail execution.
+  Unicorn separately checks the exact 108 reads and 72 writes for five
+  reservations. The extraction suite checks ten slices and rejects 38 mutants.
+- Astra event 334 passed `94c3b0f` / `ad0bc7a`. Carbon event 5219 passed
+  `e2d4c13` / `f0cd9da`, noting separate fetch/data and upfront readability.
+  The new conditional code preservation result does not discharge initial
+  placement. Neither review covered the combined gather.
 - `f0cd9da` validates the paired update at `0x15768`. `readbackRun` in
   `verification/CheckedReadback.lean.in` composes seven loaded slices
   (212 bytes) from `0x10010` under the message and stack conditions below.

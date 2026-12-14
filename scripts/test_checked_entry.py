@@ -22,7 +22,8 @@ def mutations(image):
         pack_into(fmt, raw, offset, value)
         return bytes(raw)
 
-    for offset in (ENTRY_OFFSET, TARGET_OFFSET, 0x66aa, 0x671c, 0x673c, 0x674a, 0x6768):
+    for offset in (ENTRY_OFFSET, TARGET_OFFSET, 0x66aa, 0x671c, 0x673c, 0x674a, 0x6768,
+                   0x6784, 0x679e, 0x67b2):
         yield f'changed code at {offset:#x}', field(offset, image[offset] ^ 1, 'B'), None
     for delta in (40, 41):
         yield f'rejection byte +{delta}', field(ENTRY_OFFSET + delta, 1, 'B'), '0000 rejection'
@@ -57,7 +58,8 @@ def mutations(image):
 
 def check(image):
     ranges = ((ENTRY_OFFSET, 42), (TARGET_OFFSET, 28), (0x66aa, 38), (0x671c, 32),
-              (0x673c, 14), (0x674a, 30), (0x6768, 28))
+              (0x673c, 14), (0x674a, 30), (0x6768, 28),
+              (0x6784, 26), (0x679e, 20), (0x67b2, 22))
     if checker.extract(image) != tuple(image[start:start + size] for start, size in ranges):
         raise AssertionError('unexpected checked_entry slice boundaries')
     count = 0

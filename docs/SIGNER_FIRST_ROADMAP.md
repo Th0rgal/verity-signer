@@ -89,8 +89,11 @@ not evidence of an SW2 edge or durable storage. `bd82662` connects the
 36-byte message loop to the pre-call request and `prepareDemo`, including
 the proposed ticket range. `f0cd9da` connects the supplied readback pair
 to `enters` and proves accepted journal maxima advance by exactly one.
-Next validate the combined 72-byte snapshot loop and follow rejection
-through the machine wipe and return. This is not Sail execution or proof
+`67f945a` validates the combined two-range gather. On acceptance the
+loaded run reaches `0x157d8` with the exact 72-byte `capturePublic`
+result and the pre-call arena intact. Snapshot protection after this
+point is open. Next follow rejection from `0x156d0` through the fixed
+runtime calls, wipe, marker, register restore and return. This is not Sail execution or proof
 that the readback arguments came from nonvolatile storage.
 
 Signer `24a37bc` with `lean-native` `d9da22f` validates the linked

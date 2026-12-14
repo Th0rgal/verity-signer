@@ -1,0 +1,102 @@
+open RV32Buffers RV32CopyRange RV32GatherLoop
+
+theorem validGatherInit : RV32GatherLoopInit.check 0x15784 gatherInitBytes 0x40000 0x60000 17 72 = true := by
+  decide +kernel
+
+theorem validGatherCopy : RV32GatherLoopCopy.check 0x1579e gatherCopyBytes 0x157d8 = true := by
+  decide +kernel
+
+theorem validGatherSelect : RV32GatherSelect.check 0x157b2 gatherSelectBytes 432 464 0x1579e = true ∧
+    (List.range 72).all (fun pos => decide (
+      (RV32GatherSelect.offset 432 464 17 (UInt32.ofNat pos)).toNat < 65536 ∧
+      source 0x40000 432 464 17 pos = addr 0x40000 (Spec.Fast.publicOffset pos) ∧
+      Spec.Fast.publicOffset pos < 65536)) = true := by decide +kernel
+
+def captureWritable : Writable := fun loc => stackOnly loc || decide (0x60000 ≤ loc ∧ loc < 0x60048)
+
+def captureReadable : Writable := fun loc => decide ((0x401b0 ≤ loc ∧ loc < 0x401c2) ∨
+  (0x401e2 ≤ loc ∧ loc < 0x40218))
+
+theorem capturePermissions : Permits captureWritable (0x30000 - 128) slots ∧
+    ∀ pos, pos < 72 → captureReadable (addr 0x40000 (Spec.Fast.publicOffset pos)) = true ∧
+      captureWritable (addr 0x60000 pos) = true := by
+  refine ⟨List.all_eq_true.mp (by decide +kernel), ?_⟩
+  have checked : (List.range 72).all (fun pos => captureReadable (addr 0x40000 (Spec.Fast.publicOffset pos)) &&
+      captureWritable (addr 0x60000 pos)) = true := by decide +kernel
+  intro pos inside
+  simpa only [Bool.and_eq_true] using List.all_eq_true.mp checked pos (List.mem_range.mpr inside)
+
+theorem captureRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (pair : Loaded fetch 0x156aa pairBytes)
+    (guard : Loaded fetch 0x1571c guardBytes) (init : Loaded fetch 0x1573c initBytes)
+    (loop : Loaded fetch 0x1574a loopBytes) (update : Loaded fetch 0x15768 updateBytes)
+    (setup : Loaded fetch 0x15784 gatherInitBytes) (copy : Loaded fetch 0x1579e gatherCopyBytes)
+    (select : Loaded fetch 0x157b2 gatherSelectBytes)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (readable writable : Writable)
+    (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (room : 128 ≤ (regs 2).toNat) (aligned : (regs 2).toNat % 16 = 0)
+    (access : Permits writable (regs 2 - 128) slots) (below : (regs 2).toNat ≤ 0x40000)
+    (request : Fast.Buf) (scratch : Fast.PublicBuf) (input : Represents data 0x40000 request.data)
+    (reads : ∀ pos, pos < 72 → readable (addr 0x40000 (Spec.Fast.publicOffset pos)) = true)
+    (writes : ∀ pos, pos < 72 → writable (addr 0x60000 pos) = true)
+    (allowed : enters request (regs 12) (regs 13) (regs 14, regs 15) (regs 16, regs 17) = true) :
+    ∃ steps result final, RV32Permissions.run fetch readable writable steps ⟨⟨entryPC, regs⟩, data⟩ =
+      some ⟨⟨0x157d8, result⟩, final⟩ ∧ Represents final 0x60000 (Fast.capturePublic request scratch).data ∧
+      Represents final 0x40000 request.data ∧ (CodeBacked fetch writable data → CodeBacked fetch writable final) ∧
+      (∀ loc : UInt32, loc.toNat < 0x60000 ∨ 0x60048 ≤ loc.toNat →
+        final loc = slots.foldl (save (frameRegs regs)) data loc) := by
+  let saved := slots.foldl (save (frameRegs regs)) data
+  have size := request.size_eq
+  have original (pos : Nat) (inside : pos < 65536) :
+      data (addr 0x40000 pos) = Spec.Fast.at_ request pos := by
+    have byte := input.byte pos (by rw [size]; exact inside)
+    have small : pos < request.data.data.size := by change pos < request.data.size; rw [size]; exact inside
+    rw [Array.getElem?_eq_getElem small, Option.some.injEq] at byte
+    rw [Spec.Fast.at_, Array.getD, dite_eq_left small]
+    exact byte.symm
+  have msg (pos : Nat) (inside : pos < 36) : address pos = addr 0x40000 (Spec.Fast.publicOffset (36 + pos)) ∧
+      Spec.Fast.publicOffset (36 + pos) = 500 + pos := by
+    have eq : Spec.Fast.publicOffset (36 + pos) = 500 + pos := by unfold Spec.Fast.publicOffset; split <;> omega
+    rw [eq, address, addr, UInt32.ofNat_add, UInt32.add_comm (UInt32.ofNat pos)]; exact ⟨rfl, rfl⟩
+  obtain ⟨steps, regs', ran, _⟩ := readbackRun entry body pair guard init loop update regs data readable writable
+    roles room aligned access below request (by
+      intro pos inside; rw [(msg pos inside).1, (msg pos inside).2]; exact original _ (by omega))
+    (by intro pos inside; rw [(msg pos inside).1]; exact reads _ (by omega))
+  rw [ite_eq_left allowed] at ran
+  have initialized := RV32GatherLoopInit.checked_run validGatherInit setup regs' saved readable writable
+  have facts (pos : Nat) (inside : pos < 72) :=
+    of_decide_eq_true (List.all_eq_true.mp validGatherSelect.2 pos (List.mem_range.mpr inside))
+  have arenaAddr (pos : Nat) (inside : pos < 65536) : (addr 0x40000 pos).toNat = 0x40000 + pos :=
+    addr_nat (by decide) inside
+  have destAddr (pos : Nat) (inside : pos < 72) : (destination 0x60000 pos).toNat = 0x60000 + pos :=
+    addr_nat (by decide) inside
+  obtain ⟨cycles, result, final, tail, _, _, copied, exterior⟩ := RV32GatherLoop.checked_run
+    validGatherCopy validGatherSelect.1 copy select (RV32GatherLoopInit.initialized regs' 0x40000 0x60000 17 72)
+    saved readable writable 0x40000 0x60000 17 0 72 (by decide) (by decide) rfl rfl rfl rfl rfl
+    (fun pos inside => (facts pos inside).1)
+    (by intro pos inside; rw [(facts pos inside).2.1]; exact reads pos inside) writes (by
+      intro pos inside other small eq
+      have same := congrArg UInt32.toNat eq
+      rw [(facts pos inside).2.1, arenaAddr _ (facts pos inside).2.2, destAddr other small] at same
+      have := (facts pos inside).2.2; omega)
+  have frame := (frameRun entry body regs data readable writable roles room aligned access).2.2.2.1
+  have intact (pos : Nat) (inside : pos < 65536) : saved (addr 0x40000 pos) = data (addr 0x40000 pos) :=
+    frame _ (.inr (by rw [arenaAddr pos inside]; omega))
+  have outside (loc : UInt32) (apart : loc.toNat < 0x60000 ∨ 0x60048 ≤ loc.toNat) : final loc = saved loc := by
+    apply exterior; intro pos _ inside eq; subst loc; rw [destAddr pos inside] at apart; omega
+  have full : RV32Permissions.run fetch readable writable (steps + (8 + cycles)) ⟨⟨entryPC, regs⟩, data⟩ =
+      some ⟨⟨0x157d8, result⟩, final⟩ := by
+    rw [RV32Permissions.run_append ran, RV32Permissions.run_append initialized]; exact tail
+  refine ⟨_, result, final, full, ?_, ⟨input.fits, ?_⟩, fun backed => RV32Permissions.code_preserved backed full,
+    outside⟩
+  · refine ⟨by rw [(Fast.capturePublic request scratch).size_eq]; decide, ?_⟩
+    intro pos inside
+    rw [(Fast.capturePublic request scratch).size_eq] at inside
+    have value := copied pos (Nat.zero_le _) inside
+    rw [(facts pos inside).2.1, intact _ (facts pos inside).2.2, original _ (facts pos inside).2.2] at value
+    rw [Spec.Fast.capturePublic_exact, show final (addr 0x60000 pos) = _ from value]
+    simp [Spec.Fast.publicSnapshot, inside]
+  · intro pos inside
+    have small : pos < 65536 := by rwa [size] at inside
+    rw [outside _ (.inl (by rw [arenaAddr pos small]; omega)), intact pos small]
+    exact input.byte pos inside

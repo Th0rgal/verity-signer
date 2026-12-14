@@ -19,10 +19,12 @@ PROLOGUE = 28
 PAIR_SIZE = 38
 GUARD, GUARD_SIZE = 0x1571c, 32
 INIT_SIZE, MATCH_SIZE, UPDATE_SIZE = 14, 30, 28
+GATHER_INIT_SIZE, GATHER_COPY_SIZE, GATHER_SELECT_SIZE = 26, 20, 22
 MODULES = ('LeanNative.Semantics.RV32RoleGuard', 'LeanNative.Semantics.RV32ShiftTail',
            'LeanNative.Semantics.RV32CompressedSave', 'LeanNative.Semantics.RV32BoundedPair',
            'LeanNative.Semantics.RV32MaxGuard', 'LeanNative.Semantics.RV32AffineInit',
            'LeanNative.Semantics.RV32AffineMatch', 'LeanNative.Semantics.RV32PairUpdate',
+           'LeanNative.Semantics.RV32GatherLoop', 'LeanNative.Semantics.RV32Buffers',
            'LeanNative.Proofs.AxiomCone')
 
 
@@ -65,8 +67,13 @@ def extract(image):
     init = guard + GUARD_SIZE
     loop = init + INIT_SIZE
     update = loop + MATCH_SIZE
+    gather_init = update + UPDATE_SIZE
+    gather_copy = gather_init + GATHER_INIT_SIZE
+    gather_select = gather_copy + GATHER_COPY_SIZE
     return (entry, image[target:pair], image[pair:pair + PAIR_SIZE], image[guard:init],
-            image[init:loop], image[loop:update], image[update:update + UPDATE_SIZE])
+            image[init:loop], image[loop:update], image[update:gather_init],
+            image[gather_init:gather_copy], image[gather_copy:gather_select],
+            image[gather_select:gather_select + GATHER_SELECT_SIZE])
 
 
 def signer_sources():
@@ -95,13 +102,16 @@ def check_snapshot(proof):
 
 def replay(elf):
     image = elf.read_bytes()
-    entry, prologue, pair, guard, init, loop, update = extract(image)
+    entry, prologue, pair, guard, init, loop, update, gather_init, gather_copy, gather_select = extract(image)
     proof = [*(f'import {module}' for module in MODULES),
              'import Spec.Fast.CheckedCleanup',
              source_guard('LeanKey/Fast/Journal.lean', 'LeanKey.Fast.Journal',
                           ['standardLimit', 'coherent', 'recover', 'propose', 'target', 'acknowledge']),
              source_guard('LeanKey/Fast/Demo.lean', 'LeanKey.Fast', ['demoTicket', 'matchesDemo']),
              source_guard('LeanKey/Fast/Device.lean', 'LeanKey.Fast', ['prepareDemo']),
+             source_guard('LeanKey/Fast/Verify.lean', 'LeanKey.Fast', ['capturePublic', 'captureLoop']),
+             source_guard('Spec/Fast/Verify.lean', 'Spec.Fast',
+                          ['publicOffset', 'publicSnapshot', 'capturePublic_exact']),
              source_guard('LeanKey/Fast/CheckedProvision.lean', 'LeanKey.Fast', ['completeCheckedF']),
              source_guard('Spec/Fast/Dispatch.lean', 'Spec.Fast.Journal', ['enters']),
              'namespace LeanKey.CheckedEntry',
@@ -114,9 +124,13 @@ def replay(elf):
              'def initBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in init) + ']',
              'def loopBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in loop) + ']',
              'def updateBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in update) + ']',
+             'def gatherInitBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in gather_init) + ']',
+             'def gatherCopyBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in gather_copy) + ']',
+             'def gatherSelectBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in gather_select) + ']',
              (ROOT / 'verification/CheckedEntry.lean.in').read_text(),
              (ROOT / 'verification/CheckedMessage.lean.in').read_text(),
              (ROOT / 'verification/CheckedReadback.lean.in').read_text(),
+             (ROOT / 'verification/CheckedCapture.lean.in').read_text(),
              'end LeanKey.CheckedEntry',
              axiom_guard(['LeanKey.CheckedEntry.validEntry', 'LeanKey.CheckedEntry.checkedRun',
                           'LeanKey.CheckedEntry.entryLoaded', 'LeanKey.CheckedEntry.rejectMutant',
@@ -130,13 +144,17 @@ def replay(elf):
                           'LeanKey.CheckedEntry.ticketRange', 'LeanKey.CheckedEntry.messageRun',
                           'LeanKey.CheckedEntry.rejectMessage', 'LeanKey.CheckedEntry.validUpdate',
                           'LeanKey.CheckedEntry.rejectUpdate', 'LeanKey.CheckedEntry.updateExact',
-                          'LeanKey.CheckedEntry.readbackRun', 'LeanKey.CheckedEntry.enteredBudget'])]
+                          'LeanKey.CheckedEntry.readbackRun', 'LeanKey.CheckedEntry.enteredBudget',
+                          'LeanKey.CheckedEntry.validGatherInit', 'LeanKey.CheckedEntry.validGatherCopy',
+                          'LeanKey.CheckedEntry.validGatherSelect', 'LeanKey.CheckedEntry.capturePermissions',
+                          'LeanKey.CheckedEntry.captureRun'])]
     subprocess.run(['lake', 'build', *MODULES], cwd=NATIVE, check=True)
     check_snapshot(proof)
     if elf.read_bytes() != image:
         raise ValueError('checked_entry ELF changed during checking')
     print(f'PASS checked_entry: {SIZE} bytes at {ENTRY:#x}, {PROLOGUE + PAIR_SIZE} bytes at {TARGET:#x}, '
-          f'{GUARD_SIZE + INIT_SIZE + MATCH_SIZE + UPDATE_SIZE} bytes at {GUARD:#x}, ELF {DIGEST}')
+          f'{GUARD_SIZE + INIT_SIZE + MATCH_SIZE + UPDATE_SIZE} bytes at {GUARD:#x}, '
+          f'{GATHER_INIT_SIZE + GATHER_COPY_SIZE + GATHER_SELECT_SIZE} bytes at 0x15784, ELF {DIGEST}')
 
 
 if __name__ == '__main__':
