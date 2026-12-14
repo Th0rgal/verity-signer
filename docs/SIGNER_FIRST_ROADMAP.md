@@ -99,9 +99,11 @@ transaction path disabled pending account, chain and approval decisions.
 
 ### 4. Protect release and persistent state
 
-`53e0a70` proves the source-level release gate for the demo. It checks the
-serialized candidate against the arena and reference verifier. It is not
-yet in the firmware path. The zero-heap and physical obligations stay open.
+`8f16d94` extends the demo gate to the provisioned path at source level.
+Arbitrary candidate bytes must verify against the pre-call public key and
+request. Even successful release clears non-reply data in the returned
+arena. The separate pre-call snapshot must still be realized safely in
+zero-heap firmware. No physical or device enforcement claim follows.
 
 - [ ] Bind one request to its confirmed message, retained public key,
   durable reservation and exact serialized reply. Implement a zero-heap

@@ -17,7 +17,11 @@ The merged SW2 receipt closes the public demonstration. Do not repeat it.
 for the composed register-only Keccak replay in the verification ledger.
 Cross-word theta now checks. Next connect loads, stores and loop state to
 real permutation code and refine `Spec.Fast.Reply` to a bounded zero-heap
-device gate. Do not infer firmware coverage from isolated kernels.
+device gate. Preserve the pre-call public key and message independently
+of candidate writes, verify before sealing, and prove that the transmitted
+bytes cannot change after verification. Do not retain a second secret arena
+to implement the logical snapshot. Do not infer firmware coverage from
+isolated kernels.
 Prioritize FORS and WOTS public-key generation per the [host counts](../receipts/host/signature-cost.md).
 Keep the [transaction candidate](TRANSACTION_TARGET.md) offline and separate
 from both the public SW2 receipt and any decision to enable signing.

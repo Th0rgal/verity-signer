@@ -8,6 +8,31 @@ the default `475ccac` fetch replay, not a composed execution proof.
 
 ### 2026-12-14: register kernels and signer evidence
 
+Gemini Carbon `c4ab4efa`, review `adc5c73..e285263` (event 1169, probes
+249): independently reproduced the ELF and the 543-root audit, not Sail.
+Two-family acceptance remains open. Response:
+
+- Confirmed build coverage defect (executable-reproduced): the restored
+  image implementation and spec were absent from the default roots.
+  `8f16d94` includes them. `lake build` passed 162 jobs and
+  `python3 -B scripts/axiom_audit.py --check` passed 553 declarations.
+- Boundary warning (kernel-checked): ideal signatures alone cannot detect
+  skipped verification, and reply equality alone cannot detect uncleared
+  secrets. `releaseCandidate_iff` covers arbitrary candidates, including
+  clean status and full length. `releaseCandidate_invalid` proves zero size
+  and complete refusal wipe except the marker. `releaseCandidate_cleanup`
+  covers every returned non-reply byte except status, even on success.
+  `checkedProvisioned_agrees` compares the observable reply with the existing
+  provisioned path under a valid standard key layout. This is not a proof
+  that current firmware verifies. The pre-call snapshot, trusted restore,
+  zero-heap lowering, erasure of other copies and USB binding remain open.
+- Boundary warning (kernel-checked): `e982cc3` adds separate local-model
+  first-exit roots for all three symbols with aligned external return links.
+  The Sail relation still counts retirements. Changing theta byte 5 to `56`
+  (hex) validates as local rotation and is proved incompatible with theta.
+  Direct template replay passed the separate axiom and trigger checks using
+  the same ELF. The template is not part of the Lake audit.
+
 Offline Ethereum replay `8f3d10f`: `python3 -B scripts/check_frame_hash_vectors.py`
 passed five pinned frame vectors, 17 hash mutations, nine malformed controls
 and a synthetic signer-size case. No valid signed frame or poststate claim.
