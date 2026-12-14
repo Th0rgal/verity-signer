@@ -49,6 +49,8 @@ def extract(image):
 
 
 def check_snapshot(directory, proof):
+    subprocess.run(['lake', 'build', 'LeanNative.Proofs.RV32GatherDenied', 'LeanNative.Proofs.AxiomCone'],
+                   cwd=NATIVE, check=True)
     subprocess.run(['lake', 'build', 'Spec.Fast.Verify'], cwd=ROOT, check=True)
     library = ROOT / '.lake/build/lib/lean'
     sources = [Path(package) / 'Fast/Verify.lean' for package in ('LeanKey', 'Spec')]
@@ -76,7 +78,7 @@ def replay(elf):
     image = elf.read_bytes()
     body = extract(image)
     spec = 'Spec/Fast/Verify.lean'
-    proof = ['import Spec.Fast.Verify', 'import LeanNative.Semantics.RV32Gather',
+    proof = ['import Spec.Fast.Verify', 'import LeanNative.Proofs.RV32GatherDenied',
              'import LeanNative.Proofs.AxiomCone',
              source_guard(spec, 'Spec.Fast', ['publicOffset', 'publicSnapshot', 'capturePublic_exact']),
              source_guard('LeanKey/Fast/Verify.lean', 'LeanKey.Fast', ['capturePublic', 'captureLoop']),
@@ -87,6 +89,7 @@ def replay(elf):
              'end LeanKey.CheckedCapture',
              axiom_guard(['LeanKey.CheckedCapture.checkedBody', 'LeanKey.CheckedCapture.rejectMutant',
                           'LeanKey.CheckedCapture.captureBody', 'LeanKey.CheckedCapture.captureWitness',
+                          'LeanKey.CheckedCapture.captureDenied', 'LeanKey.CheckedCapture.deniedWitness',
                           'Spec.Fast.capturePublic_exact'])]
     with tempfile.TemporaryDirectory() as directory:
         check_snapshot(Path(directory), proof)

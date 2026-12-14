@@ -10,6 +10,22 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `lean-native` `5e870e3` proves failure iff a required gather access is
+  denied. `first_denied` locates the last successful machine state, including
+  a successful load before a denied store, exact copied prefix, unchanged
+  source and frame. `prepare_fixed.sh --proof` passed seven audited roots
+  including `captureDenied` and `deniedWitness` for the same 576-byte body.
+  Every destination position can be uniquely denied with code protected.
+  This is a local permission stop, not a Sail trap, rollback or recovery.
+- `python3 -B scripts/measure_sce_transfers.py` derives 16,432,800 bytes
+  in each direction for signing from the 82,164-permutation host trace,
+  assuming one SCE call per permutation. Between markers, cleanup adds 200
+  written bytes and no reads of HOUT. Six `scripts/test_sce_transfers.py`
+  tests passed. These count source-level accesses, not bus traffic, poll
+  latency or silicon speedup. The measured baseline remains 11.528571 s.
+- Independent Carbon event 3537 and Astra event 204 passed `304153a`
+  within the standalone scope. `ee24bfc` addresses the original-buffer
+  release warning at source level. Combined runtime review remains open.
 - `verifyArena_frame` preserves every byte from offset 23000 onward.
   `verifySeal_exact` proves whole-buffer equality after sealing the final
   verifier state, not a second copy of the input. Nonzero entry status

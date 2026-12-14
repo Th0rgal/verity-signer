@@ -30,7 +30,7 @@ that native code captures the snapshot before overwriting that buffer.
 Keep `reply-kat` as the positive and negative host baseline when replacing
 the list verifier. Repeat its full-size corruption and cleanup controls on
 the bounded implementation before considering a firmware release gate.
-`checkDigestFixed_iff` now binds the arena digest plus list-based suffix to
+`checkDigestFixed_iff` now binds the bounded verifier and wire comparison to
 the original public inputs and candidate bytes. Preserve this equivalence
 through deployment. `verifyFullF` now recomputes all 16 FORS openings,
 checks the three serialized WOTS+C counters without signing retries and
@@ -49,8 +49,9 @@ for a snapshot of seed, root and message in that order. `39fd408` implements
 fixed 72-byte capture and proves agreement for any initial scratch contents.
 Use the corrected, non-overlapping ELF mappings in the verification ledger.
 Check disjointness at the ABI boundary, not just per-byte bounds: the shared
-shim accepts either mapped object for offsets below 72. Include partial
-write behavior on permission denial in the remaining compiler obligations.
+shim accepts either mapped object for offsets below 72. `5e870e3` proves
+the exact partial write prefix on denial for the gather body. Do not infer
+hardware trap handling or rollback. Extend this to the surrounding calls.
 The compiled capture is unrolled. `24a37bc` validates its load/store body
 using `lean-native` `d9da22f`. Next validate the pointer checks, return,
 comparison and scrub, enforce capture before signer

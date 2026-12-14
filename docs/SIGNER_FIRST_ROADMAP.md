@@ -148,6 +148,10 @@ the call site supplies separate buffers before extending the body claim.
 
 ### 5. Optimize in parallel, one measured change at a time
 
+The pinned public signing trace models 32,865,600 bytes of SCE state
+traffic, excluding cleanup. This is not a timing attribution. Compare
+against silicon phase counters before adopting a transfer optimization.
+
 - [ ] Measure input preparation, SCE setup, transfer and service, counter
   search, WOTS, FORS, storage, verification and transport separately.
   Report signing-only and end-to-end time separately, with clock calibration,

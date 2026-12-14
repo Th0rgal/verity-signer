@@ -71,3 +71,32 @@ theorem captureWitness (request : Buf) :
       omega
     change writable address = false ∧ data address = byte
     simp [writable, data, small, found, show ¬0x60000 ≤ address.toNat by omega]
+
+theorem captureDenied (request : Buf) (start : Machine) (fetch : Fetch) (readable writable : Writable)
+    (mapped : Loaded fetch bodyPC bodyBytes) (entry : start.cpu.pc = bodyPC)
+    (layout : RV32Gather.Layout start 10 11 publicOffset 72 request.data)
+    (denied : ∃ pos < 72, RV32Gather.Denied start 10 11 publicOffset readable writable pos) :
+    RV32Permissions.run fetch readable writable 144 start = none ∧
+    RV32Gather.FailureFrame fetch start 10 11 publicOffset 72 request.data readable writable :=
+  RV32Gather.first_denied checkedBody mapped entry layout (.inr denied)
+
+theorem deniedWitness (request : Buf) (cut : Nat) (inside : cut < 72) :
+    ∃ (start : Machine) (fetch : Fetch) (readable writable : Writable),
+      Loaded fetch bodyPC bodyBytes ∧ start.cpu.pc = bodyPC ∧
+      RV32CopyRange.CodeBacked fetch writable start.data ∧
+      (∀ pos < 72, RV32Gather.Denied start 10 11 publicOffset readable writable pos ↔ pos = cut) ∧
+      RV32Permissions.run fetch readable writable 144 start = none ∧
+      RV32Gather.FailureFrame fetch start 10 11 publicOffset 72 request.data readable writable := by
+  obtain ⟨start, fetch, readable, writable, mapped, entry, inputs, code⟩ := captureWitness request
+  let blocked : Writable := fun addr => writable addr && decide (addr.toNat ≠ (start.cpu.read 11).toNat + cut)
+  have denied (pos : Nat) (bound : pos < 72) :
+      RV32Gather.Denied start 10 11 publicOffset readable blocked pos ↔ pos = cut := by
+    obtain ⟨_, allowed, write⟩ := inputs.access pos bound
+    simp [RV32Gather.Denied, blocked, allowed, write, RV32CopyRange.addr_nat inputs.fits bound]
+  refine ⟨start, fetch, readable, blocked, mapped, entry, ?_, denied,
+    captureDenied request start fetch readable blocked mapped entry
+      ⟨inputs.mapped, inputs.fits, inputs.apart, fun pos bound => (inputs.access pos bound).1⟩
+      ⟨cut, inside, (denied cut inside).mpr rfl⟩⟩
+  intro address byte found
+  obtain ⟨readOnly, same⟩ := code address byte found
+  exact ⟨by simp [blocked, readOnly], same⟩
