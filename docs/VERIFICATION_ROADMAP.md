@@ -1,5 +1,27 @@
 # Verification roadmap
 
+Linked PMA (`7028d80`): all nine `*_pma` roots now use the generated
+priority check before split planning. An explicit `pma_regions` response
+starts with executable `[0x20000, 0x21000)`. A contained aligned fetch
+returns `CannotSplit` and granule exponent zero, replacing caller-supplied
+attributes. `result_iff` admits exactly the unannotated register read and
+immediate success. Removing execute permission alone blocks either width
+at the first fixture PC. A crossing word at `0x20ffe` misses the singleton
+region, while fetching a word at `0x20002` raises a generated internal
+error, not an ordinary returned alignment exception.
+
+Astra `447bd9d1` supplied the PMA projections and region proofs. The
+integrated replay checks seven projections against generated definitions
+by kernel definitional equality. `fault_priority` proves the ordered raw
+reads and returned exception for a PMA error and first-entry PMP response.
+The linked reader refuses additional effects rather than delivering traps.
+Clean generated model replay, both nine-function ELF replays (`ac3a5e39`),
+strict cone and axiom checks, 691-job build and lint passed. Pi listed no
+models. Astra `03556b2c` and substitute Antigravity Carbon `581882fc`
+confirmed `0c8b900` independently and received `7028d80` for review.
+The full generated memory loop, translation, trap delivery, platform
+initialization and release quorum remain open.
+
 Linked first-entry PMP (`0c8b900`): the nine linked `*_protected` roots
 use a locked executable NAPOT region `[0x20000, 0x21000)`, encoded by
 `pmpaddr[0] = 0x81ff` and `pmpcfg[0] = 0x9c`. Each symbol, including
