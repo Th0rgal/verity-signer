@@ -1,0 +1,65 @@
+open LeanNative LeanNative.RV32Leaf LeanNative.RV32Words LeanNative.RV32Scalar
+open LeanKey.Fast LeanKey.Fast.WordLanes Spec.Fast.WordLanes
+
+theorem checkedChi : Validated imageUsesRVC chiWordPC chiWordBytes 3 chiWord := by rv32_words
+theorem checkedParity : Validated imageUsesRVC parityWordPC parityWordBytes 5 parityWord := by rv32_words
+
+theorem chiExecution : RV32Sail.Bare.Execution chiWordPC chiWordBytes
+    (fun regs => chiWord (regs 10) (regs 11) (regs 12)) :=
+  RV32Sail.Bare.execution checkedChi (by decide +kernel) (by decide +kernel)
+    (by repeat' first | exact fun _ => rfl | refine ⟨fun _ => rfl, ?_⟩)
+    (by decide +kernel) (by decide +kernel)
+
+theorem parityExecution : RV32Sail.Bare.Execution parityWordPC parityWordBytes
+    (fun regs => parityWord (regs 10) (regs 11) (regs 12) (regs 13) (regs 14)) :=
+  RV32Sail.Bare.execution checkedParity (by decide +kernel) (by decide +kernel)
+    (by repeat' first | exact fun _ => rfl | refine ⟨fun _ => rfl, ?_⟩)
+    (by decide +kernel) (by decide +kernel)
+
+def ReturnsWord (pc : UInt32) (bytes : List UInt8) (regs : Reg → UInt32) (value : UInt32) : Prop :=
+  Loaded (image pc bytes) pc bytes ∧ ∃ steps, 0 < steps ∧ bytes.length = 4 * steps ∧
+    ∀ fetch, Loaded fetch pc bytes → ∀ pending, ∃ out,
+      (∀ (handlers : RV32Sail.Bare.Handlers) tail,
+        RV32Sail.Bare.Retires handlers.fetch (RV32Sail.Bare.physical fetch) tail steps
+          ⟨⟨pc, regs⟩, pending⟩ ⟨⟨regs 1, out⟩, regs 1⟩) ∧
+      out 10 = value ∧ (∀ reg, temporary reg = false → out reg = regs reg) ∧
+      ∀ allowed data, RV32Memory.run fetch allowed steps ⟨⟨pc, regs⟩, data⟩ = some ⟨⟨regs 1, out⟩, data⟩
+
+theorem returns {pc : UInt32} {bytes : List UInt8} {result : (Reg → UInt32) → UInt32}
+    (checked : RV32Sail.Bare.Execution pc bytes result) (regs : Reg → UInt32)
+    (entry : aligned false (regs 1)) : ReturnsWord pc bytes regs (result regs) := by
+  obtain ⟨loaded, block, _, size, run⟩ := checked
+  refine ⟨loaded, block.length + 1, Nat.zero_lt_succ _, size, ?_⟩
+  intro fetch mapped pending
+  have mask := aligned_mask entry
+  have actual := run fetch mapped regs pending (by rw [mask]; exact entry)
+  rw [mask] at actual
+  exact actual
+
+def arguments (caller : Reg → UInt32) (first second third fourth fifth : UInt32) (reg : Reg) : UInt32 :=
+  match reg.val with
+  | 10 => first
+  | 11 => second
+  | 12 => third
+  | 13 => fourth
+  | 14 => fifth
+  | _ => caller reg
+
+theorem chiResult (buffer : Buf) (lane : UInt32) (bound : lane < 25) (upper : Bool)
+    (caller : Reg → UInt32) (entry : aligned false (caller 1)) :
+    ReturnsWord chiWordPC chiWordBytes (arguments caller (half upper (ld buffer (25 + lane) (by idx)))
+      (half upper (ld buffer (25 + 5 * (lane / 5) + (lane + 1) % 5) (nb1_lt lane bound)))
+      (half upper (ld buffer (25 + 5 * (lane / 5) + (lane + 2) % 5) (nb2_lt lane bound)))
+      (caller 13) (caller 14))
+      (half upper (ld (chiF buffer 0) lane (by idx))) := by
+  rw [chiLane buffer lane bound upper]
+  exact returns chiExecution _ entry
+
+theorem parityResult (buffer : Buf) (column : UInt32) (bound : column < 5) (upper : Bool)
+    (caller : Reg → UInt32) (entry : aligned false (caller 1)) :
+    ReturnsWord parityWordPC parityWordBytes (arguments caller (half upper (ld buffer column (by idx)))
+      (half upper (ld buffer (column + 5) (by idx))) (half upper (ld buffer (column + 10) (by idx)))
+      (half upper (ld buffer (column + 15) (by idx))) (half upper (ld buffer (column + 20) (by idx))))
+      (half upper (col buffer column bound)) := by
+  rw [parityLane buffer column bound upper]
+  exact returns parityExecution _ entry

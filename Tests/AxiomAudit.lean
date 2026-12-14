@@ -30,6 +30,7 @@ import LeanKey.Fast.Lanes
 import LeanKey.Fast.Permute
 import Spec.Fast.Linear
 import Spec.Fast.Loops
+import Spec.Fast.WordLanes
 import Spec.Fast.Permute
 import LeanKey.Fast.Sponge
 import Spec.Fast.Frame
@@ -321,6 +322,9 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.nb1_lt25
 #print axioms Spec.Fast.nb2_lt25
 #print axioms Spec.Fast.chiF_spec
+#print axioms Spec.Fast.WordLanes.chiHalf
+#print axioms Spec.Fast.WordLanes.chiLane
+#print axioms Spec.Fast.WordLanes.parityLane
 #print axioms Spec.Fast.ofNat_lt50
 #print axioms Spec.Fast.lane_view
 #print axioms Spec.Fast.lane_view'
