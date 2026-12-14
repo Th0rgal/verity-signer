@@ -10,6 +10,9 @@ supported feature must need no new handwritten machine-execution proof.
 
 ## What to read
 
+Follow the [signer-first roadmap](SIGNER_FIRST_ROADMAP.md) for priorities.
+The merged SW2 receipt closes the public demonstration. Do not repeat it.
+
 Review update: Carbon's earlier `07c3637` range audit correctly identified
 that the wrapped offset test stopped before subtraction. The new witnesses
 reach both remaining-space comparisons, distinguish altered length operands
@@ -45,7 +48,8 @@ the expanded replay coverage. This is a response, not independent sign-off.
 - **Silicon-checked:** the public `00..1f` benchmark produced an independently
   verified 5,646-byte signature. Software and SCE `signF` intervals were
   427.608172 s and 11.528571 s. The separate `80..9f` demo was provisioned once;
-  restore, refusal and cancellation were observed. SW2 success is outstanding.
+  restore, refusal and cancellation were observed. PR #5 (`b7dd5d2`) records
+  SW2 success, independent verification and boot recovery.
 - **Trust boundary:** source identity and elaboration, extraction and loading,
   ISA fidelity, boot, privileges, external effects, physical inputs, persistence,
   peripherals and cryptographic assumptions need distinct evidence. Track which
@@ -103,18 +107,15 @@ workers before launching replacements. The lead owns integration and validation.
 
 ## Execution order and acceptance gates
 
-### A. Preserve and finish the demo (parallel, operator-gated)
+### A. Preserve the completed demo and its evidence
 
 - [ ] Reproduce the pinned public-vector host checks. Record the known-good
   firmware hashes, toolchain, board identity and boot state without changing them.
-- [ ] Only when the operator explicitly agrees to one attempt and is present,
-  use the existing [demo procedure](../README.md#4-quickstart--reproduce) and a new
-  output path. Stage `a0..c3`, wait for `Y`, press and release SW2 once, follow
-  the same board across re-enumeration, retrieve and independently verify.
-- [ ] Record the 5,646-byte capture, public key, message, elapsed intervals and
-  reset evidence. The current `V` response proves agreement, not a numerical
-  delta. Obtain separate authorized before/after evidence for exactly one charge.
-  On timeout or ambiguity stop, preserve logs and reconcile. Never auto-retry.
+- [x] PR #5 records the SW2-authorized 5,646-byte capture for `a0..c3`, USB
+  re-enumeration, retrieval, independent verification and boot recovery.
+- [ ] Preserve the measurement limits: no continuous wall-clock interval or
+  numerical counter delta was captured. `V` proves agreement only. Require
+  separate authorization for any future physical measurement. Never auto-retry.
 - [ ] Keep physical exhaustion, interruption and endurance claims open until
   separately justified. Use simulation for destructive scenarios by default.
 
@@ -263,7 +264,7 @@ configuration or the deployed signer.
 
 - [ ] Extend B to typed word operations, constants, joins, argument reshuffling,
   stack separation, spills and reloads, direct calls and checked resource bounds.
-- [ ] Validate an unrelated SHA-256 implementation, then Keccak. Prove word and
+- [ ] Validate the signer's Keccak and SHAKE paths directly. Prove word and
   interleaved representations against reference lanes before validating emitted
   bytes. Compare SRAM placement and unrolling only with fresh layout evidence.
 - [ ] Extend the same machinery to optimized signing, authorization, storage and

@@ -1,5 +1,11 @@
 # Verification roadmap
 
+Current priorities: [signer-first roadmap](SIGNER_FIRST_ROADMAP.md).
+PR #5 (`b7dd5d2`) records the successful physical SW2 capture and recovery.
+Offline replay of the merged 5,646-byte signature accepted `a0..c3` and
+rejected 36 zero bytes. Both Astra and substitute Antigravity Carbon passed
+the default `475ccac` fetch replay, not a composed execution proof.
+
 Outer instruction fetch (`475ccac`, lean-native #258): `Scheduler.Runs`
 records actual effects paired with dependent replies. Worker `447bd9d1`
 supplied the parameterized scheduler. `Bare.granule` connects its byte

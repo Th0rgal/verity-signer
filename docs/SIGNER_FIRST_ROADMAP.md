@@ -1,0 +1,167 @@
+# Verity Signer: from confirmed transaction to verified firmware
+
+Execution roadmap, 2026-12-14. Verity Signer is the embedded application.
+The goal is to sign the intended Ethereum transaction using the pinned
+`ethereum/lean-sphincs` scheme on Baochip KAX62A, prove what the deployed
+program does, and reduce measured latency without changing the scheme.
+`lean-native` is the means, not a second product milestone.
+
+## What to read
+
+| Record | Purpose |
+| --- | --- |
+| [Engineering charter](../AGENTS.md) and [scheme plan](../PLAN.md) | Architecture, pinned profile and independent review requirements |
+| [Detailed execution plan](VERIFIED_SIGNER_PLAN.md) | Proof obligations, artifact identities, safety rules and commands |
+| [Verification ledger](VERIFICATION_ROADMAP.md) | Existing proofs, exact revisions, limitations and open implications |
+| [Silicon receipts](../receipts/silicon/README.md) | Physical evidence; read the SW2 entry at merge `b7dd5d2` if this checkout predates it |
+
+Use this roadmap for priorities. Keep the detailed plan, ledger and durable
+mission board synchronized. Preserve earlier evidence rather than rewriting
+it to describe a newer binary. Do not start a standalone SHA-256 project.
+Keep existing regression tests and SHA-256 artifact digests.
+
+## Human Spec Card
+
+- **Sources:** pin the exact upstream scheme, transaction verifier, optimized
+  signer, compiler, Sail model, hardware interface and build inputs.
+- **Kernel-checked:** selected application and compiler results exist. At
+  `lean-native` `475ccac`, nine linked functions cover 59 instruction words
+  through return. Generated fetch and clocked execution are separate proofs.
+  Both review families passed the default replay at this revision.
+- **RTL-checked:** existing configuration and transfer checks do not prove
+  the accelerator, storage, physical input or boot implementation correct.
+- **Silicon-checked:** signed merge `b7dd5d2d8db4fff9f80414437c9335ba01b33751`
+  records SW2 confirmation, retrieval and boot recovery. The 5,646-byte
+  signature verifies for `a0..c3` and fails for 36 zero bytes. The separate
+  benchmark measured 427.608172 s in software and 11.528571 s with SCE.
+- **Trust boundary:** the public message is not a transaction integration
+  test. The capture did not measure continuous end-to-end latency or an
+  exact counter delta. It does not establish endurance or power-cut safety.
+
+## First actions
+
+1. Reconcile local changes, open PRs, worker handoffs, pending builds and
+   reviews against both repository heads. Preserve the existing demo and
+   the original dirty checkout. Replay the merged receipt offline only.
+2. Start the execution proof, transaction specification and offline profiler
+   in parallel. Give each worker an isolated write scope. The integration
+   owner composes the proofs and rechecks the combined result in pinned Lean.
+3. Keep hardware work separate. No new signing ticket, reprovisioning,
+   flashing, irreversible change or live transaction without specific prior
+   authorization. Public test keys only. Never automatically retry a signing
+   attempt. Continue offline work while awaiting any physical interaction.
+
+## Milestones and acceptance criteria
+
+### 1. Define exactly what the user authorizes
+
+- [ ] Pin one Ethereum integration target and its independent verifier.
+  Identify the transaction type, chain, account or contract, replay rules,
+  encoding, domain separation and mapping to the scheme's 36-byte input.
+  If several incompatible targets remain, ask for that choice before
+  committing to a protocol. Do not invent a mapping or assume network support.
+- [ ] Prove that the bytes authorized are the bytes signed and verified.
+  Specify which fields the device can present and which host inputs remain
+  trusted. A button press alone does not establish informed confirmation.
+- [ ] Reproduce an accepted transaction offline and reject changes to the
+  recipient, value, chain, nonce, payload and signature as applicable.
+  Record whether replay rejection is enforced by the device or verifier.
+
+### 2. Connect generated fetch to execution
+
+- [ ] Reconcile the C-enabled fetch fixture with the RV32IM execution
+  profile. Derive subsequent fetch addresses from the evolving machine
+  state, not a supplied list of expected PCs. Keep the split-path example.
+- [ ] Use one configuration for fetch, decode, execute, PC update and
+  return. Connect each of the nine existing definitions to its exact
+  linked bytes and result. Recheck the full imported Sail reference and
+  reject altered bytes, wrong mappings and invalid permissions.
+
+### 3. Let real signer functions drive compiler work
+
+- [ ] Compile actual Keccak-f[1600], Keccak-256 and SHAKE256 functions.
+  Prove the lane representation, permutation, padding, absorption and
+  squeezing against the reference, including rate boundaries.
+- [ ] For each unsupported shape, retain the smallest real failing example,
+  extend the reusable validator upstream in `lean-native`, then rerun the
+  original function and a negative control. Never accept an unsupported case.
+  Cover dynamic arrays, memory separation, loops, joins, register allocation,
+  spills, calls, ABI preservation, stack bounds, relocation and loading as needed.
+- [ ] Repeat for WOTS+, FORS, Merkle authentication, counter selection,
+  serialization, verification, authorization and storage. A supported shape
+  must not require a handwritten proof per signer instruction. No `lean-silicon`.
+
+### 4. Protect release and persistent state
+
+- [ ] Bind one request to its confirmed message, retained public key,
+  durable reservation and exact serialized reply. Implement a zero-heap
+  on-device verifier and prove that only verified, unchanged bytes can leave.
+  Reject stale, partial or invalid results and prove cleanup on failure.
+- [ ] Prove the 340,000-attempt limit through cancellation, reset, interrupted
+  writes and a counter increment followed by failed journal commit. Do not
+  refund a consumed reservation. Separate safety from recovery availability.
+  Use simulation for destructive cases. State physical endurance assumptions.
+
+### 5. Optimize in parallel, one measured change at a time
+
+- [ ] Measure input preparation, SCE setup, transfer and service, counter
+  search, WOTS, FORS, storage, verification and transport separately.
+  Report signing-only and end-to-end time separately, with clock calibration,
+  sample counts, distributions, stack and memory use, and artifact hashes.
+- [ ] Prioritize measured costs. Evaluate resident SCE templates and reduced
+  transfers, WOTS fusion, streaming FORS and word-oriented Keccak. Keep the
+  software oracle separate. Require equivalence and a measured benefit before
+  adopting a change. Do not change signature format or scheme parameters.
+- [ ] Gate deterministic caching on integrity, key/profile binding, restore,
+  corruption refusal and least-counter correctness. Gate BIO parallelism on
+  one worker fitting and winning after transfers, with deterministic results
+  and explicit semantics. Reject unhelpful optimizations and record why.
+- [ ] Pursue under one second for signing. Report the measured result even
+  if slower. A speed target cannot justify skipping verification or controls.
+
+### 6. Prove and reproduce one release candidate
+
+- [ ] Compose source correctness, optimized equivalence, automatic translation
+  validation, exact linked segments, loading, startup and hardware contracts
+  for one identified ELF and payload. Tie the installed identity to the same
+  build. Do not transfer proofs from the software fixture to the SCE image.
+- [ ] Publish clean-build commands, dependency pins, hashes, proof and axiom
+  audits, rejected mutations, performance results, architecture and remaining
+  assumptions. Independently rebuild and obtain authorized physical evidence
+  for that candidate without overwriting the preserved demo.
+- [ ] Obtain independent read-only review by two model families at each major
+  gate. Use the live catalog, request Pi Carbon when available, record gaps
+  and substitutions, resolve material findings and recheck the exact head.
+  An unavailable quorum is not approval. Use scoped signed contributions.
+
+## What is not part of the claim
+
+Tests are not proofs. No `sorry`, `admit`, unsound axioms, circular premises,
+vacuous specifications or hidden semantic assumptions. Separate Lean proofs,
+replays, RTL checks, silicon measurements and external contracts. No claim of
+universal Ethereum acceptance, production key safety or general compiler
+correctness outside the supported subset. Report progress by removed trust,
+real functions covered and measured latency, not theorem count.
+
+## Checks
+
+From a signer checkout containing PR #5, replay the pinned offline verifier
+in the silicon receipt. Check the captured bytes before running it:
+
+```sh
+git merge-base --is-ancestor b7dd5d2d8db4fff9f80414437c9335ba01b33751 HEAD
+(cd refs/lean-sphincs && sha256sum --check SHA256SUMS)
+printf '%s  %s\n' c4695ca32e892dea01f77d1535bed0482204c3f65590545935a49e7d98fbca85 receipts/silicon/live-sw2.sig | sha256sum --check
+```
+
+From `lean-native` with the pinned toolchain and generated model, run:
+
+```sh
+lake build LeanNative.Proofs.AxiomAudit LeanNative.Tests.AxiomConeTests lean-native
+.lake/build/bin/lean-native lint
+python3 -B scripts/check_rv32_crypto_words.py
+bash scripts/check_rv32_sail_words.sh "${RV32D_MODEL:?set the pinned Lean_RV32D directory}" --full-fetch
+```
+
+These are baseline checks, not final acceptance. Add exact commands and
+results for each newly covered workload to the verification ledger.
