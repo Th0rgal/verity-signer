@@ -41,7 +41,10 @@ theorem captureRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
     (writes : ∀ pos, pos < 72 → writable (addr 0x60000 pos) = true)
     (allowed : enters request (regs 12) (regs 13) (regs 14, regs 15) (regs 16, regs 17) = true) :
     ∃ steps result final, RV32Permissions.run fetch readable writable steps ⟨⟨entryPC, regs⟩, data⟩ =
-      some ⟨⟨0x157d8, result⟩, final⟩ ∧ Represents final 0x60000 (Fast.capturePublic request scratch).data ∧
+      some ⟨⟨0x157d8, result⟩, final⟩ ∧
+      (result 2 = regs 2 - 128 ∧ result 8 = 0x60000 ∧ result 10 = 72 ∧ result 14 = 0x40000 ∧
+        (result 16).toNat = high (regs 14, regs 15)) ∧
+      Represents final 0x60000 (Fast.capturePublic request scratch).data ∧
       Represents final 0x40000 request.data ∧ (CodeBacked fetch writable data → CodeBacked fetch writable final) ∧
       (∀ loc : UInt32, loc.toNat < 0x60000 ∨ 0x60048 ≤ loc.toNat →
         final loc = slots.foldl (save (frameRegs regs)) data loc) := by
@@ -58,7 +61,7 @@ theorem captureRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
       Spec.Fast.publicOffset (36 + pos) = 500 + pos := by
     have eq : Spec.Fast.publicOffset (36 + pos) = 500 + pos := by unfold Spec.Fast.publicOffset; split <;> omega
     rw [eq, address, addr, UInt32.ofNat_add, UInt32.add_comm (UInt32.ofNat pos)]; exact ⟨rfl, rfl⟩
-  obtain ⟨steps, regs', ran, _⟩ := readbackRun entry body pair guard init loop update regs data readable writable
+  obtain ⟨steps, regs', ran, stack, budget⟩ := readbackRun entry body pair guard init loop update regs data readable writable
     roles room aligned access below request (by
       intro pos inside; rw [(msg pos inside).1, (msg pos inside).2]; exact original _ (by omega))
     (by intro pos inside; rw [(msg pos inside).1]; exact reads _ (by omega))
@@ -70,7 +73,7 @@ theorem captureRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
     addr_nat (by decide) inside
   have destAddr (pos : Nat) (inside : pos < 72) : (destination 0x60000 pos).toNat = 0x60000 + pos :=
     addr_nat (by decide) inside
-  obtain ⟨cycles, result, final, tail, _, _, copied, exterior⟩ := RV32GatherLoop.checked_run
+  obtain ⟨cycles, result, final, tail, kept, last, copied, exterior⟩ := RV32GatherLoop.checked_run
     validGatherCopy validGatherSelect.1 copy select (RV32GatherLoopInit.initialized regs' 0x40000 0x60000 17 72)
     saved readable writable 0x40000 0x60000 17 0 72 (by decide) (by decide) rfl rfl rfl rfl rfl
     (fun pos inside => (facts pos inside).1)
@@ -87,8 +90,13 @@ theorem captureRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
   have full : RV32Permissions.run fetch readable writable (steps + (8 + cycles)) ⟨⟨entryPC, regs⟩, data⟩ =
       some ⟨⟨0x157d8, result⟩, final⟩ := by
     rw [RV32Permissions.run_append ran, RV32Permissions.run_append initialized]; exact tail
-  refine ⟨_, result, final, full, ?_, ⟨input.fits, ?_⟩, fun backed => RV32Permissions.code_preserved backed full,
+  refine ⟨_, result, final, full, ?_, ?_, ⟨input.fits, ?_⟩, fun backed => RV32Permissions.code_preserved backed full,
     outside⟩
+  · refine ⟨(kept 2 (by decide) (by decide) (by decide) (by decide)).trans stack,
+      kept 8 (by decide) (by decide) (by decide) (by decide), last,
+      kept 14 (by decide) (by decide) (by decide) (by decide), ?_⟩
+    rw [kept 16 (by decide) (by decide) (by decide) (by decide)]
+    exact (budget allowed).2.2.2
   · refine ⟨by rw [(Fast.capturePublic request scratch).size_eq]; decide, ?_⟩
     intro pos inside
     rw [(Fast.capturePublic request scratch).size_eq] at inside

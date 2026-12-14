@@ -65,16 +65,25 @@ theorem frameRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
     simp only [slots, List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
-def mapped : Fetch := fun addr => if addr < targetPC then RV32Scalar.image entryPC entryBytes addr
+def mapped : Fetch := fun addr =>
+  if addr < 0x10000 ∨ 0x19558 ≤ addr then none
+  else if addr < entryPC then RV32Scalar.image 0x10000 decGuardBytes addr
+  else if addr < targetPC then RV32Scalar.image entryPC entryBytes addr
   else if addr < 0x156aa then RV32Scalar.image targetPC prologueBytes addr
-  else if addr < 0x1571c then RV32Scalar.image 0x156aa pairBytes addr
+  else if addr < 0x156d0 then RV32Scalar.image 0x156aa pairBytes addr
+  else if addr < 0x156dc then RV32Scalar.image 0x156d0 decCallBytes addr
+  else if addr < 0x156ec then RV32Scalar.image 0x156dc fillCallBytes addr
+  else if addr < 0x156fe then RV32Scalar.image 0x156ec finishBytes addr
+  else if addr < 0x1571c then RV32Scalar.image 0x156fe restoreBytes addr
   else if addr < 0x1573c then RV32Scalar.image 0x1571c guardBytes addr
   else if addr < 0x1574a then RV32Scalar.image 0x1573c initBytes addr
   else if addr < 0x15768 then RV32Scalar.image 0x1574a loopBytes addr
   else if addr < 0x15784 then RV32Scalar.image 0x15768 updateBytes addr
   else if addr < 0x1579e then RV32Scalar.image 0x15784 gatherInitBytes addr
   else if addr < 0x157b2 then RV32Scalar.image 0x1579e gatherCopyBytes addr
-  else RV32Scalar.image 0x157b2 gatherSelectBytes addr
+  else if addr < 0x19530 then RV32Scalar.image 0x157b2 gatherSelectBytes addr
+  else if addr < 0x1954c then RV32Scalar.image 0x19530 fillGuardBytes addr
+  else RV32Scalar.image 0x1954c fillLoopBytes addr
 
 def stackOnly : Writable := fun addr => decide (0x2ff80 ≤ addr ∧ addr < 0x30000)
 
@@ -83,10 +92,16 @@ theorem frameWitness : Loaded mapped entryPC entryBytes ∧ Loaded mapped target
     Loaded mapped 0x1573c initBytes ∧ Loaded mapped 0x1574a loopBytes ∧
     Loaded mapped 0x15768 updateBytes ∧ Loaded mapped 0x15784 gatherInitBytes ∧
     Loaded mapped 0x1579e gatherCopyBytes ∧ Loaded mapped 0x157b2 gatherSelectBytes ∧
+    Loaded mapped 0x10000 decGuardBytes ∧ Loaded mapped 0x156d0 decCallBytes ∧
+    Loaded mapped 0x156dc fillCallBytes ∧ Loaded mapped 0x19530 fillGuardBytes ∧
+    Loaded mapped 0x1954c fillLoopBytes ∧ Loaded mapped 0x156ec finishBytes ∧
+    Loaded mapped 0x156fe restoreBytes ∧
     Permits stackOnly (0x30000 - 128) slots := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, List.all_eq_true.mp (by decide +kernel)⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    List.all_eq_true.mp (by decide +kernel)⟩ <;>
     simp only [entryBytes, prologueBytes, pairBytes, guardBytes, initBytes, loopBytes, updateBytes,
-      gatherInitBytes, gatherCopyBytes, gatherSelectBytes, Loaded] <;>
+      gatherInitBytes, gatherCopyBytes, gatherSelectBytes, decGuardBytes, decCallBytes,
+      fillCallBytes, fillGuardBytes, fillLoopBytes, finishBytes, restoreBytes, Loaded] <;>
       decide +kernel
 
 theorem rejectFrame :

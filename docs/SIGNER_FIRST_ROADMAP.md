@@ -92,8 +92,11 @@ to `enters` and proves accepted journal maxima advance by exactly one.
 `67f945a` validates the combined two-range gather. On acceptance the
 loaded run reaches `0x157d8` with the exact 72-byte `capturePublic`
 result and the pre-call arena intact. Snapshot protection after this
-point is open. Next follow rejection from `0x156d0` through the fixed
-runtime calls, wipe, marker, register restore and return. This is not Sail execution or proof
+point is open. With `cd5c012`, denied admission under the pointer,
+stack, message and access conditions returns to the masked caller address
+with the exact refusal arena, restored stack pointer and saved registers.
+Next validate the successful path's constant stores starting at `0x157d8`
+and the snapshot permission transition. This is not Sail execution or proof
 that the readback arguments came from nonvolatile storage.
 
 Signer `24a37bc` with `lean-native` `d9da22f` validates the linked

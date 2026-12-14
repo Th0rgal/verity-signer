@@ -1,0 +1,191 @@
+theorem validRefusal :
+    RV32FixedCall.checkCall 0x156d0 decCallBytes 0x10000 0x60000 = true ∧
+    RV32FixedCall.checkGuard 0x10000 decGuardBytes 0x60000 = true ∧
+    RV32FillSetup.checkCall 0x156dc fillCallBytes 0x19530 0x40000 65536 = true ∧
+    RV32FillSetup.checkGuard 0x19530 fillGuardBytes 0x40000 65536 = true ∧
+    RV32FillLoop.check 0x1954c fillLoopBytes = true ∧
+    RV32FillFinish.check 0x156ec finishBytes 0x40000 646 1 = true ∧
+    RV32CompressedRestore.check 0x156fe restoreBytes 128 slots = true := by decide +kernel
+
+theorem rejectRefusal :
+    RV32FixedCall.checkCall 0x156d0 decCallBytes 0x10002 0x60000 = false ∧
+    RV32FixedCall.checkGuard 0x10000 (decGuardBytes.modify 9 (· ^^^ 16)) 0x60000 = false ∧
+    RV32FillSetup.checkCall 0x156dc fillCallBytes 0x19532 0x40000 65536 = false ∧
+    RV32FillSetup.checkGuard 0x19530 (fillGuardBytes.modify 21 (· ^^^ 16)) 0x40000 65536 = false ∧
+    [2, 4, 6, 9, 10].all (fun index => !RV32FillLoop.check 0x1954c
+      (fillLoopBytes.modify index (· ^^^ 4))) = true ∧
+    RV32FillFinish.check 0x156ec finishBytes 0x40000 645 1 = false ∧
+    RV32FillFinish.check 0x156ec finishBytes 0x40000 646 0 = false ∧
+    [0, 12, 24, 26, 28].all (fun index => !RV32CompressedRestore.check 0x156fe
+      (restoreBytes.modify index (· ^^^ 4)) 128 slots) = true := by decide +kernel
+
+def refusalWritable : Writable := fun loc => stackOnly loc || decide (0x40000 ≤ loc ∧ loc < 0x50000)
+
+def refusalReadable : Writable := fun loc => stackOnly loc || decide (0x401f4 ≤ loc ∧ loc < 0x40218)
+
+theorem refusalPermissions : Permits refusalWritable (0x30000 - 128) slots ∧
+    Permits refusalReadable (0x30000 - 128) slots ∧
+    (∀ pos, pos < 36 → refusalReadable (address pos) = true) ∧
+    ∀ pos, pos < 65536 → refusalWritable (addr 0x40000 pos) = true := by
+  refine ⟨List.all_eq_true.mp (by decide +kernel), List.all_eq_true.mp (by decide +kernel), ?_, ?_⟩
+  · have all : (List.range 36).all (fun pos => refusalReadable (address pos)) = true := by decide +kernel
+    exact fun pos inside => List.all_eq_true.mp all pos (List.mem_range.mpr inside)
+  · intro pos inside
+    apply Bool.or_eq_true_iff.mpr; right
+    rw [decide_eq_true_eq, UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt, addr_nat (by decide) inside]
+    change 262144 ≤ 262144 + pos ∧ 262144 + pos < 327680
+    exact ⟨by omega, by omega⟩
+
+def loadMapped (data : RV32Memory.Bytes) (loc : UInt32) := (mapped loc).getD (data loc)
+
+theorem backedWitness (data : RV32Memory.Bytes) :
+    CodeBacked mapped captureWritable (loadMapped data) ∧ CodeBacked mapped refusalWritable (loadMapped data) ∧
+    ∀ loc : UInt32, 0x19558 ≤ loc → loadMapped data loc = data loc := by
+  have limit (loc : UInt32) (byte : UInt8) (hit : mapped loc = some byte) : loc < 0x19558 := by
+    by_cases high : 0x19558 ≤ loc
+    · simp [mapped, high] at hit
+    rw [UInt32.le_iff_toNat_le] at high
+    exact UInt32.lt_iff_toNat_lt.mpr (Nat.lt_of_not_ge high)
+  have off (loc : UInt32) (bound : loc < 0x19558) :
+      captureWritable loc = false ∧ refusalWritable loc = false := by
+    have small : loc.toNat < 103768 := UInt32.lt_iff_toNat_lt.mp bound
+    have noStack : ¬(0x2ff80 : UInt32) ≤ loc := fun le =>
+      Nat.not_le_of_lt (by omega : loc.toNat < 196480) (UInt32.le_iff_toNat_le.mp le)
+    have noArena : ¬(0x40000 : UInt32) ≤ loc := fun le =>
+      Nat.not_le_of_lt (by omega : loc.toNat < 262144) (UInt32.le_iff_toNat_le.mp le)
+    have noSnapshot : ¬(0x60000 : UInt32) ≤ loc := fun le =>
+      Nat.not_le_of_lt (by omega : loc.toNat < 393216) (UInt32.le_iff_toNat_le.mp le)
+    simp only [captureWritable, refusalWritable, stackOnly, noStack, noArena, noSnapshot, false_and,
+      decide_false, Bool.false_or, and_self]
+  refine ⟨?_, ?_, ?_⟩
+  · intro loc byte hit
+    have bound := limit loc byte hit
+    exact ⟨(off loc bound).1, by rw [loadMapped, hit]; rfl⟩
+  · intro loc byte hit
+    have bound := limit loc byte hit
+    exact ⟨(off loc bound).2, by rw [loadMapped, hit]; rfl⟩
+  · intro loc high; simp [loadMapped, mapped, high]
+
+private theorem chainRuns {fetch : Fetch} {readable writable : Writable} {first second : Nat}
+    {start mid final : Machine}
+    (head : RV32Permissions.run fetch readable writable first start = some mid)
+    (tail : RV32Permissions.run fetch readable writable second mid = some final) :
+    RV32Permissions.run fetch readable writable (first + second) start = some final :=
+  (RV32Permissions.run_append head second).trans tail
+
+private theorem wipeRun {fetch : Fetch} (loaded : Loaded fetch 0x1954c fillLoopBytes)
+    (ready : Reg → UInt32) (saved : RV32Memory.Bytes) (readable writable : Writable)
+    (base : ready 13 = 0x40000) (size : ready 12 = 65536) (zero : ready 11 = 0)
+    (resume : ready 1 &&& 0xfffffffe = 0x156ec)
+    (writes : ∀ pos, pos < 65536 → writable (addr 0x40000 pos) = true) :
+    ∃ steps filled wiped, RV32Permissions.run fetch readable writable steps ⟨⟨0x1954c, ready⟩, saved⟩ =
+      some ⟨⟨0x156ec, filled⟩, wiped⟩ ∧ filled 2 = ready 2 ∧
+      (∀ pos, pos < 65536 → wiped (addr 0x40000 pos) = 0) ∧
+      ∀ loc : UInt32, loc.toNat < 0x40000 ∨ 0x50000 ≤ loc.toNat → wiped loc = saved loc := by
+  obtain ⟨filled, wiped, fill, kept, _, cleared, outside⟩ := RV32FillLoop.checked_run validRefusal.2.2.2.2.1
+    loaded ready saved readable writable 65536 (by decide) (by decide) size
+    (by rw [base]; decide) (by rw [base]; exact writes)
+  rw [base, zero] at cleared
+  rw [base] at outside
+  refine ⟨_, filled, wiped, fill.trans ?_, kept 2 (by decide) (by decide), cleared, outside⟩
+  rw [resume]
+
+theorem refusalRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (pair : Loaded fetch 0x156aa pairBytes)
+    (guard : Loaded fetch 0x1571c guardBytes) (init : Loaded fetch 0x1573c initBytes)
+    (loop : Loaded fetch 0x1574a loopBytes) (update : Loaded fetch 0x15768 updateBytes)
+    (decCall : Loaded fetch 0x156d0 decCallBytes) (decGuard : Loaded fetch 0x10000 decGuardBytes)
+    (fillCall : Loaded fetch 0x156dc fillCallBytes) (fillGuard : Loaded fetch 0x19530 fillGuardBytes)
+    (fillLoop : Loaded fetch 0x1954c fillLoopBytes) (finish : Loaded fetch 0x156ec finishBytes)
+    (restore : Loaded fetch 0x156fe restoreBytes)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (readable writable : Writable)
+    (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (room : 128 ≤ (regs 2).toNat) (aligned : (regs 2).toNat % 16 = 0)
+    (access : Permits writable (regs 2 - 128) slots) (below : (regs 2).toNat ≤ 0x40000)
+    (reload : Permits readable (regs 2 - 128) slots)
+    (request : Fast.Buf) (scratch : Fast.PublicBuf)
+    (input : ∀ pos, pos < 36 → data (address pos) = Spec.Fast.at_ request (500 + pos))
+    (reads : ∀ pos, pos < 36 → readable (address pos) = true)
+    (writes : ∀ pos, pos < 65536 → writable (addr 0x40000 pos) = true)
+    (denied : enters request (regs 12) (regs 13) (regs 14, regs 15) (regs 16, regs 17) = false) :
+    let output := Fast.completeCheckedF request scratch (regs 12) (regs 13) (regs 14) (regs 15) (regs 16) (regs 17)
+    ∃ steps result final, RV32Permissions.run fetch readable writable steps ⟨⟨entryPC, regs⟩, data⟩ =
+      some ⟨⟨regs 1 &&& 0xfffffffe, result⟩, final⟩ ∧ result 10 = 0x40000 ∧ result 2 = regs 2 ∧
+      (∀ reg ∈ slots.map Slot.src, result reg = regs reg) ∧
+      Spec.Fast.signedBytes output = none ∧ Fast.replySize output = 0 ∧
+      Represents final 0x40000 output.data ∧
+      (∀ pos, pos < 65536 → final (addr 0x40000 pos) = if pos = 646 then 1 else 0) ∧
+      (∀ loc : UInt32, loc.toNat < 0x40000 ∨ 0x50000 ≤ loc.toNat →
+        final loc = slots.foldl (save (frameRegs regs)) data loc) ∧
+      (CodeBacked fetch writable data → CodeBacked fetch writable final) := by
+  intro output
+  obtain ⟨validCall, validDec, validFill, validBounds, _, validFinish, validRestore⟩ := validRefusal
+  obtain ⟨steps, start, ran, stack, _⟩ := readbackRun entry body pair guard init loop update regs data
+    readable writable roles room aligned access below request input reads
+  rw [denied, ite_eq_right (by decide : ¬false = true)] at ran
+  let saved := slots.foldl (save (frameRegs regs)) data
+  let released := RV32FixedCall.after start 0x156d0 0x60000
+  let ready := RV32FillSetup.after released 0x156dc 0x40000 65536
+  have dec := RV32FixedCall.checked_run validCall validDec decCall decGuard start saved readable writable
+  have setup := RV32FillSetup.checked_run validFill validBounds fillCall fillGuard released saved readable writable
+  obtain ⟨_, filled, wiped, fill, kept, cleared, outside⟩ := wipeRun fillLoop ready saved readable writable
+    rfl rfl rfl (by rw [show ready 1 = 0x156dc + 16 by rfl]; decide) writes
+  let final := put wiped (0x40000 + 646) 1
+  let marked := RV32FillFinish.after filled 0x40000 1
+  have mark := RV32FillFinish.checked_run validFinish finish filled wiped readable writable (writes 646 (by decide))
+  have sp : marked 2 = frameRegs regs 2 := kept.trans stack
+  have exterior (loc : UInt32) (away : loc.toNat < 0x40000 ∨ 0x50000 ≤ loc.toNat) : final loc = saved loc := by
+    have ne : loc ≠ 0x40000 + 646 := by intro eq; subst loc; revert away; decide
+    rw [show final loc = wiped loc from ite_eq_right ne]; exact outside loc away
+  have frame := frameRun entry body regs data readable writable roles room aligned access
+  have intact (slot : Slot) (mem : slot ∈ slots) : RV32Word.load final (marked 2 + slot.offset) = regs slot.src := by
+    rw [sp, ← frame.2.2.2.2 slot mem]
+    have bound : slot.offset.toNat + 4 ≤ 128 := by
+      have all : slots.all (fun item => decide (item.offset.toNat + 4 ≤ 128)) = true := by decide +kernel
+      exact of_decide_eq_true (List.all_eq_true.mp all slot mem)
+    have top := frame.2.1
+    have byte (delta : UInt32) (small : delta.toNat < 4) :
+        final (frameRegs regs 2 + slot.offset + delta) = saved (frameRegs regs 2 + slot.offset + delta) := by
+      apply exterior; left
+      rw [UInt32.toNat_add, UInt32.toNat_add, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+      omega
+    exact RV32Word.load_congr (by simpa using byte 0 (by decide)) (byte 1 (by decide))
+      (byte 2 (by decide)) (byte 3 (by decide))
+  let result := RV32CompressedRestore.restored marked final 128 slots
+  have restored := RV32CompressedRestore.readback validRestore marked regs final intact
+  have returned := RV32CompressedRestore.checked_run validRestore restore marked final readable writable
+    (by rw [sp]; exact reload)
+  have link : result 1 = regs 1 := (restored 1).trans (by rfl)
+  have full := chainRuns (chainRuns (chainRuns (chainRuns (chainRuns ran dec) setup) fill) mark) returned
+  change RV32Permissions.run fetch readable writable _ _ = some ⟨⟨result 1 &&& 0xfffffffe, result⟩, final⟩ at full
+  rw [link] at full
+  have bytes (pos : Nat) (inside : pos < 65536) : final (addr 0x40000 pos) = if pos = 646 then 1 else 0 := by
+    change (if addr 0x40000 pos = 0x40000 + 646 then 1 else wiped (addr 0x40000 pos)) = _
+    by_cases hit : pos = 646
+    · subst pos; rfl
+    have diff : addr 0x40000 pos ≠ 0x40000 + 646 := by
+      intro eq
+      have same := congrArg UInt32.toNat eq
+      rw [addr_nat (by decide) inside] at same
+      change 262144 + pos = 262790 at same; omega
+    rw [ite_eq_right diff, ite_eq_right hit]; exact cleared pos inside
+  obtain ⟨silent, _, empty, exactBytes⟩ := completeChecked_denied request scratch (regs 12) (regs 13)
+    (regs 14, regs 15) (regs 16, regs 17) denied
+  refine ⟨_, result, final, full, (restored 10).trans (by rfl), ?_, ?_, silent, empty,
+    ⟨by rw [output.size_eq]; decide, ?_⟩, bytes, exterior, fun backed => RV32Permissions.code_preserved backed full⟩
+  · rw [show result 2 = marked 2 + 128 from restored 2, sp]
+    exact UInt32.sub_add_cancel (regs 2) 128
+  · intro reg member
+    have present : slots.any (fun slot => decide (reg = slot.src)) = true := by
+      obtain ⟨slot, inside, rfl⟩ := List.mem_map.mp member
+      exact List.any_eq_true.mpr ⟨slot, inside, by simp⟩
+    have notSp : reg ≠ 2 := by
+      intro eq; subst reg
+      exact Bool.false_ne_true present
+    exact (restored reg).trans (by rw [ite_eq_right notSp, ite_eq_left present])
+  · intro pos inside
+    have small : pos < Fast.arena := by rwa [output.size_eq] at inside
+    have value : Spec.Fast.at_ output pos = _ := exactBytes pos small
+    change pos < output.data.data.size at inside
+    rw [Spec.Fast.at_, Array.getD, dite_eq_left inside] at value
+    rw [Array.getElem?_eq_getElem inside, bytes pos small, Option.some.injEq]; exact value

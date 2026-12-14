@@ -6,14 +6,14 @@ from itertools import product
 from pathlib import Path
 import sys
 
-from unicorn import (Uc, UC_ARCH_RISCV, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
+from unicorn import (Uc, riscv_const, UC_ARCH_RISCV, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
                      UC_MEM_READ, UC_MEM_WRITE, UC_MODE_RISCV32)
 from unicorn.riscv_const import (UC_RISCV_REG_A0, UC_RISCV_REG_A1, UC_RISCV_REG_A2,
                                 UC_RISCV_REG_A3, UC_RISCV_REG_A4, UC_RISCV_REG_A5,
                                 UC_RISCV_REG_A6, UC_RISCV_REG_PC, UC_RISCV_REG_S1)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'scripts'))
-from check_checked_entry import DIGEST
+from check_checked_entry import DIGEST, ENTRY, SIZE, TARGET
 from check_rv32_scalar import load_table
 
 
@@ -34,8 +34,9 @@ def replay(elf):
         raise ValueError('unexpected checked_entry ELF hash')
     loads = list(load_table(image, byte_loader=False))
     cpu = Uc(UC_ARCH_RISCV, UC_MODE_RISCV32)
-    cpu.mem_map(START & ~0xfff, 0x1000)
-    for start, end in ((START, REJECT), (RECOVER, CAPTURED)):
+    for address in (ENTRY, TARGET, 0x19530):
+        cpu.mem_map(address & ~0xfff, 0x1000)
+    for start, end in ((0x10000, ENTRY + SIZE), (TARGET, CAPTURED), (0x19530, 0x1955a)):
         offset, = (base + start - address for base, address, length, flags in loads
                    if flags == 5 and address <= start < end <= address + length)
         cpu.mem_write(start, image[offset:offset + end - start])
@@ -82,7 +83,7 @@ def replay(elf):
     def trace_access(uc, access, address, size, value, data):
         accesses.append((access, address, size))
 
-    cpu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, trace_access)
+    trace = cpu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, trace_access)
     for mismatch in (None, *range(len(message))):
         request = bytearray(message)
         if mismatch is not None:
@@ -169,6 +170,59 @@ def replay(elf):
             raise AssertionError(f'journal={journal}: wrong public snapshot or changed exterior')
     print(f'PASS combined snapshot: {len(reservations)} reservations, exact loads and writes, '
           '72 distinct public bytes, unchanged arena and exterior')
+    cpu.hook_del(trace)
+    replay_rejections(cpu, arena, page)
+
+
+def replay_rejections(cpu, arena, page):
+    sentinel, sp = 0x20000, 0x30000
+    cpu.mem_map(sentinel, 0x1000)
+    cpu.ctl_set_exits([sentinel, RESERVED])
+    guard = b'\x5a' * 0x1000
+    guards = (ARENA - len(guard), ARENA + len(arena), SNAPSHOT - len(guard), SNAPSHOT + len(page))
+    for address in guards:
+        cpu.mem_map(address, len(guard))
+        cpu.mem_write(address, guard)
+    cpu.mem_map(sp - len(guard), 2 * len(guard))
+    saved = {getattr(riscv_const, f'UC_RISCV_REG_S{index}'): 0xabc00000 + index
+             for index in range(12)}
+    saved.update({riscv_const.UC_RISCV_REG_SP: sp, riscv_const.UC_RISCV_REG_RA: sentinel})
+    expected = bytearray(len(arena))
+    expected[0x286] = 1
+    cases = (
+        ('journal', 36, (42, 42), (44, 43)),
+        ('length', 35, (42, 43), (44, 43)),
+        ('message', 36, (42, 43), (44, 43)),
+        ('readback', 36, (42, 43), (42, 43)),
+    )
+    for name, length, journal, readback in cases:
+        initial = arena.copy()
+        if name == 'message':
+            initial[MESSAGE - ARENA + 35] ^= 1
+        cpu.mem_write(ARENA, bytes(initial))
+        cpu.mem_write(SNAPSHOT, page)
+        cpu.mem_write(sp - len(guard), guard * 2)
+        for reg, value in saved.items():
+            cpu.reg_write(reg, value)
+        for index, value in enumerate((ARENA, SNAPSHOT, length, 1, *journal, *readback)):
+            cpu.reg_write(getattr(riscv_const, f'UC_RISCV_REG_A{index}'), value)
+        cpu.emu_start(ENTRY, 0, count=4 * len(arena) + 512)
+        for reg, value in {**saved, UC_RISCV_REG_PC: sentinel, UC_RISCV_REG_A0: ARENA}.items():
+            actual = cpu.reg_read(reg)
+            if actual != value:
+                raise AssertionError(f'{name}: register {reg} expected {value:#x}, got {actual:#x}')
+        if cpu.mem_read(ARENA, len(arena)) != expected:
+            raise AssertionError(f'{name}: incorrect rejection fill or marker')
+        if cpu.mem_read(SNAPSHOT, len(page)) != page:
+            raise AssertionError(f'{name}: snapshot changed')
+        for address in guards:
+            if cpu.mem_read(address, len(guard)) != guard:
+                raise AssertionError(f'{name}: guard changed at {address:#x}')
+        if (cpu.mem_read(sp - len(guard), len(guard) - 128) != guard[:-128] or
+                cpu.mem_read(sp, len(guard)) != guard):
+            raise AssertionError(f'{name}: write outside stack frame')
+    print(f'PASS checked_entry rejection returns: {len(cases)} cases, restored sp/ra/s0-s11, '
+          'arena pointer, exact fill and marker, unchanged snapshot and guards')
 
 
 if __name__ == '__main__':

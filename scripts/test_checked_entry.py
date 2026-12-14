@@ -14,6 +14,10 @@ TARGET_OFFSET = 0x668e
 RX_HEADER = 52 + 2 * 32
 TEXT_HEADER = 0x10728 + 40
 SYMTAB = 0xa6c0
+RANGES = ((ENTRY_OFFSET, 42), (TARGET_OFFSET, 28), (0x66aa, 38), (0x671c, 32),
+          (0x673c, 14), (0x674a, 30), (0x6768, 28), (0x6784, 26), (0x679e, 20), (0x67b2, 22),
+          (0x1000, 16), (0x66d0, 12), (0x66dc, 16), (0xa530, 28), (0xa54c, 12),
+          (0x66ec, 18), (0x66fe, 30))
 
 
 def mutations(image):
@@ -22,8 +26,7 @@ def mutations(image):
         pack_into(fmt, raw, offset, value)
         return bytes(raw)
 
-    for offset in (ENTRY_OFFSET, TARGET_OFFSET, 0x66aa, 0x671c, 0x673c, 0x674a, 0x6768,
-                   0x6784, 0x679e, 0x67b2):
+    for offset, _ in RANGES:
         yield f'changed code at {offset:#x}', field(offset, image[offset] ^ 1, 'B'), None
     for delta in (40, 41):
         yield f'rejection byte +{delta}', field(ENTRY_OFFSET + delta, 1, 'B'), '0000 rejection'
@@ -35,7 +38,8 @@ def mutations(image):
     yield 'ELF flags', field(36, 0), header
     yield 'writable text', field(TEXT_HEADER + 8, 7), 'expected executable .text'
 
-    for name, index in [('checked_entry', 943), ('l_LeanKey_Fast_completeCheckedF', 6)]:
+    for name, index in [('checked_entry', 943), ('l_LeanKey_Fast_completeCheckedF', 6),
+                        ('lean_native_rt_dec', 2), ('__wrap_memset', 945)]:
         symbol = SYMTAB + 16 * index
         for label, delta, mask in [('address', 4, 2), ('size', 8, 1), ('binding', 12, 16),
                                    ('type', 12, 1), ('visibility', 13, 2), ('section', 14, 3)]:
@@ -48,6 +52,7 @@ def mutations(image):
     yield 'short entry mapping', field(RX_HEADER + 16, 0x10 + 42 - 1), entry_mapping
     yield ('short target mapping', field(RX_HEADER + 16, 0x568e + 16034 - 1),
            'l_LeanKey_Fast_completeCheckedF is not file-backed')
+    yield 'short fill mapping', field(RX_HEADER + 16, 0x9530 + 40), '__wrap_memset is not file-backed'
     invalid_load = 'invalid static load range or permissions'
     yield 'nonidentity load', field(RX_HEADER + 12, 0x11000), invalid_load
     yield 'writable executable load', field(RX_HEADER + 24, 7), invalid_load
@@ -57,10 +62,7 @@ def mutations(image):
 
 
 def check(image):
-    ranges = ((ENTRY_OFFSET, 42), (TARGET_OFFSET, 28), (0x66aa, 38), (0x671c, 32),
-              (0x673c, 14), (0x674a, 30), (0x6768, 28),
-              (0x6784, 26), (0x679e, 20), (0x67b2, 22))
-    if checker.extract(image) != tuple(image[start:start + size] for start, size in ranges):
+    if checker.extract(image) != tuple(image[start:start + size] for start, size in RANGES):
         raise AssertionError('unexpected checked_entry slice boundaries')
     count = 0
     for label, mutant, reason in mutations(image):

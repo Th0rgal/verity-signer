@@ -1,4 +1,8 @@
 {
+  "Dalton-refusal": "lean-native RV32FixedCall and signer extraction, mapped witness and tests (completed)",
+  "Poincare-refusal": "lean-native Semantics/RV32FillSetup.lean (completed)",
+  "Mencius-refusal": "lean-native RV32FillFinish and Unicorn rejection returns (completed)",
+  "Helmholtz-refusal": "lean-native Semantics/RV32CompressedRestore.lean (completed)",
   "Halley-gather": "lean-native Semantics/RV32GatherLoopInit.lean, signer extraction and mapped witness (completed)",
   "Gibbs-gather": "lean-native Semantics/RV32GatherLoopCopy.lean and Proofs/RV32GatherLoop.lean (completed)",
   "Zeno-gather": "plugins/bao1x/offline/test_journal_branch.py (completed)",

@@ -10,6 +10,27 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `cd5c012` adds fixed-pointer call/return, full-region fill setup, counted
+  byte fill, marker store and compressed restore validators. The combined
+  ELF checker now extracts 17 slices (412 bytes across both paths).
+  `verification/CheckedRefusal.lean.in` composes `readbackRun` under
+  `enters = false` with the actual decrement guard at `0x10000`, fill at
+  `0x19530`, marker store and epilogue. `refusalRun` establishes the masked
+  return PC, arena pointer in `a0`, original SP, `ra` and `s0..s11`, and
+  `Represents` for `completeCheckedF`: no signed bytes, reply length zero,
+  all 65536 bytes zero except byte 646 set to one. Outside the arena the
+  result equals post-spill memory, not an erased stack. This needs correct
+  pointer roles, an aligned stack with room below the arena, readable
+  matching message mapping, permitted spills/reloads and writable arena.
+  It does not cover bad-pointer traps, faults, interrupts or a later refusal
+  after signing. The checker rejects 58 ELF mutants. Unicorn independently
+  exercises four entry-to-return refusals with stack and buffer guards.
+- Astra event 371 passed `e2d4c13` / `f0cd9da`. Carbon event 5636 passed
+  `5cf8ec6` / `67f945a` and noted missing concrete code backing and exit
+  registers. `backedWitness` overlays the loaded slices on arbitrary data
+  under each restricted write policy, preserving data above the slices.
+  `captureRun` now exports SP, `s0`, `a0`, `a4` and the recovered `a6`.
+  These model witnesses do not establish loader or physical protection.
 - `67f945a` adds a loaded two-range gather validator with a terminating
   loop proof, relocated controls and 20 rejections. `captureRun` in
   `verification/CheckedCapture.lean.in` composes ten slices (280 bytes) on

@@ -28,6 +28,7 @@ theorem messageRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
     (reads : ∀ pos, pos < 36 → readable (address pos) = true) :
     ∃ steps result exit, RV32Permissions.run fetch readable writable steps ⟨⟨entryPC, regs⟩, data⟩ =
       some ⟨⟨exit, result⟩, slots.foldl (save (frameRegs regs)) data⟩ ∧
+      result 2 = frameRegs regs 2 ∧
       (exit = 0x15768 ∨ exit = 0x156d0) ∧
       (∀ reg : Reg, 12 ≤ reg → reg ≤ 16 → result reg = guardRegs regs reg) ∧
       (exit = 0x15768 → result 16 = recover (regs 14) (regs 15) ∧
@@ -37,6 +38,7 @@ theorem messageRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
   let saved := slots.foldl (save (frameRegs regs)) data
   let initial := RV32AffineInit.after (guardRegs regs) 0x40000 35
   have ran := guardRun entry body pair guard regs data readable writable roles room aligned access
+  have stack : guardRegs regs 2 = frameRegs regs 2 := by unfold guardRegs; split <;> rfl
   rw [guardTicket]
   by_cases passed : guardPC regs = 0x1573c
   · rw [passed] at ran
@@ -58,8 +60,9 @@ theorem messageRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
       change (saved (address pos)).toUInt32 = _ ↔ _
       rw [facts.2, UInt8.toUInt32_inj, show saved (address pos) = data (address pos) from
         frame (address pos) (.inr outside), input pos bound]
-    refine ⟨guardSteps regs + (4 + steps), result, exit, ?_, ?_⟩
+    refine ⟨guardSteps regs + (4 + steps), result, exit, ?_, ?_, ?_⟩
     · rw [RV32Permissions.run_append ran, RV32Permissions.run_append setup]; exact tail
+    · rw [kept 2 (by decide) (by decide) (by decide)]; exact stack
     · rcases outcome with ⟨hit, all⟩ | ⟨miss, pos, _, hi, bad⟩
       · have ok := (Spec.Fast.matchesDemo_iff request 0).mpr (fun pos lo hi =>
           (agree pos hi).mp (all pos lo (by omega)))
@@ -90,6 +93,6 @@ theorem messageRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
         · rename_i failed; rw [ite_eq_right failed]
       · rw [ite_eq_right ok]
     rw [fail] at ran
-    exact ⟨_, _, _, ran, .inr rfl, fun _ _ _ => rfl, fun impossible => False.elim
+    exact ⟨_, _, _, ran, stack, .inr rfl, fun _ _ _ => rfl, fun impossible => False.elim
       ((by decide : (0x156d0 : UInt32) ≠ 0x15768) impossible),
       by rw [ite_eq_right passed]; rfl⟩

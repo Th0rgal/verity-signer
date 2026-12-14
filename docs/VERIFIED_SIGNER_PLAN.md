@@ -52,9 +52,11 @@ to the compiled prefix. `bd82662` proves the early-exit comparison at
 `enters`. `67f945a` validates the combined two-source-range snapshot loop
 from `0x15784` to `0x157d8`, before the first arena write. `captureRun`
 uses the original request, not the unrolled standalone gather proof.
-Next establish protected lifetime and follow refusal through the restore
-of the saved registers and return. Relate the
-freestanding fixed-arena decrement, copy and fill shims to the memory model.
+`cd5c012` connects denied admission to the fixed pointer decrement guard,
+full arena fill, marker, register restoration and return in the combined
+software ELF. This is not the later verification-failure path. Next
+establish protected lifetime, validate the constant stores at `0x157d8`
+and relate the remaining copy and partial-fill calls to the memory model.
 The pure buffer proof does not establish physical aliasing, stack cleanup
 or immutable transport.
 `prepareVerify` now clears the returned arena outside the verification

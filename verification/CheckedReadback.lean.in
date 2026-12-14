@@ -62,10 +62,11 @@ theorem readbackRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
     let allowed := enters request (regs 12) (regs 13) before readback
     ∃ steps result, RV32Permissions.run fetch readable writable steps ⟨⟨entryPC, regs⟩, data⟩ =
       some ⟨⟨if allowed then 0x15784 else 0x156d0, result⟩, slots.foldl (save (frameRegs regs)) data⟩ ∧
+      result 2 = frameRegs regs 2 ∧
       (allowed = true → result 9 = Fast.prepareDemo request (regs 12) (regs 13) (regs 14) (regs 15) ∧
-        high readback = high before + 1 ∧ high readback ≤ 340000) := by
+        high readback = high before + 1 ∧ high readback ≤ 340000 ∧ (result 16).toNat = high before) := by
   intro before readback allowed
-  obtain ⟨steps, regs', exit, ran, path, keep, bounds, proposal⟩ := messageRun entry body pair guard init loop
+  obtain ⟨steps, regs', exit, ran, stack, path, keep, bounds, proposal⟩ := messageRun entry body pair guard init loop
     regs data readable writable roles room aligned access below request input reads
   rcases path with rfl | rfl
   · rw [ite_eq_left rfl] at proposal
@@ -81,11 +82,13 @@ theorem readbackRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
           keep 14 (by decide) (by decide), keep 15 (by decide) (by decide)]
       unfold guardRegs; split <;> exact ⟨rfl, rfl, rfl, rfl⟩
     rw [args.1, args.2.1, args.2.2.1, args.2.2.2, agree] at tail
-    refine ⟨steps + RV32PairUpdate.fuel regs', RV32PairUpdate.after regs', ?_, ?_⟩
+    refine ⟨steps + RV32PairUpdate.fuel regs', RV32PairUpdate.after regs', ?_, stack, ?_⟩
     · rw [RV32Permissions.run_append ran]; exact tail
     · intro yes
       have budget := enteredBudget request (regs 12) (regs 13) before readback yes
-      exact ⟨proposal.symm, budget.2.2.1, budget.2.2.2.1⟩
+      refine ⟨proposal.symm, budget.2.2.1, budget.2.2.2.1, ?_⟩
+      change (regs' 16).toNat = high before
+      rw [(bounds rfl).1]; exact recovery before
   · have no : allowed = false := by simp [allowed, enters, before, proposal]
     rw [no]
-    exact ⟨steps, regs', ran, by intro impossible; contradiction⟩
+    exact ⟨steps, regs', ran, stack, by intro impossible; contradiction⟩

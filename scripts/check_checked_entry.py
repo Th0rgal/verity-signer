@@ -15,6 +15,8 @@ from check_rv32_scalar import load_table, source_guard
 DIGEST = 'd9c679a7834ed470f403f1a3d94a9a56f99af5a6af3b9f4328d28ded7b8b21ad'
 ENTRY, SIZE = 0x10010, 42
 TARGET, TARGET_SIZE = 0x1568e, 16034
+DEC, DEC_SIZE = 0x10000, 16
+FILL, FILL_SIZE = 0x19530, 42
 PROLOGUE = 28
 PAIR_SIZE = 38
 GUARD, GUARD_SIZE = 0x1571c, 32
@@ -25,6 +27,9 @@ MODULES = ('LeanNative.Semantics.RV32RoleGuard', 'LeanNative.Semantics.RV32Shift
            'LeanNative.Semantics.RV32MaxGuard', 'LeanNative.Semantics.RV32AffineInit',
            'LeanNative.Semantics.RV32AffineMatch', 'LeanNative.Semantics.RV32PairUpdate',
            'LeanNative.Semantics.RV32GatherLoop', 'LeanNative.Semantics.RV32Buffers',
+           'LeanNative.Semantics.RV32FixedCall', 'LeanNative.Semantics.RV32FillSetup',
+           'LeanNative.Semantics.RV32FillLoop', 'LeanNative.Semantics.RV32FillFinish',
+           'LeanNative.Semantics.RV32CompressedRestore',
            'LeanNative.Proofs.AxiomCone')
 
 
@@ -59,10 +64,17 @@ def extract(image):
 
     start = function_offset('checked_entry', 'Global', ENTRY, SIZE)
     target = function_offset('l_LeanKey_Fast_completeCheckedF', 'Local', TARGET, TARGET_SIZE)
+    dec = function_offset('lean_native_rt_dec', 'Local', DEC, DEC_SIZE)
+    fill = function_offset('__wrap_memset', 'Global', FILL, FILL_SIZE)
     entry = image[start:start + SIZE]
     if entry[40:] != b'\x00\x00':
         raise ValueError('expected 42-byte checked_entry with 0000 rejection at +40')
     pair = target + PROLOGUE
+    dec_call = pair + PAIR_SIZE
+    fill_call = dec_call + 12
+    finish = fill_call + 16
+    restore = finish + 18
+    fill_loop = fill + 28
     guard = target + GUARD - TARGET
     init = guard + GUARD_SIZE
     loop = init + INIT_SIZE
@@ -70,10 +82,13 @@ def extract(image):
     gather_init = update + UPDATE_SIZE
     gather_copy = gather_init + GATHER_INIT_SIZE
     gather_select = gather_copy + GATHER_COPY_SIZE
-    return (entry, image[target:pair], image[pair:pair + PAIR_SIZE], image[guard:init],
+    return (entry, image[target:pair], image[pair:dec_call], image[guard:init],
             image[init:loop], image[loop:update], image[update:gather_init],
             image[gather_init:gather_copy], image[gather_copy:gather_select],
-            image[gather_select:gather_select + GATHER_SELECT_SIZE])
+            image[gather_select:gather_select + GATHER_SELECT_SIZE],
+            image[dec:dec + DEC_SIZE], image[dec_call:fill_call], image[fill_call:finish],
+            image[fill:fill_loop], image[fill_loop:fill_loop + 12], image[finish:restore],
+            image[restore:guard])
 
 
 def signer_sources():
@@ -102,7 +117,10 @@ def check_snapshot(proof):
 
 def replay(elf):
     image = elf.read_bytes()
-    entry, prologue, pair, guard, init, loop, update, gather_init, gather_copy, gather_select = extract(image)
+    names = ('entry', 'prologue', 'pair', 'guard', 'init', 'loop', 'update', 'gatherInit',
+             'gatherCopy', 'gatherSelect', 'decGuard', 'decCall', 'fillCall', 'fillGuard',
+             'fillLoop', 'finish', 'restore')
+    slices = zip(names, extract(image), strict=True)
     proof = [*(f'import {module}' for module in MODULES),
              'import Spec.Fast.CheckedCleanup',
              source_guard('LeanKey/Fast/Journal.lean', 'LeanKey.Fast.Journal',
@@ -117,20 +135,13 @@ def replay(elf):
              'namespace LeanKey.CheckedEntry',
              f'def entryPC : UInt32 := 0x{ENTRY:x}',
              f'def targetPC : UInt32 := 0x{TARGET:x}',
-             'def entryBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in entry) + ']',
-             'def prologueBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in prologue) + ']',
-             'def pairBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in pair) + ']',
-             'def guardBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in guard) + ']',
-             'def initBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in init) + ']',
-             'def loopBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in loop) + ']',
-             'def updateBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in update) + ']',
-             'def gatherInitBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in gather_init) + ']',
-             'def gatherCopyBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in gather_copy) + ']',
-             'def gatherSelectBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in gather_select) + ']',
+             *(f'def {name}Bytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in code) + ']'
+               for name, code in slices),
              (ROOT / 'verification/CheckedEntry.lean.in').read_text(),
              (ROOT / 'verification/CheckedMessage.lean.in').read_text(),
              (ROOT / 'verification/CheckedReadback.lean.in').read_text(),
              (ROOT / 'verification/CheckedCapture.lean.in').read_text(),
+             (ROOT / 'verification/CheckedRefusal.lean.in').read_text(),
              'end LeanKey.CheckedEntry',
              axiom_guard(['LeanKey.CheckedEntry.validEntry', 'LeanKey.CheckedEntry.checkedRun',
                           'LeanKey.CheckedEntry.entryLoaded', 'LeanKey.CheckedEntry.rejectMutant',
@@ -147,12 +158,15 @@ def replay(elf):
                           'LeanKey.CheckedEntry.readbackRun', 'LeanKey.CheckedEntry.enteredBudget',
                           'LeanKey.CheckedEntry.validGatherInit', 'LeanKey.CheckedEntry.validGatherCopy',
                           'LeanKey.CheckedEntry.validGatherSelect', 'LeanKey.CheckedEntry.capturePermissions',
-                          'LeanKey.CheckedEntry.captureRun'])]
+                          'LeanKey.CheckedEntry.captureRun', 'LeanKey.CheckedEntry.validRefusal',
+                          'LeanKey.CheckedEntry.rejectRefusal', 'LeanKey.CheckedEntry.refusalPermissions',
+                          'LeanKey.CheckedEntry.backedWitness', 'LeanKey.CheckedEntry.refusalRun'])]
     subprocess.run(['lake', 'build', *MODULES], cwd=NATIVE, check=True)
     check_snapshot(proof)
     if elf.read_bytes() != image:
         raise ValueError('checked_entry ELF changed during checking')
-    print(f'PASS checked_entry: {SIZE} bytes at {ENTRY:#x}, {PROLOGUE + PAIR_SIZE} bytes at {TARGET:#x}, '
+    print(f'PASS checked_entry: {DEC_SIZE} bytes at {DEC:#x}, {SIZE} bytes at {ENTRY:#x}, '
+          f'{GUARD - TARGET} bytes at {TARGET:#x}, 40 bytes at {FILL:#x}, '
           f'{GUARD_SIZE + INIT_SIZE + MATCH_SIZE + UPDATE_SIZE} bytes at {GUARD:#x}, '
           f'{GATHER_INIT_SIZE + GATHER_COPY_SIZE + GATHER_SELECT_SIZE} bytes at 0x15784, ELF {DIGEST}')
 
