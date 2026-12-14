@@ -36,7 +36,8 @@ MODULES = ('LeanNative.Semantics.RV32RoleGuard', 'LeanNative.Semantics.RV32Shift
            'LeanNative.Semantics.RV32FillLoop', 'LeanNative.Semantics.RV32FillFinish',
            'LeanNative.Semantics.RV32CompressedRestore', 'LeanNative.Semantics.RV32LiteralStores',
            'LeanNative.Semantics.RV32ByteStream', 'LeanNative.Semantics.RV32PartialFill',
-           'LeanNative.Semantics.RV32BytePath', 'LeanNative.Proofs.AxiomCone')
+           'LeanNative.Semantics.RV32BytePath', 'LeanNative.Proofs.RV32ByteValue',
+           'LeanNative.Proofs.AxiomCone')
 
 
 def extract(image):
@@ -179,6 +180,8 @@ def replay(elf):
              (ROOT / 'verification/CheckedClear.lean.in').read_text(),
              (ROOT / 'verification/AbsorbSource.lean.in').read_text(),
              (ROOT / 'verification/CheckedAbsorb.lean.in').read_text(),
+             (ROOT / 'verification/CheckedLanes.lean.in').read_text(),
+             (ROOT / 'verification/CheckedPermuteCall.lean.in').read_text(),
              'end LeanKey.CheckedEntry',
              axiom_guard(['LeanKey.CheckedEntry.validEntry', 'LeanKey.CheckedEntry.checkedRun',
                           'LeanKey.CheckedEntry.entryLoaded', 'LeanKey.CheckedEntry.rejectMutant',
@@ -212,7 +215,9 @@ def replay(elf):
                           'LeanKey.CheckedEntry.randomizerPadBlock', 'LeanKey.CheckedEntry.randomizerAbsorb',
                           'LeanKey.CheckedEntry.randomizerKeccak',
                           'LeanKey.CheckedEntry.selectLane', 'LeanKey.CheckedEntry.validAbsorb',
-                          'LeanKey.CheckedEntry.rejectAbsorb', 'LeanKey.CheckedEntry.absorbRun'])]
+                          'LeanKey.CheckedEntry.rejectAbsorb', 'LeanKey.CheckedEntry.absorbRun',
+                          'LeanKey.CheckedEntry.validLanes', 'LeanKey.CheckedEntry.rejectLanes',
+                          'LeanKey.CheckedEntry.absorbLane', 'LeanKey.CheckedEntry.permuteCallRun'])]
     subprocess.run(['lake', 'build', *MODULES], cwd=NATIVE, check=True)
     check_snapshot(proof)
     if elf.read_bytes() != image:

@@ -1,0 +1,145 @@
+def laneStateWrite (index : Nat) : Writable :=
+  fun loc => decide (addr 0x40000 (8 * index) ≤ loc ∧ loc < addr 0x40000 (8 * index + 8))
+
+def laneFullRead (index : Nat) : Writable := fun loc => laneStateWrite index loc || laneRead loc
+def laneTotalFuel (index : Nat) : Nat := if index < 16 then 24 + 57 else 26 + 57 + 4
+def laneNextPC (index : Nat) : UInt32 := if index < 16 then 0x15d1a else 0x1003a
+
+def laneMemValue (index pos : Nat) : Value :=
+  let s (k : Nat) : Value := .byte (addr 0x40000 (8 * index + k))
+  let b (k : Nat) : Value := laneValue index k
+  let b0Pad : Value := if index < 16 then .binary .xor (b 0) (.literal 0) else .literal 1
+  let p32 : Value := .literal (if index < 16 then 0 else 1)
+  let inLow : Value := .binary .or (.binary .or (.shift true (b 1) 8) b0Pad)
+    (.binary .or (.shift true (b 3) 24) (.shift true (b 2) 16))
+  let stLow : Value := .binary .or (.binary .or (s 0) (.shift true (s 1) 8))
+    (.binary .or (.shift true (s 2) 16) (.shift true (s 3) 24))
+  let wLow : Value := .binary .xor inLow stLow
+  let stHigh : Value := .binary .or (.binary .or (.shift true (s 5) 8) (s 4))
+    (.binary .or (.shift true (s 7) 24) (.shift true (s 6) 16))
+  let inHigh : Value := .binary .or (.binary .xor (.shift true p32 31) (.shift true (b 7) 24))
+    (.binary .or (.shift true (b 6) 16) (.binary .or (.shift true (b 5) 8) (b 4)))
+  let wHigh : Value := .binary .xor stHigh inHigh
+  match pos with
+  | 0 => wLow
+  | 1 => .shift false wLow 8
+  | 2 => .shift false wLow 16
+  | 3 => .shift false wLow 24
+  | 4 => wHigh
+  | 5 => .shift false wHigh 8
+  | 6 => .shift false wHigh 16
+  | _ => .shift false wHigh 24
+
+def laneStepCheck (bytes : List UInt8) (index : Nat) : Bool :=
+  match RV32BytePath.scan (RV32Scalar.image 0x15c54 bytes) (laneFullRead index) (laneStateWrite index)
+      (laneTotalFuel index) (0x15d1a, seedFrom (laneLive index)) with
+  | none => false
+  | some (pc, out) =>
+    decide (pc = laneNextPC index ∧ out.regs 2 = none) &&
+    (if index < 16 then
+      (laneLive (index + 1)).all (fun item => decide (out.regs item.1 = item.2.map Value.literal))
+    else
+      decide (out.regs 1 = some (.literal 0x15dd0) ∧ out.regs 10 = some (.literal 0x40000) ∧
+        out.regs 18 = some (.literal 0x40000))) &&
+    (List.range 8).all (fun pos => decide (out.mem (addr 0x40000 (8 * index + pos)) = some (laneMemValue index pos)))
+
+theorem validLanes : (List.range 17).all (laneStepCheck absorbBytes) = true := by decide +kernel
+
+theorem rejectLanes :
+    [16, 20, 38, 84, 88, 136, 186, 190, 194].all
+      (fun index => !laneStepCheck (absorbBytes.modify index (· ^^^ 4)) 0) = true ∧
+    [20, 38, 84, 88, 136, 186, 190, 194, 366, 370, 374, 376].all
+      (fun index => !laneStepCheck (absorbBytes.modify index (· ^^^ 4)) 16) = true := by decide +kernel
+
+private theorem eval_laneMemValue (data : RV32Memory.Bytes) (index pos : Nat)
+    (small : pos < 8)
+    (zero : ∀ k, k < 8 → data (addr 0x40000 (8 * index + k)) = 0) :
+    (eval data (laneMemValue index pos)).toUInt8 =
+      if index < 16 then data (addr 0x40000 (700 + (8 * index + pos)))
+      else if pos = 0 then 1 else if pos = 7 then 0x80 else 0 := by
+  have z : ∀ k, k < 8 → (data (addr 0x40000 (8 * index + k))).toUInt32 = (0 : UInt8).toUInt32 := by
+    intro k hk; rw [zero k hk]
+  have s8 : UInt32.ofNat (8 : Fin 32).val = 8 := rfl
+  have s16 : UInt32.ofNat (16 : Fin 32).val = 16 := rfl
+  have s24 : UInt32.ofNat (24 : Fin 32).val = 24 := rfl
+  have s31 : UInt32.ofNat (31 : Fin 32).val = 31 := rfl
+  have z0 : (0 : UInt8).toUInt32 = 0 := rfl
+  by_cases lt16 : index < 16
+  · have low := LeanNative.RV32ByteValue.packLow_xor_bytes
+      (data (addr 0x40000 (700 + (8 * index + 0))))
+      (data (addr 0x40000 (700 + (8 * index + 1))))
+      (data (addr 0x40000 (700 + (8 * index + 2))))
+      (data (addr 0x40000 (700 + (8 * index + 3)))) 0 0 0 0 0
+    have high := LeanNative.RV32ByteValue.packHigh_xor_bytes
+      (data (addr 0x40000 (700 + (8 * index + 4))))
+      (data (addr 0x40000 (700 + (8 * index + 5))))
+      (data (addr 0x40000 (700 + (8 * index + 6))))
+      (data (addr 0x40000 (700 + (8 * index + 7)))) 0 0 0 0 false
+    rw [ite_eq_left lt16]
+    rcases pos with _ | _ | _ | _ | _ | _ | _ | _ | _ <;> try omega
+    · simpa only [laneMemValue, laneValue, lt16, ↓reduceIte, eval, Op.eval, s8, s16, s24, z0,
+        z 0 (by decide), z 1 (by decide), z 2 (by decide), z 3 (by decide), UInt8.xor_zero] using low.1
+    · simpa only [laneMemValue, laneValue, lt16, ↓reduceIte, Bool.false_eq_true, eval, Op.eval, s8, s16, s24, z0,
+        z 0 (by decide), z 1 (by decide), z 2 (by decide), z 3 (by decide), UInt8.xor_zero] using low.2.1
+    · simpa only [laneMemValue, laneValue, lt16, ↓reduceIte, Bool.false_eq_true, eval, Op.eval, s8, s16, s24, z0,
+        z 0 (by decide), z 1 (by decide), z 2 (by decide), z 3 (by decide), UInt8.xor_zero] using low.2.2.1
+    · simpa only [laneMemValue, laneValue, lt16, ↓reduceIte, Bool.false_eq_true, eval, Op.eval, s8, s16, s24, z0,
+        z 0 (by decide), z 1 (by decide), z 2 (by decide), z 3 (by decide), UInt8.xor_zero] using low.2.2.2
+    · simpa only [laneMemValue, laneValue, lt16, ↓reduceIte, Bool.false_eq_true, eval, Op.eval, s8, s16, s24, s31,
+        z0, z 4 (by decide), z 5 (by decide), z 6 (by decide), z 7 (by decide), UInt8.zero_xor] using high.1
+    · simpa only [laneMemValue, laneValue, lt16, ↓reduceIte, Bool.false_eq_true, eval, Op.eval, s8, s16, s24, s31,
+        z0, z 4 (by decide), z 5 (by decide), z 6 (by decide), z 7 (by decide), UInt8.zero_xor] using high.2.1
+    · simpa only [laneMemValue, laneValue, lt16, ↓reduceIte, Bool.false_eq_true, eval, Op.eval, s8, s16, s24, s31,
+        z0, z 4 (by decide), z 5 (by decide), z 6 (by decide), z 7 (by decide), UInt8.zero_xor] using high.2.2.1
+    · simpa only [laneMemValue, laneValue, lt16, ↓reduceIte, Bool.false_eq_true, eval, Op.eval, s8, s16, s24, s31,
+        z0, z 4 (by decide), z 5 (by decide), z 6 (by decide), z 7 (by decide), UInt8.zero_xor] using high.2.2.2
+  · rw [ite_eq_right lt16]
+    rcases pos with _ | _ | _ | _ | _ | _ | _ | _ | _ <;> try omega
+    all_goals
+      simp only [laneMemValue, laneValue, lt16, ↓reduceIte, eval, Op.eval,
+        z 0 (by decide), z 1 (by decide), z 2 (by decide), z 3 (by decide),
+        z 4 (by decide), z 5 (by decide), z 6 (by decide), z 7 (by decide)]
+      decide +kernel
+
+theorem absorbLane {fetch : Fetch} (loaded : Loaded fetch 0x15c54 absorbBytes)
+    (index : Nat) (inside : index < 17) (regs : Reg → UInt32) (data : RV32Memory.Bytes)
+    (live : ∀ item ∈ laneLive index, regs item.1 = item.2.getD (regs item.1))
+    (zero : ∀ k, k < 8 → data (addr 0x40000 (8 * index + k)) = 0) :
+    ∃ result mem,
+      RV32Permissions.run fetch (laneFullRead index) (laneStateWrite index) (laneTotalFuel index)
+          ⟨⟨0x15d1a, regs⟩, data⟩ = some ⟨⟨laneNextPC index, result⟩, mem⟩ ∧
+        result 2 = regs 2 ∧
+        (if index < 16 then
+          ∀ item ∈ laneLive (index + 1), result item.1 = item.2.getD (result item.1)
+        else
+          result 1 = 0x15dd0 ∧ result 10 = 0x40000 ∧ result 18 = 0x40000) ∧
+        (∀ pos, pos < 8 → mem (addr 0x40000 (8 * index + pos)) =
+          if index < 16 then data (addr 0x40000 (700 + (8 * index + pos)))
+          else if pos = 0 then 1 else if pos = 7 then 0x80 else 0) ∧
+        (∀ loc, laneStateWrite index loc = false → mem loc = data loc) := by
+  have valid := List.all_eq_true.mp validLanes index (List.mem_range.mpr inside)
+  unfold laneStepCheck at valid
+  split at valid
+  · exact False.elim (Bool.false_ne_true valid)
+  rename_i pc out scanned
+  rw [Bool.and_eq_true_iff, Bool.and_eq_true_iff, decide_eq_true_eq] at valid
+  obtain ⟨⟨⟨rfl, sp⟩, regPost⟩, memPost⟩ := valid
+  have ran := RV32BytePath.loaded_run regs data loaded scanned
+  rw [seedFrom_live live] at ran
+  refine ⟨(out.state (laneNextPC index) regs data).cpu.regs,
+    (out.state (laneNextPC index) regs data).data, ran, ?_, ?_, ?_, ?_⟩
+  · simp [Trace.state, sp]
+  · by_cases lt16 : index < 16
+    · rw [ite_eq_left lt16] at regPost ⊢
+      intro item member
+      have hit := of_decide_eq_true (List.all_eq_true.mp regPost item member)
+      simp only [Trace.state, hit]; cases item.2 <;> rfl
+    · rw [ite_eq_right lt16] at regPost ⊢
+      rw [decide_eq_true_eq] at regPost
+      simp only [Trace.state, regPost.1, regPost.2.1, regPost.2.2, Option.map_some, Option.getD_some, eval]
+      exact ⟨trivial, trivial, trivial⟩
+  · intro pos small
+    have hit := of_decide_eq_true (List.all_eq_true.mp memPost pos (List.mem_range.mpr small))
+    simp only [Trace.state, hit, Option.map_some, Option.getD_some]
+    exact eval_laneMemValue data index pos small zero
+  · intro loc off; exact RV32Permissions.run_frame ran loc off

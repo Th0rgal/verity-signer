@@ -34,6 +34,10 @@ def mutations(image):
     yield 'last payload byte', field(0x6c47, image[0x6c47] ^ 1, 'B'), None
     yield 'last clear call byte', field(0x6c53, image[0x6c53] ^ 1, 'B'), None
     yield 'last absorb byte', field(0x6dcf, image[0x6dcf] ^ 1, 'B'), None
+    for label, offset in [('absorb pack lbu', 0x6c68), ('absorb xor seqz', 0x6ca8),
+                          ('absorb store byte', 0x6cdc), ('absorb loop beq', 0x6d16),
+                          ('absorb permute arg', 0x6dc2), ('absorb permute jal', 0x6dcc)]:
+        yield label, field(offset, image[offset] ^ 4, 'B'), None
     for delta in (40, 41):
         yield f'rejection byte +{delta}', field(ENTRY_OFFSET + delta, 1, 'B'), '0000 rejection'
 
