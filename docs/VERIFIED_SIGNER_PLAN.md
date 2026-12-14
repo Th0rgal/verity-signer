@@ -22,6 +22,9 @@ of candidate writes, verify before sealing, and prove that the transmitted
 bytes cannot change after verification. Do not retain a second secret arena
 to implement the logical snapshot. Do not infer firmware coverage from
 isolated kernels.
+Keep `reply-kat` as the positive and negative host baseline when replacing
+the list verifier. Repeat its full-size corruption and cleanup controls on
+the bounded implementation before considering a firmware release gate.
 Prioritize FORS and WOTS public-key generation per the [host counts](../receipts/host/signature-cost.md).
 Keep the [transaction candidate](TRANSACTION_TARGET.md) offline and separate
 from both the public SW2 receipt and any decision to enable signing.

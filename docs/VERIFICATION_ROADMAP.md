@@ -8,6 +8,23 @@ the default `475ccac` fetch replay, not a composed execution proof.
 
 ### 2026-12-14: register kernels and signer evidence
 
+Astra `9be3bf3b` event 34 passed the source-level `adc5c73..e285263`
+review and 543-root audit, not linked execution or subsequent revisions.
+Regression coverage warning addressed at `3509a68`:
+
+- Kernel-checked: `Tests.MutantsReply` proves verification and cleanup
+  obligations for `checkReply` and `sealReply` and refutes skipping either.
+  The verification counterexample uses an empty public key and a full-size
+  matching buffer. The cleanup counterexample retains a marker at byte 400.
+- Executable-reproduced: `lake build reply-kat && .lake/build/bin/reply-kat`
+  releases exactly the pinned 5,646-byte signature and checks every other
+  arena byte. A last-bit flip with the real public key distinguishes skipped
+  verification. A valid reply with retained scratch distinguishes skipped
+  cleanup. Bad status, no press and unchanged journal all produce full
+  refusal wipes except status. These are host observations, not proofs of
+  the concrete cryptographic vector or hardware behavior.
+- `lake build` passed 164 jobs. The strict audit passed 557 declarations.
+
 Gemini Carbon `c4ab4efa`, review `adc5c73..e285263` (event 1169, probes
 249): independently reproduced the ELF and the 543-root audit, not Sail.
 Two-family acceptance remains open. Response:

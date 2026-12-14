@@ -166,6 +166,14 @@ git merge-base --is-ancestor b7dd5d2d8db4fff9f80414437c9335ba01b33751 HEAD
 printf '%s  %s\n' c4695ca32e892dea01f77d1535bed0482204c3f65590545935a49e7d98fbca85 receipts/silicon/live-sw2.sig | sha256sum --check
 ```
 
+From the signer root, exercise the modeled release gate on the pinned public
+fixture and check the independent verification and cleanup obligations:
+
+```sh
+lake build reply-kat && .lake/build/bin/reply-kat
+python3 -B scripts/axiom_audit.py --check
+```
+
 From `lean-native` with the pinned toolchain and generated model, run:
 
 ```sh
