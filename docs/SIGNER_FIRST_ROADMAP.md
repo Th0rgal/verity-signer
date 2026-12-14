@@ -26,9 +26,9 @@ Keep existing regression tests and SHA-256 artifact digests.
   signer, compiler, Sail model, hardware interface and build inputs.
 - **Kernel-checked:** selected application and compiler results exist. At
   `lean-native` `252914a`, nine linked functions cover 59 instruction words
-  through return with composed fetch and clocked execution. Signer `49b7d36`
-  connects two standalone word kernels to both halves of Keccak chi and
-  column parity. Two-family approval currently covers only `475ccac`.
+  through return with composed fetch and clocked execution. Signer `24130ed`
+  connects three standalone word kernels to both halves of Keccak chi,
+  column parity and theta. Two-family approval currently covers only `475ccac`.
 - **RTL-checked:** existing configuration and transfer checks do not prove
   the accelerator, storage, physical input or boot implementation correct.
 - **Silicon-checked:** signed merge `b7dd5d2d8db4fff9f80414437c9335ba01b33751`
@@ -97,6 +97,10 @@ transaction path disabled pending account, chain and approval decisions.
   must not require a handwritten proof per signer instruction. No `lean-silicon`.
 
 ### 4. Protect release and persistent state
+
+`53e0a70` proves the source-level release gate for the demo. It checks the
+serialized candidate against the arena and reference verifier. It is not
+yet in the firmware path. The zero-heap and physical obligations stay open.
 
 - [ ] Bind one request to its confirmed message, retained public key,
   durable reservation and exact serialized reply. Implement a zero-heap

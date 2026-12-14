@@ -8,6 +8,21 @@ the default `475ccac` fetch replay, not a composed execution proof.
 
 ### 2026-12-14: register kernels and signer evidence
 
+`24130ed` extends the standalone replay below to three kernels, ELF SHA-256
+`bd4ee2c59c155af5a905c07d8b6bf4a34bdbcbd4c3fb6f0dd26bd72536c9cc1a`.
+`thetaResult` covers either half of all 25 lanes with preloaded column
+parities. `rejectLocalRotate` rules out using the same half for the carry
+by execution determinism. Direct replay passed. Earlier clean full-fetch
+and caller-only runs stopped without final receipts; neither counts as a pass.
+
+`53e0a70`: `lake build Spec.Fast.Reply` and the 543-declaration audit passed.
+`verifyRegions_exact` connects five arena slices to `LeanKey.verify`.
+`Journal.release_complete` relates the modeled release of a candidate to
+demo journal admission and reference signing. Mismatched or invalid bytes
+give zero reply size and wipe the modeled arena except its failure flag.
+This list-based specification does not establish a deployed verifier,
+physical storage durability, wire integrity or hardware cleanup.
+
 `lean-native` `252914a` composes evolving-PC generated fetch, decoding,
 clocked execution and return in `Bare.Retires`, with C disabled throughout
 the composed path. Nine functions, 59 words, ELF SHA-256
