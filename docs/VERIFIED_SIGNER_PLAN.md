@@ -199,7 +199,7 @@ a research target, not a release gate. Report distributions and regressions.
 
 ### E. Compose realistic cryptographic programs (primary research track)
 
-At `65627b1`, build `lean-native` and run
+At `44123ed`, build `lean-native` and run
 `bash scripts/check_rv32_sail_words.sh /path/to/Lean_RV32D`
 in lean-native with the model from `receipts/sail/README.md`. The strict
 register relation interprets generated raw effects, not Sail's sequential
@@ -226,9 +226,13 @@ and lint passed. Astra reviewed through `3e18fee`. Its toolchain finding is
 addressed and `5ba89f3` checks all four absent or writable byte positions.
 Carbon also replayed `3e18fee`. `2df3fea` pins both source trees and checks
 the wrong-register mutant through fetched execution. `65627b1` checks
-alignment and the generated compressed discriminator at every word. Next
-connect actual generated memory reads and extension configuration.
-Two-family acceptance of these changes remains open.
+alignment and the generated compressed discriminator at every word.
+`f4192e1` and `44123ed` connect generated `read_ram` to all nine functions
+through a local responder and word or split-halfword scheduling. Three
+closed extension queries now match the pinned model by kernel reduction.
+The 691-job build, lint and strict RAM replay passed. Next connect generated
+memory routing, translation and CSR-dependent queries. Two-family review
+has reached `5ba89f3`, not the current head.
 
 - [ ] Extend B to typed word operations, constants, joins, argument reshuffling,
   stack separation, spills and reloads, direct calls and checked resource bounds.

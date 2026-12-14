@@ -1,5 +1,31 @@
 # Verification roadmap
 
+Generated RAM reads (`f4192e1`, `44123ed`): Astra `447bd9d1` supplied the
+raw request and little-endian proofs. The integrated version imports
+`LeanRV32D.PhysMemInterface` directly. `RamEffect.fetchRead` proves the
+34-bit plain instruction request, exact reply for widths 1, 2 and 4, and
+`Error.Exit` on denial. `RamFetch.lean` handles the actual raw effect with
+a local immutable responder accepting only untagged instruction reads of
+2 or 4 bytes. `ram_decode_eq` and `ram_fetched_eq` connect both schedules
+to the earlier runner, including missing bytes. All nine `*_ram` roots pass
+for either Ziccif setting, with an explicit existence witness and arbitrary
+coherent mappings. `split_return` checks JALR at 4094 with a separately
+mapped upper half at 4096 and rejects its absence.
+
+The contract requires agreement with a static map at every aligned halfword
+and word. Its periodic witness is not a hardware mapping. The scheduler,
+plain flags and memory responder are local. This proves interpreted results,
+not bus traces, privilege, PMP, MMIO selection, traps or generated `fetch`.
+Building the broader `LeanRV32D.Mem` separately stopped at a parser error
+in `SdtrigConfig.lean:272`; the pinned input was not modified.
+
+Astra and substitute Carbon both independently replayed through `5ba89f3`.
+Carbon identified three profile mismatches. At `44123ed`, the replay checks
+the enabled Zicbop, Zihintntl and Zihintpause queries by kernel definitional
+equality with generated `currentlyEnabled`. Zca and Zicfilp remain profiled.
+The two memory-frame roots also enter the stricter executable audit. No
+two-family acceptance of the RAM bridge yet.
+
 Fetch review response (`2df3fea`, `65627b1`): Carbon `581882fc` independently
 replayed `3e18fee`, corroborated the toolchain issue and identified gaps in
 input pinning and negative coverage. Before building, the replay now checks
@@ -48,7 +74,7 @@ this runner. The final registers, PC and source value agree with the local
 run. The replay rejects a duplicated operand and missing fourth byte;
 an invalid RV32 shift falls through the prefix, not a proved trap.
 
-The prefix assumes effect-free disabled Zicbop, Zihintntl, Zihintpause and
+At `3e18fee` the prefix assumed disabled Zicbop, Zihintntl, Zihintpause and
 Zicfilp, in addition to the return profile below. The replay checks kernel
 definitional equality of the constructive selectors and parameterized prefix
 against the extracted original operations. Extraction, immutable map, local
