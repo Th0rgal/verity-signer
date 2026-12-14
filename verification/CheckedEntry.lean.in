@@ -70,16 +70,18 @@ def mapped : Fetch := fun addr => if addr < targetPC then RV32Scalar.image entry
   else if addr < 0x1571c then RV32Scalar.image 0x156aa pairBytes addr
   else if addr < 0x1573c then RV32Scalar.image 0x1571c guardBytes addr
   else if addr < 0x1574a then RV32Scalar.image 0x1573c initBytes addr
-  else RV32Scalar.image 0x1574a loopBytes addr
+  else if addr < 0x15768 then RV32Scalar.image 0x1574a loopBytes addr
+  else RV32Scalar.image 0x15768 updateBytes addr
 
 def stackOnly : Writable := fun addr => decide (0x2ff80 ≤ addr ∧ addr < 0x30000)
 
 theorem frameWitness : Loaded mapped entryPC entryBytes ∧ Loaded mapped targetPC prologueBytes ∧
     Loaded mapped 0x156aa pairBytes ∧ Loaded mapped 0x1571c guardBytes ∧
     Loaded mapped 0x1573c initBytes ∧ Loaded mapped 0x1574a loopBytes ∧
-    Permits stackOnly (0x30000 - 128) slots := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, List.all_eq_true.mp (by decide +kernel)⟩ <;>
-    simp only [entryBytes, prologueBytes, pairBytes, guardBytes, initBytes, loopBytes, Loaded] <;> decide +kernel
+    Loaded mapped 0x15768 updateBytes ∧ Permits stackOnly (0x30000 - 128) slots := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, List.all_eq_true.mp (by decide +kernel)⟩ <;>
+    simp only [entryBytes, prologueBytes, pairBytes, guardBytes, initBytes, loopBytes, updateBytes, Loaded] <;>
+      decide +kernel
 
 theorem rejectFrame :
     [0, 2, 3, 26].all (fun index => !validate targetPC (prologueBytes.modify index (· ^^^ 4)) 128 slots) = true ∧

@@ -6,9 +6,10 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 
 from check_arena_runtime import NATIVE, ROOT, axiom_guard
-from check_rv32_scalar import load_table
+from check_rv32_scalar import load_table, source_guard
 
 
 DIGEST = 'd9c679a7834ed470f403f1a3d94a9a56f99af5a6af3b9f4328d28ded7b8b21ad'
@@ -17,11 +18,12 @@ TARGET, TARGET_SIZE = 0x1568e, 16034
 PROLOGUE = 28
 PAIR_SIZE = 38
 GUARD, GUARD_SIZE = 0x1571c, 32
-INIT_SIZE, MATCH_SIZE = 14, 30
+INIT_SIZE, MATCH_SIZE, UPDATE_SIZE = 14, 30, 28
 MODULES = ('LeanNative.Semantics.RV32RoleGuard', 'LeanNative.Semantics.RV32ShiftTail',
            'LeanNative.Semantics.RV32CompressedSave', 'LeanNative.Semantics.RV32BoundedPair',
-           'LeanNative.Semantics.RV32MaxGuard', 'LeanNative.Proofs.AxiomCone')
-MODULES += ('LeanNative.Semantics.RV32AffineInit', 'LeanNative.Semantics.RV32AffineMatch')
+           'LeanNative.Semantics.RV32MaxGuard', 'LeanNative.Semantics.RV32AffineInit',
+           'LeanNative.Semantics.RV32AffineMatch', 'LeanNative.Semantics.RV32PairUpdate',
+           'LeanNative.Proofs.AxiomCone')
 
 
 def extract(image):
@@ -62,15 +64,47 @@ def extract(image):
     guard = target + GUARD - TARGET
     init = guard + GUARD_SIZE
     loop = init + INIT_SIZE
+    update = loop + MATCH_SIZE
     return (entry, image[target:pair], image[pair:pair + PAIR_SIZE], image[guard:init],
-            image[init:loop], image[loop:loop + MATCH_SIZE])
+            image[init:loop], image[loop:update], image[update:update + UPDATE_SIZE])
+
+
+def signer_sources():
+    paths = [ROOT / name for name in ('lakefile.lean', 'lean-toolchain', 'lake-manifest.json', 'Spec.lean')]
+    for package in ('LeanKey', 'Spec'):
+        paths.extend((ROOT / package).rglob('*.lean'))
+    return {path.relative_to(ROOT): path.read_bytes() for path in paths}
+
+
+def check_snapshot(proof):
+    sources = signer_sources()
+    with tempfile.TemporaryDirectory() as temp:
+        directory = Path(temp)
+        for path, content in sources.items():
+            target = directory / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+        env = dict(os.environ, LEAN_PATH='', LEAN_SRC_PATH='')
+        subprocess.run(['lake', 'build', 'Spec.Fast.CheckedCleanup'], cwd=directory, env=env, check=True)
+        env['LEAN_PATH'] = str(directory / '.lake/build/lib/lean')
+        subprocess.run(['lake', 'env', 'lean', '-j1', '-DwarningAsError=true', '--stdin'], cwd=NATIVE,
+                       input='\n'.join(proof), text=True, check=True, env=env)
+        if signer_sources() != sources:
+            raise ValueError('signer sources changed during checking')
 
 
 def replay(elf):
     image = elf.read_bytes()
-    entry, prologue, pair, guard, init, loop = extract(image)
+    entry, prologue, pair, guard, init, loop, update = extract(image)
     proof = [*(f'import {module}' for module in MODULES),
-             'import Spec.Fast.CheckedCleanup', 'namespace LeanKey.CheckedEntry',
+             'import Spec.Fast.CheckedCleanup',
+             source_guard('LeanKey/Fast/Journal.lean', 'LeanKey.Fast.Journal',
+                          ['standardLimit', 'coherent', 'recover', 'propose', 'target', 'acknowledge']),
+             source_guard('LeanKey/Fast/Demo.lean', 'LeanKey.Fast', ['demoTicket', 'matchesDemo']),
+             source_guard('LeanKey/Fast/Device.lean', 'LeanKey.Fast', ['prepareDemo']),
+             source_guard('LeanKey/Fast/CheckedProvision.lean', 'LeanKey.Fast', ['completeCheckedF']),
+             source_guard('Spec/Fast/Dispatch.lean', 'Spec.Fast.Journal', ['enters']),
+             'namespace LeanKey.CheckedEntry',
              f'def entryPC : UInt32 := 0x{ENTRY:x}',
              f'def targetPC : UInt32 := 0x{TARGET:x}',
              'def entryBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in entry) + ']',
@@ -79,8 +113,10 @@ def replay(elf):
              'def guardBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in guard) + ']',
              'def initBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in init) + ']',
              'def loopBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in loop) + ']',
+             'def updateBytes : List UInt8 := [' + ', '.join(f'0x{byte:02x}' for byte in update) + ']',
              (ROOT / 'verification/CheckedEntry.lean.in').read_text(),
              (ROOT / 'verification/CheckedMessage.lean.in').read_text(),
+             (ROOT / 'verification/CheckedReadback.lean.in').read_text(),
              'end LeanKey.CheckedEntry',
              axiom_guard(['LeanKey.CheckedEntry.validEntry', 'LeanKey.CheckedEntry.checkedRun',
                           'LeanKey.CheckedEntry.entryLoaded', 'LeanKey.CheckedEntry.rejectMutant',
@@ -92,16 +128,15 @@ def replay(elf):
                           'LeanKey.CheckedEntry.rejectGuard', 'LeanKey.CheckedEntry.guardTicket',
                           'LeanKey.CheckedEntry.admissionResult', 'LeanKey.CheckedEntry.validMessage',
                           'LeanKey.CheckedEntry.ticketRange', 'LeanKey.CheckedEntry.messageRun',
-                          'LeanKey.CheckedEntry.rejectMessage'])]
-    subprocess.run(['lake', 'build', 'Spec.Fast.CheckedCleanup'], cwd=ROOT, check=True)
+                          'LeanKey.CheckedEntry.rejectMessage', 'LeanKey.CheckedEntry.validUpdate',
+                          'LeanKey.CheckedEntry.rejectUpdate', 'LeanKey.CheckedEntry.updateExact',
+                          'LeanKey.CheckedEntry.readbackRun', 'LeanKey.CheckedEntry.enteredBudget'])]
     subprocess.run(['lake', 'build', *MODULES], cwd=NATIVE, check=True)
-    env = dict(os.environ, LEAN_PATH=str(ROOT / '.lake/build/lib/lean'))
-    subprocess.run(['lake', 'env', 'lean', '-j1', '-DwarningAsError=true', '--stdin'], cwd=NATIVE,
-                   input='\n'.join(proof), text=True, check=True, env=env)
+    check_snapshot(proof)
     if elf.read_bytes() != image:
         raise ValueError('checked_entry ELF changed during checking')
     print(f'PASS checked_entry: {SIZE} bytes at {ENTRY:#x}, {PROLOGUE + PAIR_SIZE} bytes at {TARGET:#x}, '
-          f'{GUARD_SIZE + INIT_SIZE + MATCH_SIZE} bytes at {GUARD:#x}, ELF {DIGEST}')
+          f'{GUARD_SIZE + INIT_SIZE + MATCH_SIZE + UPDATE_SIZE} bytes at {GUARD:#x}, ELF {DIGEST}')
 
 
 if __name__ == '__main__':

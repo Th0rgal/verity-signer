@@ -48,8 +48,10 @@ bounded-pair exits to `Journal.coherent` and rejection to source refusal.
 `ad0bc7a` connects `recover`, length, press argument and remaining budget
 to the compiled prefix. `bd82662` proves the early-exit comparison at
 `0x1574a` under a readable pre-call message mapping and stack bound.
-Next connect the readback branch at `0x15768` to `Journal.acknowledge`,
-then establish call order and protected lifetime. Relate the
+`f0cd9da` connects the readback branch to `Journal.acknowledge` through
+`enters`. Next validate the two-source-range snapshot loop from `0x15784`
+to `0x157d8` before the first arena write, then establish protected lifetime.
+Do not substitute the unrolled standalone gather proof. Relate the
 freestanding fixed-arena decrement, copy and fill shims to the memory model.
 The pure buffer proof does not establish physical aliasing, stack cleanup
 or immutable transport.

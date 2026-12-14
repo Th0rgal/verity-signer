@@ -10,6 +10,27 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `f0cd9da` validates the paired update at `0x15768`. `readbackRun` in
+  `verification/CheckedReadback.lean.in` composes seven loaded slices
+  (212 bytes) from `0x10010` under the message and stack conditions below.
+  The local RV32 execution reaches `0x15784` exactly when `enters` is true,
+  otherwise `0x156d0`. `enteredBudget` proves both pairs valid, exact
+  replacement of the selected slot with its peer unchanged, and an increase
+  of one in the maximum, capped at 340000. No premise of an atomic write
+  is needed for this comparison of supplied arguments. They are not yet
+  tied to physical reads, freshness, power-loss behavior or rollback safety.
+  Memory at either exit is still the post-spill memory, not a wiped arena.
+  The compiler also checks a relocated fixture and 11 rejections. Unicorn
+  separately exercises both directions, zero, last reservations, stale,
+  swapped and independently corrupted words, and direct wrap rejection.
+- Carbon event 4844 found no blocking defect in `94c3b0f` / `ad0bc7a`
+  and flagged cached source modules and missing extraction controls.
+  `scripts/check_checked_entry.py` now rebuilds the signer dependencies of
+  `Spec.Fast.CheckedCleanup` in an empty temporary project, checks defining
+  modules and compares source contents after replay. All 26 strict roots
+  passed. The extractor checks all seven slice boundaries and rejects 35
+  mutants. Compiler modules still use the normal Lake build. Extraction,
+  toolchain identity, firmware installation and hardware remain separate.
 - `bd82662` validates initialization and an early-exit affine byte loop.
   `verification/CheckedMessage.lean.in` composes the six loaded slices of
   the same software ELF, from entry to rejection (`0x156d0`) or reservation

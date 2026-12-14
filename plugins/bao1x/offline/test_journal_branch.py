@@ -1,4 +1,4 @@
-"""Check pinned RV32 journal coherence, recovery, admission and message comparison."""
+"""Check pinned RV32 journal coherence, recovery, admission, message and reservation readback."""
 
 import argparse
 from hashlib import sha256
@@ -9,7 +9,8 @@ import sys
 from unicorn import (Uc, UC_ARCH_RISCV, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE,
                      UC_MEM_READ, UC_MODE_RISCV32)
 from unicorn.riscv_const import (UC_RISCV_REG_A0, UC_RISCV_REG_A1, UC_RISCV_REG_A2,
-                                UC_RISCV_REG_A3, UC_RISCV_REG_A6, UC_RISCV_REG_PC)
+                                UC_RISCV_REG_A3, UC_RISCV_REG_A4, UC_RISCV_REG_A5,
+                                UC_RISCV_REG_A6, UC_RISCV_REG_PC, UC_RISCV_REG_S1)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'scripts'))
 from check_checked_entry import DIGEST
@@ -17,7 +18,7 @@ from check_rv32_scalar import load_table
 
 
 START, REJECT, RECOVER, ACCEPT = 0x156aa, 0x156d0, 0x1571c, 0x1573c
-MATCH, MESSAGE = 0x15768, 0x401f4
+MATCH, RESERVED, MESSAGE = 0x15768, 0x15784, 0x401f4
 LIMIT, MASK = 340000, 0xffffffff
 
 
@@ -33,7 +34,7 @@ def replay(elf):
     loads = list(load_table(image, byte_loader=False))
     cpu = Uc(UC_ARCH_RISCV, UC_MODE_RISCV32)
     cpu.mem_map(START & ~0xfff, 0x1000)
-    for start, end in ((START, REJECT), (RECOVER, MATCH)):
+    for start, end in ((START, REJECT), (RECOVER, RESERVED)):
         offset, = (base + start - address for base, address, length, flags in loads
                    if flags == 5 and address <= start < end <= address + length)
         cpu.mem_write(start, image[offset:offset + end - start])
@@ -101,6 +102,42 @@ def replay(elf):
                                  f'accesses={expected_reads}; got PC={actual[0]:#x}, '
                                  f'a6={actual[1]}, accesses={accesses}')
     print(f'PASS message comparison: {len(message)} first mismatches and one match, no writes')
+
+    cpu.ctl_set_exits([RESERVED, REJECT])
+    cpu.mem_write(MESSAGE, message)
+
+    def check_readback(start, journal, readback, recovered, expected_pc):
+        cpu.reg_write(UC_RISCV_REG_A0, len(message))
+        cpu.reg_write(UC_RISCV_REG_A1, 1)
+        cpu.reg_write(UC_RISCV_REG_A2, journal[0])
+        cpu.reg_write(UC_RISCV_REG_A3, journal[1])
+        cpu.reg_write(UC_RISCV_REG_A4, readback[0])
+        cpu.reg_write(UC_RISCV_REG_A5, readback[1])
+        cpu.reg_write(UC_RISCV_REG_A6, MASK)
+        accesses.clear()
+        cpu.emu_start(start, 0, count=352)
+        expected = (expected_pc, recovered, (recovered + 1) & MASK, reads if start == START else [])
+        actual = (cpu.reg_read(UC_RISCV_REG_PC), cpu.reg_read(UC_RISCV_REG_A6),
+                  cpu.reg_read(UC_RISCV_REG_S1), accesses)
+        if actual != expected:
+            raise AssertionError(f'start={start:#x}, journal={journal}, readback={readback}: '
+                                 f'expected {expected}, got {actual}')
+
+    reservations = (
+        ((0, 0), (1, 0)),
+        ((42, 43), (44, 43)),
+        ((43, 42), (43, 44)),
+        ((LIMIT - 2, LIMIT - 1), (LIMIT, LIMIT - 1)),
+        ((LIMIT - 1, LIMIT - 2), (LIMIT - 1, LIMIT)),
+    )
+    for journal, valid in reservations:
+        recovered = max(journal)
+        check_readback(START, journal, valid, recovered, RESERVED)
+        for invalid in (journal, valid[::-1], (valid[0] ^ 1, valid[1]), (valid[0], valid[1] ^ 1)):
+            check_readback(START, journal, invalid, recovered, REJECT)
+    check_readback(MATCH, (MASK - 1, MASK), (0, MASK), MASK, REJECT)
+    print(f'PASS reservation readback: {len(reservations)} journals, stale, swapped, '
+          'both words corrupted independently and direct wrap rejection')
 
 
 if __name__ == '__main__':
