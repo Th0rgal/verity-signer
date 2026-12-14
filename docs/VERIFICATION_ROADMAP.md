@@ -1,5 +1,43 @@
 # Verification roadmap
 
+Linked routing (`d5cb5b9`): all nine `*_routed` roots run the selector at
+each physical request. Both schedules share `decodeReads`. `OrdinaryWindow`
+excludes 34-bit wrap and any overlap with CLINT or the signature region,
+including straddles the generated selector alone would not reject. HTIF
+must be disabled; hart ID is arbitrary. `upperMap` witnesses both schedules
+by adding 4 GiB to the virtual address. This is a mathematical witness,
+not an installed map. The final state, register frame and source result
+are checked for every qualifying mapping. A first witness proof pulled in
+`Classical.choice`; explicit disjunction branches removed that dependency.
+The clean replay retained only `propext` and `Quot.sound` at the new roots.
+Physical alignment, address translation and permissions are still separate.
+Astra independently replayed `3831119`, not this linked extension.
+
+Generated routing (`3831119`): the replay now builds `LeanRV32D.Mem` and
+the Sail library in scratch storage. It checks the input tree and hashes
+both edited trigger files after the parser and width fixes. The proof
+dependency walk rejects the two affected trigger declarations. This does
+not establish trigger semantics. `instructionRead` uses generated
+`read_kind_of_flags`; `reserved_denied` rejects the reservation variant.
+`Kernel.isDefEq` checks the reduced `routeQuery` against the generated
+`within_mmio_readable` function, including both register reads. A one-byte
+CLINT limit change failed that check. The generated selector tests full
+containment, not absence of overlap. `route_devices` checks CLINT, hart ID
+cutoff, signature and HTIF cases. The metalevel equality check is distinct
+from the strictly audited theorems over the projection. No PMP, PMA,
+architectural traps or device execution is established.
+
+Local fetch windows (`bffde55`): all nine `*_local_ram` proofs replace
+global map agreement with `AtWords` over the scanned body and return. The
+runner still obtains each address from PC. `Window` uses four physical bytes
+per full word, resolving the upper half separately only for split reads.
+`divergent_reads` and `split_window` show split success and wide failure on
+the same aligned return, with no globally coherent map. Astra `03556b2c`
+independently replayed the head and proved ADD followed by return on four
+discontinuous halfwords. Substitute Carbon `581882fc` replayed `44123ed`
+and confirmed the three profile fixes and source pin. This is review of
+the specified slices, not a signer acceptance gate.
+
 Generated RAM reads (`f4192e1`, `44123ed`): Astra `447bd9d1` supplied the
 raw request and little-endian proofs. The integrated version imports
 `LeanRV32D.PhysMemInterface` directly. `RamEffect.fetchRead` proves the
@@ -16,15 +54,15 @@ The contract requires agreement with a static map at every aligned halfword
 and word. Its periodic witness is not a hardware mapping. The scheduler,
 plain flags and memory responder are local. This proves interpreted results,
 not bus traces, privilege, PMP, MMIO selection, traps or generated `fetch`.
-Building the broader `LeanRV32D.Mem` separately stopped at a parser error
-in `SdtrigConfig.lean:272`; the pinned input was not modified.
+The original `LeanRV32D.Mem` build stopped at `SdtrigConfig.lean:272`.
+The scratch build at `3831119` leaves the pinned input unchanged.
 
 Astra and substitute Carbon both independently replayed through `5ba89f3`.
 Carbon identified three profile mismatches. At `44123ed`, the replay checks
 the enabled Zicbop, Zihintntl and Zihintpause queries by kernel definitional
 equality with generated `currentlyEnabled`. Zca and Zicfilp remain profiled.
 The two memory-frame roots also enter the stricter executable audit. No
-two-family acceptance of the RAM bridge yet.
+two-family acceptance of the full architectural fetch path is claimed.
 
 Fetch review response (`2df3fea`, `65627b1`): Carbon `581882fc` independently
 replayed `3e18fee`, corroborated the toolchain issue and identified gaps in
