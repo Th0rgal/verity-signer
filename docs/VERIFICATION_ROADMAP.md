@@ -7,14 +7,17 @@ arbitrary fuel, initial state and separate ROM. The view requires executable
 bytes outside the fixed ordinary read/write mask. The mapped-run frame
 theorem preserves them even across successful intervening stores.
 `FetchedResult.live` constructs a backing from the image and covers every
-such backing for all nine leaves below. A writable fourth byte precludes a
-successful `fetchOne`. This does not model hardware permission enforcement,
+such backing for all nine leaves below. At `5ba89f3`, `missing_byte` and
+`writable_byte` preclude successful `fetchOne` at every byte position.
+This does not model hardware permission enforcement,
 concurrent writes, generated Sail memory effects or traps.
 
 Astra `03556b2c` independently replayed `db824ca`, compared 59 linked words,
 and checked SUB and SRA fallback boundaries. No blocking finding. The replay
 now exports the repository Lean pin across directory changes and checks the
-version. Reviews of later changes are separate; no release quorum inferred.
+version. Astra also replayed `3e18fee` and checked all four absent-byte
+positions and PC wraparound. That review predates the shared-memory proofs.
+No release quorum inferred.
 
 Generated decoding and PC-driven execution (`db824ca`, `3e18fee`): all
 nine register-only RV32IM leaves in fixture ELF
