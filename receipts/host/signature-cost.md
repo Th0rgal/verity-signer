@@ -20,6 +20,12 @@ The separate `80..9f` SW2 receipt is not a timing sample for this trace.
 | Merkle parents | 62 |
 | Total | 82,164 |
 
+The standalone report requires 79,414 sponge calls and the exact signing
+permutation counts by input length below. It also checks explicit copies:
+`path.5` copies 180 bytes across two paths, `path.10` copies 180 bytes
+for one path, and `surrogate` copies the final 144 bytes separately.
+These three phases perform no permutations.
+
 FORS and WOTS public-key reconstruction account for 70,195 permutations.
 Profile these first on a separately authorized benchmark. If every call
 transfers 50 words in each direction, state traffic is 16,432,800 bytes

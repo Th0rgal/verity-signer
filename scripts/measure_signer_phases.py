@@ -18,6 +18,9 @@ from scheme_kat import REFS, ROOT, load
 
 
 MODULES = 'Lanes Idx Permute Sponge Chain Work Wots Fors Signer'.split()
+SIGN_PERMUTATIONS = {
+    58: 51964, 62: 10213, 72: 2511, 76: 16430, 128: 1, 132: 658, 328: 3, 688: 384,
+}
 DRIVER = r'''
 open LeanKey.Fast
 
@@ -63,6 +66,10 @@ def instrument():
         source, matches = re.subn(pattern, replacement, source, flags=re.M)
         if matches != 1:
             raise ValueError(f'expected one definition of {name}')
+    source, matches = re.subn(r'^( +)copy s 3900 28502 144$',
+                              r'\1dbg_trace "phase surrogate"\n\g<0>', source, flags=re.M)
+    if matches != 1:
+        raise ValueError('expected one final surrogate copy')
     return source + DRIVER
 
 
@@ -95,7 +102,7 @@ def attribute(trace):
         fields = event.split()
         if len(fields) == 2 and fields[0] == 'phase':
             phase = fields[1]
-            if not re.fullmatch(r'randomizer|index_search|fors|path\.(5|10)|merkle\.[01]|'
+            if not re.fullmatch(r'randomizer|index_search|fors|surrogate|path\.(5|10)|merkle\.[01]|'
                                 r'wots_counter\.[012]|wots_values\.[012]\.(true|false)', phase):
                 raise ValueError(f'unknown signing phase: {phase}')
             if phase.startswith('wots_values.'):
@@ -135,6 +142,11 @@ def report(output, trace):
     if sha256(capture).hexdigest() != SIGNATURE_HASH or signature != capture:
         raise ValueError('signature does not match pinned capture')
     signing = attribute(trace)
+    if signing['by_input_bytes'] != SIGN_PERMUTATIONS or signing['sponges'] != 79414:
+        raise ValueError('signing trace does not match benchmark counts')
+    for phase, length in [('path.5', 180), ('path.10', 180), ('surrogate', 144)]:
+        if signing['phases'].get(phase, {}).get('copy_bytes') != length:
+            raise ValueError(f'unexpected copy count for {phase}')
     receipt = ROOT / 'receipts/silicon/README.md'
     intervals = re.findall(r'^signF marker interval ([0-9.]+)s$', receipt.read_text(), re.M)
     if intervals != ['427.608172', '11.528571']:

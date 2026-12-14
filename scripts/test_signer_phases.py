@@ -41,7 +41,7 @@ class SignerTests(unittest.TestCase):
     def test_phase_partition(self):
         phases = self.result['sign']['phases']
         expected = {'randomizer': 1, 'index_search': 658, 'fors': 34931,
-                    'path.5': 0, 'path.10': 0}
+                    'path.5': 0, 'path.10': 0, 'surrogate': 0}
         signature = self.output[37090:]
         for layer, offset in enumerate((3186, 3928, 4670)):
             counter = int.from_bytes(signature[offset:offset + 4], 'big')
@@ -53,8 +53,20 @@ class SignerTests(unittest.TestCase):
         self.assertEqual({name: row['permutations'] for name, row in phases.items()}, expected)
         self.assertEqual(phases['fors']['31:72:18432'], 16)
         self.assertEqual(phases['path.5']['copy_bytes'], 180)
-        self.assertEqual(phases['path.10']['copy_bytes'], 324)
+        self.assertEqual(phases['path.10']['copy_bytes'], 180)
+        self.assertEqual(phases['surrogate']['copy_bytes'], 144)
         self.assertEqual(self.result['sign']['sponges'], 79414)
+
+    def test_reject_missing_complete_group(self):
+        start = self.trace.index('sponge 31 72 18432')
+        self.assertEqual(self.trace[start + 1:start + 137], ['permute'] * 136)
+        with self.assertRaisesRegex(ValueError, 'benchmark counts'):
+            report(self.output, self.trace[:start] + self.trace[start + 137:])
+
+    def test_reject_missing_surrogate_copy(self):
+        self.assertEqual(self.trace[-2:], ['phase surrogate', 'copy 144'])
+        with self.assertRaisesRegex(ValueError, 'surrogate'):
+            report(self.output, self.trace[:-1])
 
     def test_evidence_separation(self):
         estimate = self.result['sce_estimate']
