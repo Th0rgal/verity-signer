@@ -41,6 +41,10 @@ an independently proved in-place post-hash cleanup or transport.
 inputs before hashing. `e152e26` establishes original-input binding at source
 for a snapshot of seed, root and message in that order. `39fd408` implements
 fixed 72-byte capture and proves agreement for any initial scratch contents.
+Use the corrected, non-overlapping ELF mappings in the verification ledger.
+Check disjointness at the ABI boundary, not just per-byte bounds: the shared
+shim accepts either mapped object for offsets below 72. Include partial
+write behavior on permission denial in the remaining compiler obligations.
 The compiled capture is unrolled. `24a37bc` validates its load/store body
 using `lean-native` `d9da22f`. Next validate the pointer checks, return,
 comparison and scrub, enforce capture before signer

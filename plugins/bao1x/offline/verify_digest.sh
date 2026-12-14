@@ -22,7 +22,7 @@ llvm-link-18 arena.bc "${modules[@]/%/.bc}" -o all.bc
 opt-18 -passes=internalize,globaldce -internalize-public-api-list="$entry,arena" all.bc -o base.bc
 clang-18 "${flags[@]}" -O3 -mllvm -unroll-threshold=3000 -fstack-usage base.bc -o digest.o
 clang-18 "${flags[@]}" -Oz -std=c99 -Wall -Wextra -Werror -fstack-usage "$plugin/hal/arena_fill.c" -o fill.o
-ld.lld-18 --wrap=memset -e "$entry" -Ttext=0x10000 --defsym=arena=0x40000 digest.o fill.o -o chain.elf
+ld.lld-18 --image-base=0xf000 --wrap=memset -e "$entry" -Ttext=0x10000 --defsym=arena=0x40000 digest.o fill.o -o chain.elf
 llvm-nm-18 chain.elf > chain.nm
 awk -v entry="$entry" '
     NF != 3 || !($2 == "t" && $3 ~ /^\.LBB[0-9]+_[0-9]+$/ ||
@@ -40,5 +40,7 @@ cat digest.su fill.su
 llvm-readelf-18 -r chain.elf > chain.relocations
 grep -q 'There are no relocations' chain.relocations
 llvm-objcopy-18 -O binary chain.elf chain.bin
-echo 'c88abcc263c44c6b3bcb1c77508dc889c7f63fd17d3406d6486962b466843700  chain.elf' | sha256sum --check
+echo 'a643d4e925ef295fa2c2c272dec522c49f09b9ad936fdc670fb577a8a9cc6b40  chain.elf' | sha256sum --check
+echo '67301a575564386e486e7a24eef3370b6051427a1eabe70530364ea699017f2d  chain.bin' | sha256sum --check
+PYTHONPATH="$plugin/../../../lean-native/scripts" python3 -B -c 'from pathlib import Path; from check_rv32_scalar import load_table; load_table(Path("chain.elf").read_bytes(), False)'
 "$python" -B "$plugin/offline/verify_digest.py"

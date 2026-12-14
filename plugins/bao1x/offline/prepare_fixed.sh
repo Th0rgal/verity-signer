@@ -30,7 +30,7 @@ llvm-link-18 arena.bc Work.bc Demo.bc Verify.bc -o all.bc
 opt-18 -passes=internalize,globaldce -internalize-public-api-list="$capture,$prepare,arena,snapshot" all.bc -o base.bc
 clang-18 "${flags[@]}" -O3 -mllvm -unroll-threshold=3000 -fstack-usage base.bc -o fixed.o
 clang-18 "${flags[@]}" -Oz -std=c99 -Wall -Wextra -Werror -fstack-usage "$plugin/hal/arena_fill.c" -o fill.o
-ld.lld-18 --wrap=memset -e "$capture" -Ttext=0x10000 --defsym=arena=0x40000 --defsym=snapshot=0x60000 fixed.o fill.o -o chain.elf
+ld.lld-18 --image-base=0xf000 --wrap=memset -e "$capture" -Ttext=0x10000 --defsym=arena=0x40000 --defsym=snapshot=0x60000 fixed.o fill.o -o chain.elf
 llvm-nm-18 chain.elf > chain.nm
 awk 'NF != 3 || !($2 == "t" && $3 ~ /^\.LBB[0-9]+_[0-9]+$/ ||
                  $2 == "A" && $3 ~ /^(arena|snapshot)$/ ||
@@ -47,7 +47,8 @@ cat fixed.su fill.su
 llvm-readelf-18 -r chain.elf > chain.relocations
 grep -q 'There are no relocations' chain.relocations
 llvm-objcopy-18 -O binary chain.elf chain.bin
-echo '126f0debd781eb206bb99e180dfb60a9b1739645829b4e59fed900ed4ab6c5de  chain.elf' | sha256sum --check
+echo '6e3ea5a62cc279b0224661e0aaed6d9700c72dbfe9d0ec1474bd1dbda74bf4aa  chain.elf' | sha256sum --check
+echo '056cfef52c5db8778c4424351a1835820344f24cf0eeb6ac74b607c435fa4678  chain.bin' | sha256sum --check
 if [[ ${1:-} == --proof ]]; then
     elf=$PWD/chain.elf
     (cd "$root" && python3 -B scripts/check_capture_body.py "$elf")

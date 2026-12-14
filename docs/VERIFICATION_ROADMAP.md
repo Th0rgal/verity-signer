@@ -10,6 +10,23 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- Carbon `c4ab4efa` event 2400 independently replayed `b2167e8` / `d9da22f`,
+  complementing Astra `03556b2c` event 470 for the gather body only.
+  Confirmed mapping defect (executable-reproduced): the old capture ELF
+  placed both header and text at `0x10000`. The verifier digest fixture
+  used the same linker layout. Both now place headers at `0xf000`, check
+  the global load table with page granularity and pin the unchanged flat
+  binaries. New ELF SHA-256 values, superseding historical pins below:
+  capture `6e3ea5a62cc279b0224661e0aaed6d9700c72dbfe9d0ec1474bd1dbda74bf4aa`,
+  digest `a643d4e925ef295fa2c2c272dec522c49f09b9ad936fdc670fb577a8a9cc6b40`.
+  Both emulator checks and the capture body proof passed again. Standalone
+  capture replay now runs Lake dependency validation before re-elaboration,
+  not a hermetic rebuild. Boundary warning: the common shim permits either
+  base for small offsets. A caller must establish distinct buffers; neither
+  a successful guard nor the body theorem proves that. Denied access and
+  partial writes remain outside the successful execution proof.
+- `ffc16bf` passed native `reply-kat` including a modified R with matching
+  wire bytes. This is separate from the archived SW2 replay.
 - `Spec/Fast/VerifyDigest.lean`: `verifyDigest_exact` proves the decoded
   index and 16 FORS indices match the reference digest for arbitrary arenas.
   The input is serialized R, public seed, root, frame and message. At offsets

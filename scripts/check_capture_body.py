@@ -9,16 +9,17 @@ import subprocess
 import tempfile
 
 from check_arena_runtime import NATIVE, ROOT, axiom_guard
-from check_rv32_scalar import TOOLCHAIN, source_guard
+from check_rv32_scalar import TOOLCHAIN, load_table, source_guard
 
 
-DIGEST = '126f0debd781eb206bb99e180dfb60a9b1739645829b4e59fed900ed4ab6c5de'
+DIGEST = '6e3ea5a62cc279b0224661e0aaed6d9700c72dbfe9d0ec1474bd1dbda74bf4aa'
 SYMBOL = 'l_LeanKey_Fast_capturePublic'
 ENTRY, SIZE = 0x10bde, 630
 PC, LENGTH = 0x10c0e, 576
 
 
 def extract(image):
+    load_table(image, byte_loader=False)
     if sha256(image).hexdigest() != DIGEST:
         raise ValueError('unexpected capturePublic ELF hash')
     report, = json.loads(subprocess.check_output([
@@ -48,6 +49,7 @@ def extract(image):
 
 
 def check_snapshot(directory, proof):
+    subprocess.run(['lake', 'build', 'Spec.Fast.Verify'], cwd=ROOT, check=True)
     library = ROOT / '.lake/build/lib/lean'
     sources = [Path(package) / 'Fast/Verify.lean' for package in ('LeanKey', 'Spec')]
     snapshot = {source: (ROOT / source).read_bytes() for source in sources}

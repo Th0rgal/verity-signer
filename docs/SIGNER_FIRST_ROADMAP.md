@@ -128,6 +128,8 @@ preparation binds the local verifier to the original key and message.
 `39fd408` proves fixed-buffer capture and preparation and replays both on
 RV32IMAC. The emulator protects the snapshot; deployed memory isolation,
 bounded cryptographic verification and immutable handoff are still open.
+The shared byte-access shim does not enforce distinct pointer roles. Prove
+the call site supplies separate buffers before extending the body claim.
 
 - [ ] Bind one request to its confirmed message, retained public key,
   durable reservation and exact serialized reply. Implement a zero-heap
