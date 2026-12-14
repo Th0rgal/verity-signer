@@ -1,4 +1,6 @@
 {
+  "Curie-fors": "Spec/Fast/VerifyForsIndex.lean, verifier arithmetic (completed)",
+  "Mill-fors": "plugins/bao1x/offline/verify_fors.{sh,py}, column and full FORS replay (completed)",
   "Godel-digest": "plugins/bao1x/offline/verify_digest.sh and verify_digest.py, offline emulator only (completed)",
   "coordinator": "integration, compiler and exclusive hardware access",
   "Ptolemy-phase": "ordered host trace regression and accounting receipt",

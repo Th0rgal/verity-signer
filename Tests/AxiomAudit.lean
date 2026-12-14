@@ -62,6 +62,8 @@ import Spec.Fast.Provision
 import Spec.Fast.Reply
 import Spec.Fast.Verify
 import Spec.Fast.VerifyDigest
+import Spec.Fast.VerifyForsIndex
+import Spec.Fast.VerifyFors
 import Spec.Fast.FixedRelease
 import Spec.Fast.Inputs
 import Spec.Fast.Journal
@@ -306,6 +308,8 @@ import LeanKey.Fast.Signer
 #print axioms Tests.MutantsReply.reject_uncheckedCandidate
 #print axioms Tests.MutantsReply.randomizer_bound
 #print axioms Tests.MutantsReply.staleRandomizer_rejected
+#print axioms Tests.MutantsReply.fors_order
+#print axioms Tests.MutantsReply.staleDirection_rejected
 #print axioms LeanKey.Tests.SelfTest.flagOf_fail
 #print axioms LeanKey.Tests.SelfTest.flagOf_pass
 #print axioms LeanKey.Fast.size_uset
@@ -623,9 +627,20 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.stageVerifyDigest_writes
 #print axioms Spec.Fast.verifyDigest_frame
 #print axioms Spec.Fast.verifyDigest_exact
+#print axioms Spec.Fast.verifyFromDigest_exact
 #print axioms Spec.Fast.verifyAfterDigest_frame
 #print axioms Spec.Fast.checkDigestReply_exact
 #print axioms Spec.Fast.checkDigestFixed_iff
+#print axioms Spec.Fast.verifyFors_number
+#print axioms Spec.Fast.verifyFors_even
+#print axioms Spec.Fast.verifyFors_bound
+#print axioms Spec.Fast.verifyFors_leaf
+#print axioms Spec.Fast.verifyFors_parent
+#print axioms Spec.Fast.verifyFors_next
+#print axioms Spec.Fast.verifyFors_path
+#print axioms Spec.Fast.verifyFors_column
+#print axioms Spec.Fast.verifyFors_roots
+#print axioms Spec.Fast.verifyFors_exact
 #print axioms Spec.Fast.Journal.releasePrepared_exact
 #print axioms Spec.Fast.Journal.releaseFixed_iff
 #print axioms Spec.Fast.Journal.releaseFixed_cleanup
@@ -669,3 +684,5 @@ import LeanKey.Fast.Signer
 #print axioms LeanKey.Fast.capturePublic
 #print axioms LeanKey.Fast.prepareFixed
 #print axioms LeanKey.Fast.verifyDigestF
+#print axioms LeanKey.Fast.verifyForsColumn
+#print axioms LeanKey.Fast.verifyForsF

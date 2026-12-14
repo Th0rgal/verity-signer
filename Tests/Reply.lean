@@ -43,6 +43,9 @@ def run : IO Unit := do
   let alteredR := store prepared 23000 (load prepared 23000 ^^^ 1)
   if checkDigestReply (bytesAt alteredR 23000 5646) alteredR then
     throw (IO.userError "arena digest accepted a changed serialized randomizer")
+  let alteredPath := store prepared 26185 (load prepared 26185 ^^^ 1)
+  if checkDigestReply (bytesAt alteredPath 23000 5646) alteredPath then
+    throw (IO.userError "arena FORS accepted a changed final authentication node")
   let fixed := fun buffer => Journal.releaseFixed request buffer scratch 36 1 (0, 0) (1, 0)
   unless captured.data == snapshot && cleanSuccess (fixed candidate) do
     throw (IO.userError "fixed capture or admitted verification failed")

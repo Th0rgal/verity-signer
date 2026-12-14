@@ -110,10 +110,12 @@ machine-profile obligations. The two-buffer harness is not deployed firmware.
 public inputs through all signing layers. The source-level fixed release
 gate verifies before sealing and returns exactly the admitted reference
 signature under a valid key layout. `releasePrepared` now uses the bounded
-digest from the serialized randomizer, not a second signing search. The
-remaining FORS and layer checks still use lists. Next reconstruct FORS
-openings in the arena and enforce capture order and protected storage in
-firmware. The demo has not changed.
+digest from the serialized randomizer and reconstructs all 16 FORS roots
+in the arena. `verifyFors_exact` covers arbitrary openings, not just valid
+signatures. The three layer checks still use lists. Next check WOTS+C
+digits from each supplied counter and finish the chains, then reconstruct
+Merkle paths. Capture order and protected storage remain firmware obligations.
+The demo has not changed.
 
 `8f16d94` extends the demo gate to the provisioned path at source level.
 Arbitrary candidate bytes must verify against the pre-call public key and

@@ -1,5 +1,6 @@
 import LeanKey.Fast.VerifyDigest
 import Spec.Fast.Verify
+import Spec.Fast.VerifyFors
 
 namespace Spec.Fast
 
@@ -38,10 +39,37 @@ theorem verifyDigest_exact (s : Buf) :
       (bytesAt s 432 18) (bytesAt s 482 18) (bytesAt s 500 36) :=
   digest_spec _ _ _ _ _ (stageVerifyDigest_writes s).bytes
 
+def verifyFromDigest (s : Buf) : Bool :=
+  let index := indexF s
+  let mid := verifyForsF s (index >>> 5) (index &&& 31)
+  verifyLayers (bytesAt mid 432 18) (bytesAt mid 482 18) index.toNat (bytesAt mid 610 18)
+    (bytesAt mid 26186 742) (bytesAt mid 26928 742) (bytesAt mid 27670 976)
+
+theorem verifyFromDigest_exact (s : Buf) :
+    verifyFromDigest s = verifyAfterDigest (bytesAt s 432 18) (bytesAt s 482 18) s (readVerifyDigest s) := by
+  let mid := verifyForsF s (indexF s >>> 5) (indexF s &&& 31)
+  obtain ⟨root, frame⟩ := verifyFors_exact s (indexF s >>> 5) (indexF s &&& 31)
+  have preserved (off len : Nat) (low : 400 ≤ off) (safe : off + len ≤ 610 ∨ 22816 ≤ off) :
+      bytesAt mid off len = bytesAt s off len := by
+    apply bytesAt_congr
+    intro pos lo hi
+    exact frame pos (by omega) (by omega) (by omega) (by omega) (by omega)
+  have picks : ((List.range 16).map fun column => (forsIndex s column.toUInt32).toNat) =
+      (List.range 16).map (selection (bytesAt s 578 20)) := by
+    apply List.map_congr_left
+    intro column member
+    have small := List.mem_range.mp member
+    have limit : column.toUInt32 < 16 := by rw [UInt32.lt_iff_toNat_lt]; simp; omega
+    rw [fors_index _ _ limit, show column.toUInt32.toNat = column by simp; omega]; rfl
+  simp only [verifyFromDigest, verifyAfterDigest, readVerifyDigest, picks,
+    (layer_positions (indexF s) (index_bound s)).1, root, mid] at *
+  rw [preserved 432 18 (by decide) (by decide), preserved 482 18 (by decide) (by decide),
+    preserved 26186 742 (by decide) (by decide), preserved 26928 742 (by decide) (by decide),
+    preserved 27670 976 (by decide) (by decide)]
+
 def checkDigestReply (wire : LeanKey.Bytes) (s : Buf) : Bool :=
   if replySize s = 5646 ∧ wire = bytesAt s 23000 5646 then
-    let hashed := verifyDigestF s
-    verifyAfterDigest (bytesAt hashed 432 18) (bytesAt hashed 482 18) hashed (readVerifyDigest hashed)
+    verifyFromDigest (verifyDigestF s)
   else false
 
 theorem verifyAfterDigest_frame (s hashed : Buf) (decoded : Nat × List Nat)
@@ -64,7 +92,7 @@ theorem checkDigestReply_exact (wire : LeanKey.Bytes) (s : Buf) :
   simp only [checkDigestReply, checkReply, verifyRegions, List.length_append, bytesAt_length,
     show 18 + 18 = 36 by rfl, ne_eq, not_true_eq_false, or_self, ite_false, LeanKey.N,
     List.take_left' (bytesAt_length s 432 18), List.drop_left' (bytesAt_length s 432 18),
-    verifyAfterDigest_frame s _ _ (verifyDigest_frame s), verifyDigest_exact]
+    verifyFromDigest_exact, verifyAfterDigest_frame s _ _ (verifyDigest_frame s), verifyDigest_exact]
 
 theorem checkDigestFixed_iff (request candidate : Buf) (scratch : PublicBuf) (wire : LeanKey.Bytes) :
     checkDigestReply wire (prepareFixed candidate (capturePublic request scratch)) = true ↔

@@ -137,4 +137,17 @@ theorem staleRandomizer_rejected : ¬ RandomizerBound staleRandomizer := by
     ite_eq_left (by decide), store_at _ _ _ (by decide), ite_eq_left (by decide)] at first
   contradiction
 
+def ForsOrder (left : UInt32 → UInt32 → Bool) : Prop :=
+  ∀ selected height, selected < 1024 → height < 10 →
+    (left selected height = true ↔ selected.toNat / 2 ^ height.toNat % 2 = 0)
+
+theorem fors_order : ForsOrder (fun selected height => decide ((selected >>> height) &&& 1 = 0)) := by
+  intro selected height _ level
+  rw [decide_eq_true_eq, verifyFors_even selected height level]
+
+theorem staleDirection_rejected : ¬ ForsOrder (fun selected _ => decide (selected &&& 1 = 0)) := by
+  intro safe
+  have wrong := safe 2 1 (by decide) (by decide)
+  exact (by decide : ¬ ((2 : UInt32).toNat / 2 ^ (1 : UInt32).toNat % 2 = 0)) (wrong.mp rfl)
+
 end Tests.MutantsReply

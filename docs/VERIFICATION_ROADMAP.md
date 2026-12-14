@@ -10,6 +10,25 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 
 ### 2026-12-14: register kernels and signer evidence
 
+- `Spec/Fast/VerifyFors.lean` proves the ten sibling choices, addresses,
+  all 16 roots and final compression agree with `LeanKey.forsPkFromSig`
+  for arbitrary arenas and UInt32 tree and leaf values. `verifyFors_exact`
+  preserves all offsets from 400 except `[610,628)`, `[700,1028)`,
+  `[4096,4114)` and `[22528,22816)`. `verifyFromDigest_exact` composes
+  this with the existing release model. The kernel rejects reusing the
+  low direction bit at all heights. Native `reply-kat` rejected a changed
+  final FORS node with matching wire bytes. Lean 4.36 default build passed
+  182 jobs and strict audit 614 declarations. Astra `f8ad3fab` event 125
+  independently passed the earlier release through `d2e2509`, not this work.
+- `bash plugins/bao1x/offline/verify_fors.sh` with `UNICORN_PYTHON` as for
+  preparation: RV32IMAC standalone column ELF SHA-256
+  `c432fe912330f917c92390205e519b881b53dfb266c903668c855644fad2b928`
+  passed 64 boundary/mixed inputs, 176 mutations and 256 status cases.
+  Full FORS ELF `0847238b369ff199cf256e3a56eada2e12d617afab663c4f9e822abb68265f59`
+  matched Python on five inputs, including every saved root and final key.
+  Static stack sums were 432 and 368 bytes respectively, with different
+  optimization flags and no allocator symbols. This is not a stack proof,
+  whole-verifier ELF, silicon measurement or proof of compiled execution.
 - Carbon `c4ab4efa` event 2400 independently replayed `b2167e8` / `d9da22f`,
   complementing Astra `03556b2c` event 470 for the gather body only.
   Confirmed mapping defect (executable-reproduced): the old capture ELF

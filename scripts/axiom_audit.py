@@ -76,6 +76,8 @@ SOURCES = [
     "Spec/Fast/Reply.lean",
     "Spec/Fast/Verify.lean",
     "Spec/Fast/VerifyDigest.lean",
+    "Spec/Fast/VerifyForsIndex.lean",
+    "Spec/Fast/VerifyFors.lean",
     "Spec/Fast/FixedRelease.lean",
     "Spec/Fast/Inputs.lean",
     "Spec/Fast/Journal.lean",
@@ -140,6 +142,8 @@ IMPORTS = [
     "Spec.Fast.Reply",
     "Spec.Fast.Verify",
     "Spec.Fast.VerifyDigest",
+    "Spec.Fast.VerifyForsIndex",
+    "Spec.Fast.VerifyFors",
     "Spec.Fast.FixedRelease",
     "Spec.Fast.Inputs",
     "Spec.Fast.Journal",
@@ -189,7 +193,8 @@ def render() -> tuple[str, list[str]]:
     for source in SOURCES:
         names.extend(theorems(source))
     names.extend(['LeanKey.Fast.keygenF', 'LeanKey.Fast.signF', 'LeanKey.Fast.sealReply',
-                  'LeanKey.Fast.capturePublic', 'LeanKey.Fast.prepareFixed', 'LeanKey.Fast.verifyDigestF'])
+                  'LeanKey.Fast.capturePublic', 'LeanKey.Fast.prepareFixed', 'LeanKey.Fast.verifyDigestF',
+                  'LeanKey.Fast.verifyForsColumn', 'LeanKey.Fast.verifyForsF'])
     body = "".join(f"#print axioms {name}\n" for name in names)
     return HEADER + "".join(f"import {name}\n" for name in IMPORTS) + "\n" + body, names
 
