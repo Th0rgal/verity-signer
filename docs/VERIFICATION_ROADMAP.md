@@ -1,5 +1,26 @@
 # Verification roadmap
 
+Bare instruction translation (`f1c5d37`, lean-native #258): `Bare.transaction`
+composes Astra worker `447bd9d1`'s translation trace with ordered memory
+effects. For aligned 2/4-byte reads in the fixture page, 15 unannotated
+register responses in Machine mode or 17 in Supervisor/User mode leave
+one instruction RAM request at the zero-extended granule address. Lower
+modes require `misa = 0x4014112d` and `satp = 0`. The strict proof is
+parametric in walk, guest, fault and device handlers. Substituting privilege
+for the first `misa` is a local refusal, not an architectural exception.
+All nine `*_bare` roots use identity resolution through return. The default
+kernel guard checks the pinned `fetch_bytes` declaration extracted with
+its required imports and checks translation helpers against imported
+originals. The separate `--full-fetch` mode has not yet been validated.
+The schedule and starting PC argument remain local. No page walk, CSR
+initialization, complete Sail execution or signer claim follows.
+
+Clean default replay passed, including both ELF regenerations at the hash
+below, strict roots (`propext`, `Quot.sound`), executable cone, 691-job
+build, 1,424 pure and 16 prior LRAT checks and zero lint findings. Astra
+replayed through `d0d39dc`, substitute Antigravity Carbon through `76c2955`.
+Both received the new head for review. Pi listed no Carbon model.
+
 Generated memory reads (`d0d39dc`, `76c2955`): `Checked.enter` derives
 one full-width chunk from the actual PMA response. Astra `447bd9d1`
 supplied the loop projection and `singleRead` normalization for arbitrary
@@ -25,7 +46,7 @@ PMP outcomes after PMA denial and a non-executable region shadowing a later
 executable region. Clean isolated model builds, both ELF replays at
 `ac3a5e39059adc7febd5df97a1211d8bf943fd862a2a7782c14a99f2f1a7a55a`,
 strict cone and axiom checks, 691-job builds and lint passed at both new
-heads. Review of the new memory path is pending.
+heads. See the Bare entry for subsequent independent reviews.
 
 Linked PMA (`7028d80`): all nine `*_pma` roots now use the generated
 priority check before split planning. An explicit `pma_regions` response
