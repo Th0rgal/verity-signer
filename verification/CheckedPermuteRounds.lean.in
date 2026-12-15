@@ -68,11 +68,17 @@ def trpInitState (r : Nat) : SymState :=
     stack := symStack (.saved 104),
     arena := symArena }
 
+def optCheck {α : Type} (o : Option α) (p : α → Bool) : Bool :=
+  match o with | none => false | some x => p x
+
+theorem split_optCheck {α : Type} {o : Option α} {p : α → Bool}
+    (h : optCheck o p = true) : ∃ x, o = some x ∧ p x = true := by
+  cases o with
+  | none => cases h
+  | some x => exact ⟨x, rfl, h⟩
+
 def checkTrpInit (r : Nat) : Bool :=
-  let st0 := trpInitState r
-  match scanSym permuteLayout permuteCodeFetch permuteRomFetch 6 st0 with
-  | none => false
-  | some st1 =>
+  optCheck (scanSym permuteLayout permuteCodeFetch permuteRomFetch 6 (trpInitState r)) fun st1 =>
     decide (st1.pc = 0x1012c) && decide (st1.readReg 2 = .const 0x2fe90) &&
     decide (st1.readReg 7 = .const 0) && decide (st1.readReg 12 = .const 4) &&
     decide (st1.readReg 15 = .const 1) && decide (st1.readReg 20 = .const 0x40000) &&
@@ -80,9 +86,9 @@ def checkTrpInit (r : Nat) : Bool :=
     decide (st1.readReg 28 = .const 0) && decide (st1.readReg 31 = .const 0) &&
     (List.range 60).all (fun slot =>
       if slot == 4 then decide (st1.stack.get 6 4 = .const (UInt32.ofNat r))
-      else if slot ≤ 18 || 47 ≤ slot then decide (st1.stack.get 6 slot = st0.stack.get 6 slot)
+      else if slot ≤ 18 || 47 ≤ slot then decide (st1.stack.get 6 slot = (trpInitState r).stack.get 6 slot)
       else true) &&
-    (List.range 400).all (fun pos => decide (st1.arena.get 9 pos = st0.arena.get 9 pos))
+    (List.range 400).all (fun pos => decide (st1.arena.get 9 pos = (trpInitState r).arena.get 9 pos))
 
 def trpEntryState (i : Nat) : SymState :=
   { pc := 0x1012c,
@@ -97,10 +103,7 @@ def trpEntryState (i : Nat) : SymState :=
     arena := symArena }
 
 def checkTrpLane (i : Nat) : Bool :=
-  let st0 := trpEntryState i
-  match scanSym permuteLayout permuteCodeFetch permuteRomFetch (trpSteps i) st0 with
-  | none => false
-  | some st1 =>
+  optCheck (scanSym permuteLayout permuteCodeFetch permuteRomFetch (trpSteps i) (trpEntryState i)) fun st1 =>
     let dst := 25 + (piDst (UInt32.ofNat i)).toNat
     let expPc : UInt32 := if i < 24 then 0x1012c else 0x10c0a
     decide (st1.pc = expPc) && decide (st1.readReg 2 = .const 0x2fe90) &&
@@ -113,10 +116,10 @@ def checkTrpLane (i : Nat) : Bool :=
       decide (st1.readReg 28 = .const (UInt32.ofNat (i + 1))) &&
       decide (st1.readReg 31 = .const (UInt32.ofNat (8 * (i + 1))))
      else true) &&
-    checkStackPreserved st0.stack st1.stack &&
+    checkStackPreserved (trpEntryState i).stack st1.stack &&
     (List.range 400).all (fun pos =>
       if 8 * dst ≤ pos && pos < 8 * dst + 8 then decide (st1.arena.get 9 pos = trpSpecByte i (pos - 8 * dst))
-      else decide (st1.arena.get 9 pos = st0.arena.get 9 pos))
+      else decide (st1.arena.get 9 pos = (trpEntryState i).arena.get 9 pos))
 
 def chiInitState : SymState :=
   { pc := 0x10c0a,
@@ -128,9 +131,7 @@ def chiInitState : SymState :=
     arena := symArena }
 
 def checkChiInit : Bool :=
-  match scanSym permuteLayout permuteCodeFetch permuteRomFetch 6 chiInitState with
-  | none => false
-  | some st1 =>
+  optCheck (scanSym permuteLayout permuteCodeFetch permuteRomFetch 6 chiInitState) fun st1 =>
     decide (st1.pc = 0x10c18) && decide (st1.readReg 2 = .const 0x2fe90) &&
     decide (st1.readReg 11 = .const 0) && decide (st1.readReg 12 = .const 0x40003) &&
     decide (st1.readReg 15 = .const 0x400cf) && decide (st1.readReg 16 = .const 2) &&
@@ -155,10 +156,7 @@ def chiEntryState (i : Nat) : SymState :=
     arena := symArena }
 
 def checkChiLane (i : Nat) : Bool :=
-  let st0 := chiEntryState i
-  match scanSym permuteLayout permuteCodeFetch permuteRomFetch 106 st0 with
-  | none => false
-  | some st1 =>
+  optCheck (scanSym permuteLayout permuteCodeFetch permuteRomFetch 106 (chiEntryState i)) fun st1 =>
     let expPc : UInt32 := if i < 24 then 0x10c18 else 0x10d60
     decide (st1.pc = expPc) && decide (st1.readReg 2 = .const 0x2fe90) &&
     decide (st1.readReg 20 = .const 0x40000) && decide (st1.readReg 22 = .const 0x40000) &&
@@ -171,10 +169,10 @@ def checkChiLane (i : Nat) : Bool :=
       decide (st1.readReg 29 = .const (UInt32.ofNat (1 + (i + 1)))) &&
       decide (st1.readReg 31 = .const 25)
      else true) &&
-    checkStackPreserved st0.stack st1.stack &&
+    checkStackPreserved (chiEntryState i).stack st1.stack &&
     (List.range 400).all (fun pos =>
       if 8 * i ≤ pos && pos < 8 * i + 8 then decide (st1.arena.get 9 pos = chiSpecByte i (pos - 8 * i))
-      else decide (st1.arena.get 9 pos = st0.arena.get 9 pos))
+      else decide (st1.arena.get 9 pos = (chiEntryState i).arena.get 9 pos))
 
 def iotaEntryState (r : Nat) : SymState :=
   { pc := 0x10d60,
@@ -186,19 +184,16 @@ def iotaEntryState (r : Nat) : SymState :=
     arena := symArena }
 
 def checkIotaRound (r : Nat) : Bool :=
-  let st0 := iotaEntryState r
-  match scanSym permuteLayout permuteCodeFetch permuteRomFetch (iotaSteps r) st0 with
-  | none => false
-  | some st1 =>
+  optCheck (scanSym permuteLayout permuteCodeFetch permuteRomFetch (iotaSteps r) (iotaEntryState r)) fun st1 =>
     let expPc : UInt32 := if r < 23 then 0x10120 else 0x10e9a
     decide (st1.pc = expPc) && decide (st1.readReg 2 = .const 0x2fe90) &&
     decide (st1.readReg 15 = .const (UInt32.ofNat (r + 1))) &&
     decide (st1.readReg 20 = .const 0x40000) && decide (st1.readReg 22 = .const 0x40000) &&
     decide (st1.readReg 23 = .const 0xcccccccd) &&
-    checkStackPreserved st0.stack st1.stack &&
+    checkStackPreserved (iotaEntryState r).stack st1.stack &&
     (List.range 400).all (fun pos =>
       if pos < 8 then decide (st1.arena.get 9 pos = iotaSpecByte r pos)
-      else decide (st1.arena.get 9 pos = st0.arena.get 9 pos))
+      else decide (st1.arena.get 9 pos = (iotaEntryState r).arena.get 9 pos))
 
 /-! ### Kernel-Checked Subphase Certificates (`decide +kernel`) -/
 
@@ -229,30 +224,35 @@ theorem validTrp (i : Nat) (hi : i < 25) : checkTrpLane i = true := by
 
 /-! ### Round Invariants and Compositional Proof of `oneRoundRun` -/
 
+private theorem savedSlotReg_lt {slot r : Nat} (hr : savedSlotReg slot = some r) : r < 32 := by
+  unfold savedSlotReg at hr; split at hr <;> (try cases hr); all_goals omega
+
+private theorem symStack_full (slot4 : SymWord) : (symStack slot4).Full 6 := Tree.full_ofFn 6 _
+private theorem symArena_full : symArena.Full 9 := Tree.full_ofFn 9 _
+
 def StackFrameInv (caller : Reg → UInt32) (data : Bytes) (slot4Val : Option UInt32) : Prop :=
-  (∀ slot v, constSlotVal slot = some v → RV32Word.load data (0x2fe90 + UInt32.ofNat (4 * slot)) = v) ∧
-  (∀ slot r, savedSlotReg slot = some r →
-    RV32Word.load data (0x2fe90 + UInt32.ofNat (4 * slot)) = caller ⟨r, by
-      unfold savedSlotReg at *; split at * <;> omega⟩) ∧
-  (∀ v, slot4Val = some v → RV32Word.load data (0x2fe90 + UInt32.ofNat (4 * 4)) = v)
+  (∀ slot v, constSlotVal slot = some v → LeanNative.RV32Word.load data (0x2fe90 + UInt32.ofNat (4 * slot)) = v) ∧
+  (∀ slot r (hr : savedSlotReg slot = some r),
+    LeanNative.RV32Word.load data (0x2fe90 + UInt32.ofNat (4 * slot)) = caller ⟨r, savedSlotReg_lt hr⟩) ∧
+  (∀ v, slot4Val = some v → LeanNative.RV32Word.load data (0x2fe90 + UInt32.ofNat (4 * 4)) = v)
 
 def BaseRegsInv (cpu : State) : Prop :=
   cpu.read 2 = 0x2fe90 ∧ cpu.read 20 = 0x40000 ∧ cpu.read 22 = 0x40000 ∧ cpu.read 23 = 0xcccccccd
 
 private def mkSav (caller : Reg → UInt32) (m : Machine) : Nat → UInt32 := fun id =>
   if h : id < 32 then caller ⟨id, h⟩
-  else if id < 160 then RV32Word.load m.data (0x2fe90 + UInt32.ofNat (4 * (id - 100)))
+  else if id < 160 then LeanNative.RV32Word.load m.data (0x2fe90 + UInt32.ofNat (4 * (id - 100)))
   else if h2 : id - 200 < 32 then m.cpu.read ⟨id - 200, h2⟩
   else 0
 
-private theorem mk_sym_matches (caller : Reg → UInt32) (m : Machine) (s : Buf)
+private theorem mk_sym_matches {slot4Val : Option UInt32} (caller : Reg → UInt32) (m : Machine) (s : Buf)
     (harena : ArenaMatchesBuf m.data s) (hsf : StackFrameInv caller m.data slot4Val)
-    (regs : Tree SymWord) (hregsF : regs.Full 5)
-    (hregs : ∀ r : Reg, m.cpu.read r = (if r = 0 then SymWord.const 0 else regs.get 5 r.val).eval (bufEnv s) (mkSav caller m))
-    (slot4 : SymWord) (hs4 : RV32Word.load m.data (0x2fe90 + UInt32.ofNat (4 * 4)) = slot4.eval (bufEnv s) (mkSav caller m)) :
-    ({ pc := m.cpu.pc, regs := regs, stack := symStack slot4, arena := symArena } : SymState).Matches
+    (regFn : Nat → SymWord)
+    (hregs : ∀ r : Reg, m.cpu.read r = (if r = 0 then SymWord.const 0 else (Tree.ofFn 5 regFn).get 5 r.val).eval (bufEnv s) (mkSav caller m))
+    (slot4 : SymWord) (hs4 : LeanNative.RV32Word.load m.data (0x2fe90 + UInt32.ofNat (4 * 4)) = slot4.eval (bufEnv s) (mkSav caller m)) :
+    ({ pc := m.cpu.pc, regs := Tree.ofFn 5 regFn, stack := symStack slot4, arena := symArena } : SymState).Matches
       permuteLayout (bufEnv s) (mkSav caller m) m := by
-  refine ⟨hregsF, Tree.full_ofFn 6 _, Tree.full_ofFn 9 _, rfl, hregs, ?_, ?_⟩
+  refine ⟨Tree.full_ofFn 5 regFn, symStack_full slot4, symArena_full, rfl, hregs, ?_, ?_⟩
   · intro i hi
     simp only [permuteLayout] at hi ⊢
     rw [symStack, Tree.get_ofFn 6 _ i (by omega)]
@@ -265,11 +265,11 @@ private theorem mk_sym_matches (caller : Reg → UInt32) (m : Machine) (s : Buf)
       | none =>
         cases hr : savedSlotReg i with
         | some r =>
-          have hlt : r < 32 := by unfold savedSlotReg at hr; split at hr <;> (try cases hr); all_goals omega
+          have hlt : r < 32 := savedSlotReg_lt hr
           have hsav : mkSav caller m r = caller ⟨r, hlt⟩ := by unfold mkSav; simp [hlt]
           rw [SymWord.eval, hsav]; exact hsf.2.1 i r hr
         | none =>
-          have hsav : mkSav caller m (100 + i) = RV32Word.load m.data (0x2fe90 + UInt32.ofNat (4 * i)) := by
+          have hsav : mkSav caller m (100 + i) = LeanNative.RV32Word.load m.data (0x2fe90 + UInt32.ofNat (4 * i)) := by
             unfold mkSav; simp [show ¬(100 + i < 32) by omega, show 100 + i < 160 by omega]
           exact hsav.symm
   · intro i hi
@@ -282,7 +282,6 @@ private theorem stack_preserved_of_check {caller : Reg → UInt32} {m m' : Machi
     (hmat1 : st1.Matches permuteLayout (bufEnv s) (mkSav caller m) m')
     (hst0 : st0.stack = symStack slot4)
     (hchk : checkStackPreserved st0.stack st1.stack = true)
-    (hsf : StackFrameInv caller m.data slot4Val)
     (hs4 : ∀ v, slot4Val = some v → slot4.eval (bufEnv s) (mkSav caller m) = v) :
     StackFrameInv caller m'.data slot4Val := by
   have hslot (slot : Nat) (hs : slot < 60) (hkeep : slot ≤ 18 ∨ 47 ≤ slot) :
@@ -299,18 +298,21 @@ private theorem stack_preserved_of_check {caller : Reg → UInt32} {m m' : Machi
     have hle : slot ≤ 18 := by unfold constSlotVal at hc; split at hc <;> (try cases hc); all_goals omega
     have hne4 : slot ≠ 4 := by unfold constSlotVal at hc; split at hc <;> (try cases hc); all_goals omega
     have hb4 : (slot == 4) = false := by cases hq : (slot == 4) with | false => rfl | true => exact False.elim (hne4 (Nat.eq_of_beq_eq_true hq))
-    rw [hmat1.stackEq slot hslt, hslot slot hslt (Or.inl hle), hst0, symStack, Tree.get_ofFn 6 _ slot (by omega)]
+    have hse := hmat1.stackEq slot hslt; simp only [permuteLayout] at hse
+    rw [hse, hslot slot hslt (Or.inl hle), hst0, symStack, Tree.get_ofFn 6 _ slot (by omega)]
     simp [hb4, hc, SymWord.eval]
   · intro slot r hr
     have hslt : slot < 60 := by unfold savedSlotReg at hr; split at hr <;> (try cases hr); all_goals omega
     have hge : 47 ≤ slot := by unfold savedSlotReg at hr; split at hr <;> (try cases hr); all_goals omega
     have hb4 : (slot == 4) = false := by cases hq : (slot == 4) with | false => rfl | true => have := Nat.eq_of_beq_eq_true hq; omega
     have hc : constSlotVal slot = none := by unfold savedSlotReg at hr; split at hr <;> (try cases hr) <;> rfl
-    have hlt : r < 32 := by unfold savedSlotReg at hr; split at hr <;> (try cases hr); all_goals omega
-    rw [hmat1.stackEq slot hslt, hslot slot hslt (Or.inr hge), hst0, symStack, Tree.get_ofFn 6 _ slot (by omega)]
+    have hlt : r < 32 := savedSlotReg_lt hr
+    have hse := hmat1.stackEq slot hslt; simp only [permuteLayout] at hse
+    rw [hse, hslot slot hslt (Or.inr hge), hst0, symStack, Tree.get_ofFn 6 _ slot (by omega)]
     simp only [hb4, Bool.false_eq_true, ite_false, hc, hr, SymWord.eval]
     unfold mkSav; simp [hlt]
   · intro v hv
-    rw [hmat1.stackEq 4 (by decide), hslot 4 (by decide) (Or.inl (by decide)), hst0, symStack, Tree.get_ofFn 6 _ 4 (by decide)]
+    have hse := hmat1.stackEq 4 (by decide); simp only [permuteLayout] at hse
+    rw [hse, hslot 4 (by decide) (Or.inl (by decide)), hst0, symStack, Tree.get_ofFn 6 _ 4 (by decide)]
     simp only [show (4 == 4) = true from rfl, ite_true]
     exact hs4 v hv

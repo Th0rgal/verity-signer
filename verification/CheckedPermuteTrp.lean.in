@@ -16,6 +16,15 @@ def trpStepsFrom : Nat → Nat
 
 theorem trpStepsFrom_25 : trpStepsFrom 25 = 17903 := by decide
 
+private theorem mkSav_reg (caller : Reg → UInt32) (m : Machine) (s : Buf) (r : Reg) :
+    (SymWord.saved (200 + r.val)).eval (bufEnv s) (mkSav caller m) = m.cpu.read r := by
+  unfold SymWord.eval mkSav
+  have h1 : ¬(200 + r.val < 32) := by omega
+  have h2 : ¬(200 + r.val < 160) := by omega
+  have h3 : 200 + r.val - 200 < 32 := by omega
+  simp only [h1, h2, h3, dite_false, ite_false, dite_true]
+  exact congrArg m.cpu.read (Fin.ext (show 200 + r.val - 200 = r.val by omega))
+
 private theorem trpInitRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
     (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} {m : Machine} {s : Buf}
     {r : Nat} (hr : r < 24) (hpc : m.cpu.pc = 0x10120) (hr15 : m.cpu.read 15 = UInt32.ofNat r)
@@ -24,57 +33,71 @@ private theorem trpInitRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a per
       m'.cpu.pc = 0x1012c ∧ TrpRegsInv 0 m'.cpu ∧
       StackFrameInv caller m'.data (some (UInt32.ofNat r)) ∧ ArenaMatchesBuf m'.data s := by
   have hchk := List.all_eq_true.mp validTrpInit r (List.mem_range.mpr hr); unfold checkTrpInit at hchk
-  cases hscan : scanSym permuteLayout permuteCodeFetch permuteRomFetch 6 (trpInitState r) with
-  | none => simp [hscan] at hchk
-  | some st1 =>
-    simp only [hscan, Bool.and_eq_true, decide_eq_true_eq] at hchk
-    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hpc1, hr2⟩, hr7⟩, hr12⟩, hr15'⟩, hr20⟩, hr22⟩, hr23⟩, hr28⟩, hr31⟩, hst⟩, har1⟩ := hchk
-    have hmat0 : (trpInitState r).Matches permuteLayout (bufEnv s) (mkSav caller m) m := by
-      have hm := mk_sym_matches caller m s har hsf (trpInitState r).regs (by unfold trpInitState; exact Tree.full_ofFn 5 _) ?_ (.saved 104) (by unfold SymWord.eval mkSav; simp)
-      · simpa only [trpInitState, hpc] using hm
-      · intro reg; by_cases hz : reg = 0
-        · subst hz; simp [State.read, SymWord.eval]
-        · simp only [hz, ite_false, trpInitState, Tree.get_ofFn 5 _ reg.val reg.isLt]; rcases reg with ⟨v, hv⟩
-          match v, hv with
-          | 2, _ => exact hbr.1 | 15, _ => exact hr15 | 20, _ => exact hbr.2.1
-          | 22, _ => exact hbr.2.2.1 | 23, _ => exact hbr.2.2.2 | 0, _ => exact False.elim (hz rfl)
-          | 1, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ | 10, _ | 11, _ | 12, _
-          | 13, _ | 14, _ | 16, _ | 17, _ | 18, _ | 19, _ | 21, _ | 24, _ | 25, _ | 26, _
-          | 27, _ | 28, _ | 29, _ | 30, _ | 31, _ =>
-            unfold SymWord.eval mkSav; simp [show ¬(200 + _ < 32) by omega, show ¬(200 + _ < 160) by omega]
-    obtain ⟨m', hrun, hmat1⟩ := loaded_scanSym validPermuteLayout hcode hrom hmat0 hscan
-    refine ⟨m', hrun, by rw [hmat1.pcEq, hpc1],
-            ⟨⟨by rw [hmat1.regsEq 2, hr2]; rfl, by rw [hmat1.regsEq 20, hr20]; rfl,
-              by rw [hmat1.regsEq 22, hr22]; rfl, by rw [hmat1.regsEq 23, hr23]; rfl⟩,
-             by rw [hmat1.regsEq 7, hr7]; rfl, by rw [hmat1.regsEq 12, hr12]; rfl,
-             by rw [hmat1.regsEq 15, hr15']; rfl, by rw [hmat1.regsEq 28, hr28]; rfl,
-             by rw [hmat1.regsEq 31, hr31]; rfl⟩, ⟨?_, ?_, ?_⟩, ?_⟩
-    · intro slot v hc
-      have hslt : slot < 60 := by unfold constSlotVal at hc; split at hc <;> (try cases hc); all_goals omega
-      have hle : slot ≤ 18 := by unfold constSlotVal at hc; split at hc <;> (try cases hc); all_goals omega
-      have hne4 : slot ≠ 4 := by unfold constSlotVal at hc; split at hc <;> (try cases hc); all_goals omega
-      have hb4 : (slot == 4) = false := by cases hq : (slot == 4) with | false => rfl | true => exact False.elim (hne4 (Nat.eq_of_beq_eq_true hq))
-      have hs' := List.all_eq_true.mp hst slot (List.mem_range.mpr hslt)
-      simp only [hb4, Bool.false_eq_true, ite_false, hle, decide_true, Bool.true_or, ite_true, decide_eq_true_eq] at hs'
-      rw [hmat1.stackEq slot hslt, hs', trpInitState, symStack, Tree.get_ofFn 6 _ slot (by omega)]; simp [hb4, hc, SymWord.eval]
-    · intro slot reg hr'
-      have hslt : slot < 60 := by unfold savedSlotReg at hr'; split at hr' <;> (try cases hr'); all_goals omega
-      have hge : 47 ≤ slot := by unfold savedSlotReg at hr'; split at hr' <;> (try cases hr'); all_goals omega
-      have hb4 : (slot == 4) = false := by cases hq : (slot == 4) with | false => rfl | true => have := Nat.eq_of_beq_eq_true hq; omega
-      have hc : constSlotVal slot = none := by unfold savedSlotReg at hr'; split at hr' <;> (try cases hr') <;> rfl
-      have hlt : reg < 32 := by unfold savedSlotReg at hr'; split at hr' <;> (try cases hr'); all_goals omega
-      have hs' := List.all_eq_true.mp hst slot (List.mem_range.mpr hslt)
-      simp only [hb4, Bool.false_eq_true, ite_false, hge, decide_true, Bool.or_true, ite_true, decide_eq_true_eq] at hs'
-      rw [hmat1.stackEq slot hslt, hs', trpInitState, symStack, Tree.get_ofFn 6 _ slot (by omega)]
-      simp only [hb4, Bool.false_eq_true, ite_false, hc, hr', SymWord.eval]; unfold mkSav; simp [hlt]
-    · intro v hv; cases hv
-      have hs4 := List.all_eq_true.mp hst 4 (List.mem_range.mpr (by decide))
-      simp only [show (4 == 4) = true from rfl, ite_true, decide_eq_true_eq] at hs4
-      rw [hmat1.stackEq 4 (by decide), hs4]; rfl
-    · intro p hp
-      have ha := List.all_eq_true.mp har1 p (List.mem_range.mpr hp); simp only [decide_eq_true_eq] at ha
-      rw [hmat1.arenaEq p hp, ha, trpInitState, symArena, Tree.get_ofFn 9 _ p (by omega),
-          ite_eq_left hp, symByte_var_eval_buf s p (by unfold arena; omega)]
+  obtain ⟨st1, hscan, hok⟩ := split_optCheck hchk; clear hchk
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hok
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hpc1, hr2⟩, hr7⟩, hr12⟩, hr15'⟩, hr20⟩, hr22⟩, hr23⟩, hr28⟩, hr31⟩, hst⟩, har1⟩ := hok
+  have hmat0 : (trpInitState r).Matches permuteLayout (bufEnv s) (mkSav caller m) m := by
+    have hm := mk_sym_matches caller m s har hsf
+      (fun reg => match reg with
+        | 2 => .const 0x2fe90 | 15 => .const (UInt32.ofNat r)
+        | 20 => .const 0x40000 | 22 => .const 0x40000 | 23 => .const 0xcccccccd
+        | _ => .saved (200 + reg))
+      ?_ (.saved 104) (by unfold SymWord.eval mkSav; simp)
+    · simpa only [trpInitState, hpc] using hm
+    · intro reg; by_cases hz : reg = 0
+      · subst hz; simp [State.read, SymWord.eval]
+      · simp only [hz, ite_false, Tree.get_ofFn 5 _ reg.val reg.isLt]
+        by_cases h2 : reg.val = 2; · rw [h2]; exact (show m.cpu.read reg = m.cpu.read 2 from congrArg m.cpu.read (Fin.ext h2)).trans hbr.1
+        by_cases h15 : reg.val = 15; · rw [h15]; exact (show m.cpu.read reg = m.cpu.read 15 from congrArg m.cpu.read (Fin.ext h15)).trans hr15
+        by_cases h20 : reg.val = 20; · rw [h20]; exact (show m.cpu.read reg = m.cpu.read 20 from congrArg m.cpu.read (Fin.ext h20)).trans hbr.2.1
+        by_cases h22 : reg.val = 22; · rw [h22]; exact (show m.cpu.read reg = m.cpu.read 22 from congrArg m.cpu.read (Fin.ext h22)).trans hbr.2.2.1
+        by_cases h23 : reg.val = 23; · rw [h23]; exact (show m.cpu.read reg = m.cpu.read 23 from congrArg m.cpu.read (Fin.ext h23)).trans hbr.2.2.2
+        have hdef : (match reg.val with
+            | 2 => SymWord.const 0x2fe90
+            | 15 => .const (UInt32.ofNat r)
+            | 20 => .const 0x40000
+            | 22 => .const 0x40000
+            | 23 => .const 0xcccccccd
+            | _ => .saved (200 + reg.val)) = .saved (200 + reg.val) := by
+          split <;> first | omega | rfl
+        rw [hdef]; exact (mkSav_reg caller m s reg).symm
+  obtain ⟨m', hrun, hmat1⟩ := loaded_scanSym validPermuteLayout hcode hrom hmat0 hscan
+  refine ⟨m', hrun, by rw [hmat1.pcEq, hpc1],
+          ⟨⟨by rw [hmat1.regsEq 2, hr2]; rfl, by rw [hmat1.regsEq 20, hr20]; rfl,
+            by rw [hmat1.regsEq 22, hr22]; rfl, by rw [hmat1.regsEq 23, hr23]; rfl⟩,
+           by rw [hmat1.regsEq 7, hr7]; rfl, by rw [hmat1.regsEq 12, hr12]; rfl,
+           by rw [hmat1.regsEq 15, hr15']; rfl, by rw [hmat1.regsEq 28, hr28]; rfl,
+           by rw [hmat1.regsEq 31, hr31]; rfl⟩, ⟨?_, ?_, ?_⟩, ?_⟩
+  · intro slot v hc
+    have hslt : slot < 60 := by unfold constSlotVal at hc; split at hc <;> (try cases hc); all_goals omega
+    have hle : slot ≤ 18 := by unfold constSlotVal at hc; split at hc <;> (try cases hc); all_goals omega
+    have hne4 : slot ≠ 4 := by unfold constSlotVal at hc; split at hc <;> (try cases hc); all_goals omega
+    have hb4 : (slot == 4) = false := by cases hq : (slot == 4) with | false => rfl | true => exact False.elim (hne4 (Nat.eq_of_beq_eq_true hq))
+    have hs' := List.all_eq_true.mp hst slot (List.mem_range.mpr hslt)
+    simp only [hb4, Bool.false_eq_true, ite_false, hle, decide_true, Bool.true_or, ite_true, decide_eq_true_eq] at hs'
+    have hse := hmat1.stackEq slot hslt; simp only [permuteLayout] at hse
+    rw [hse, hs', trpInitState, symStack, Tree.get_ofFn 6 _ slot (by omega)]; simp [hb4, hc, SymWord.eval]
+  · intro slot reg hr'
+    have hslt : slot < 60 := by unfold savedSlotReg at hr'; split at hr' <;> (try cases hr'); all_goals omega
+    have hge : 47 ≤ slot := by unfold savedSlotReg at hr'; split at hr' <;> (try cases hr'); all_goals omega
+    have hb4 : (slot == 4) = false := by cases hq : (slot == 4) with | false => rfl | true => have := Nat.eq_of_beq_eq_true hq; omega
+    have hc : constSlotVal slot = none := by unfold savedSlotReg at hr'; split at hr' <;> (try cases hr') <;> rfl
+    have hlt : reg < 32 := savedSlotReg_lt hr'
+    have hs' := List.all_eq_true.mp hst slot (List.mem_range.mpr hslt)
+    simp only [hb4, Bool.false_eq_true, ite_false, hge, decide_true, Bool.or_true, ite_true, decide_eq_true_eq] at hs'
+    have hse := hmat1.stackEq slot hslt; simp only [permuteLayout] at hse
+    rw [hse, hs', trpInitState, symStack, Tree.get_ofFn 6 _ slot (by omega)]
+    simp only [hb4, Bool.false_eq_true, ite_false, hc, hr', SymWord.eval]; unfold mkSav; simp [hlt]
+  · intro v hv; cases hv
+    have hs4 := List.all_eq_true.mp hst 4 (List.mem_range.mpr (by decide))
+    simp only [show (4 == 4) = true from rfl, ite_true, decide_eq_true_eq] at hs4
+    have hse := hmat1.stackEq 4 (by decide); simp only [permuteLayout] at hse
+    rw [hse, hs4]; rfl
+  · intro p hp
+    have ha := List.all_eq_true.mp har1 p (List.mem_range.mpr hp); simp only [decide_eq_true_eq] at ha
+    have hme := hmat1.arenaEq p hp; simp only [permuteLayout] at hme
+    rw [hme, ha, trpInitState, symArena, Tree.get_ofFn 9 _ p (by omega),
+        ite_eq_left hp, symByte_var_eval_buf s p (by unfold arena; omega)]
 
 private theorem trpLaneRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
     (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} {m : Machine} {s : Buf}
@@ -89,58 +112,72 @@ private theorem trpLaneRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a per
               (rhoF (UInt32.ofNat i)))
         (piDst_lt _ (by rw [UInt32.lt_iff_toNat_lt]; simp [UInt32.toNat_ofNat']; omega))) := by
   have hchk := validTrp i hi; unfold checkTrpLane at hchk
-  cases hscan : scanSym permuteLayout permuteCodeFetch permuteRomFetch (trpSteps i) (trpEntryState i) with
-  | none => simp [hscan] at hchk
-  | some st1 =>
-    simp only [hscan, Bool.and_eq_true, decide_eq_true_eq] at hchk
-    obtain ⟨⟨⟨⟨⟨⟨⟨hpc1, hr2⟩, hr20⟩, hr22⟩, hr23⟩, hnext⟩, hst⟩, har1⟩ := hchk
-    have hmat0 : (trpEntryState i).Matches permuteLayout (bufEnv s) (mkSav caller m) m := by
-      have hm := mk_sym_matches caller m s har hsf (trpEntryState i).regs (Tree.full_ofFn 5 _) ?_ (.saved 104) (by unfold SymWord.eval mkSav; simp)
-      · simpa only [trpEntryState, hpc] using hm
-      · intro reg; by_cases hz : reg = 0
-        · subst hz; simp [State.read, SymWord.eval]
-        · simp only [hz, ite_false, trpEntryState, Tree.get_ofFn 5 _ reg.val reg.isLt]; rcases reg with ⟨v, hv⟩
-          match v, hv with
-          | 2, _ => exact hregs.1.1 | 7, _ => exact hregs.2.1 | 12, _ => exact hregs.2.2.1
-          | 15, _ => exact hregs.2.2.2.1 | 20, _ => exact hregs.1.2.1 | 22, _ => exact hregs.1.2.2.1
-          | 23, _ => exact hregs.1.2.2.2 | 28, _ => exact hregs.2.2.2.2.1 | 31, _ => exact hregs.2.2.2.2.2
-          | 0, _ => exact False.elim (hz rfl)
-          | 1, _ | 3, _ | 4, _ | 5, _ | 6, _ | 8, _ | 9, _ | 10, _ | 11, _ | 13, _ | 14, _
-          | 16, _ | 17, _ | 18, _ | 19, _ | 21, _ | 24, _ | 25, _ | 26, _ | 27, _ | 29, _ | 30, _ =>
-            unfold SymWord.eval mkSav; simp [show ¬(200 + _ < 32) by omega, show ¬(200 + _ < 160) by omega]
-    obtain ⟨m', hrun, hmat1⟩ := loaded_scanSym validPermuteLayout hcode hrom hmat0 hscan
-    have hbr' : BaseRegsInv m'.cpu :=
-      ⟨by rw [hmat1.regsEq 2, hr2]; rfl, by rw [hmat1.regsEq 20, hr20]; rfl,
-       by rw [hmat1.regsEq 22, hr22]; rfl, by rw [hmat1.regsEq 23, hr23]; rfl⟩
-    refine ⟨m', hrun, by rw [hmat1.pcEq, hpc1], ?_,
-            stack_preserved_of_check hmat1 rfl hst hsf (fun v hv => by cases hv; unfold SymWord.eval mkSav; simp [hsf.2.2 r rfl]), ?_⟩
-    · by_cases hlt : i < 24
-      · simp only [hlt, ite_true, Bool.and_eq_true, decide_eq_true_eq] at hnext ⊢
-        obtain ⟨⟨⟨⟨h7, h12⟩, h15⟩, h28⟩, h31⟩ := hnext
-        exact ⟨hbr', by rw [hmat1.regsEq 7, h7]; rfl, by rw [hmat1.regsEq 12, h12]; rfl,
-               by rw [hmat1.regsEq 15, h15]; rfl, by rw [hmat1.regsEq 28, h28]; rfl, by rw [hmat1.regsEq 31, h31]; rfl⟩
-      · simp only [hlt, ite_false]; exact hbr'
-    · intro p hp
-      have ha := List.all_eq_true.mp har1 p (List.mem_range.mpr hp)
-      have hdst : (25 + piDst (UInt32.ofNat i)).toNat = 25 + (piDst (UInt32.ofNat i)).toNat := by
-        have hlt' : (piDst (UInt32.ofNat i)).toNat < 25 :=
-          UInt32.lt_iff_toNat_lt.mp (piDst_lt25 _ (by rw [UInt32.lt_iff_toNat_lt]; simp [UInt32.toNat_ofNat']; omega))
-        rw [UInt32.toNat_add, show (25 : UInt32).toNat = 25 from rfl]; omega
-      rw [hmat1.arenaEq p hp, bufByte_st, hdst]
-      by_cases hwin : 8 * (25 + (piDst (UInt32.ofNat i)).toNat) ≤ p ∧ p < 8 * (25 + (piDst (UInt32.ofNat i)).toNat) + 8
-      · simp only [hwin, hwin.1, hwin.2, decide_true, Bool.and_self, ite_true, decide_eq_true_eq] at ha ⊢
-        rw [ha, trpSpecByte_eval s i (p - 8 * (25 + (piDst (UInt32.ofNat i)).toNat)) hi (by omega)]
-      · have hbf : (decide (8 * (25 + (piDst (UInt32.ofNat i)).toNat) ≤ p) &&
-                    decide (p < 8 * (25 + (piDst (UInt32.ofNat i)).toNat) + 8)) = false := by
-          by_cases h1 : 8 * (25 + (piDst (UInt32.ofNat i)).toNat) ≤ p
-          · simp [h1, show ¬(p < 8 * (25 + (piDst (UInt32.ofNat i)).toNat) + 8) from fun h => hwin ⟨h1, h⟩]
-          · simp [h1]
-        simp only [hwin, hbf, Bool.false_eq_true, ite_false, decide_eq_true_eq] at ha ⊢
-        rw [ha, trpEntryState, symArena, Tree.get_ofFn 9 _ p (by omega), ite_eq_left hp, symByte_var_eval_buf s p (by unfold arena; omega)]
+  obtain ⟨st1, hscan, hok⟩ := split_optCheck hchk; clear hchk
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hok
+  obtain ⟨⟨⟨⟨⟨⟨⟨hpc1, hr2⟩, hr20⟩, hr22⟩, hr23⟩, hnext⟩, hst⟩, har1⟩ := hok
+  have hmat0 : (trpEntryState i).Matches permuteLayout (bufEnv s) (mkSav caller m) m := by
+    have hm := mk_sym_matches caller m s har hsf
+      (fun reg => match reg with
+        | 2 => .const 0x2fe90 | 7 => .const (UInt32.ofNat (2 * i))
+        | 12 => .const (UInt32.ofNat (4 + i)) | 15 => .const (UInt32.ofNat (1 + i))
+        | 20 => .const 0x40000 | 22 => .const 0x40000 | 23 => .const 0xcccccccd
+        | 28 => .const (UInt32.ofNat i) | 31 => .const (UInt32.ofNat (8 * i))
+        | _ => .saved (200 + reg))
+      ?_ (.saved 104) (by unfold SymWord.eval mkSav; simp)
+    · simpa only [trpEntryState, hpc] using hm
+    · intro reg; by_cases hz : reg = 0
+      · subst hz; simp [State.read, SymWord.eval]
+      · simp only [hz, ite_false, Tree.get_ofFn 5 _ reg.val reg.isLt]
+        by_cases h2 : reg.val = 2; · rw [h2]; exact (show m.cpu.read reg = m.cpu.read 2 from congrArg m.cpu.read (Fin.ext h2)).trans hregs.1.1
+        by_cases h7 : reg.val = 7; · rw [h7]; exact (show m.cpu.read reg = m.cpu.read 7 from congrArg m.cpu.read (Fin.ext h7)).trans hregs.2.1
+        by_cases h12 : reg.val = 12; · rw [h12]; exact (show m.cpu.read reg = m.cpu.read 12 from congrArg m.cpu.read (Fin.ext h12)).trans hregs.2.2.1
+        by_cases h15 : reg.val = 15; · rw [h15]; exact (show m.cpu.read reg = m.cpu.read 15 from congrArg m.cpu.read (Fin.ext h15)).trans hregs.2.2.2.1
+        by_cases h20 : reg.val = 20; · rw [h20]; exact (show m.cpu.read reg = m.cpu.read 20 from congrArg m.cpu.read (Fin.ext h20)).trans hregs.1.2.1
+        by_cases h22 : reg.val = 22; · rw [h22]; exact (show m.cpu.read reg = m.cpu.read 22 from congrArg m.cpu.read (Fin.ext h22)).trans hregs.1.2.2.1
+        by_cases h23 : reg.val = 23; · rw [h23]; exact (show m.cpu.read reg = m.cpu.read 23 from congrArg m.cpu.read (Fin.ext h23)).trans hregs.1.2.2.2
+        by_cases h28 : reg.val = 28; · rw [h28]; exact (show m.cpu.read reg = m.cpu.read 28 from congrArg m.cpu.read (Fin.ext h28)).trans hregs.2.2.2.2.1
+        by_cases h31 : reg.val = 31; · rw [h31]; exact (show m.cpu.read reg = m.cpu.read 31 from congrArg m.cpu.read (Fin.ext h31)).trans hregs.2.2.2.2.2
+        have hdef : (match reg.val with
+            | 2 => SymWord.const 0x2fe90
+            | 7 => .const (UInt32.ofNat (2 * i))
+            | 12 => .const (UInt32.ofNat (4 + i))
+            | 15 => .const (UInt32.ofNat (1 + i))
+            | 20 => .const 0x40000
+            | 22 => .const 0x40000
+            | 23 => .const 0xcccccccd
+            | 28 => .const (UInt32.ofNat i)
+            | 31 => .const (UInt32.ofNat (8 * i))
+            | _ => .saved (200 + reg.val)) = .saved (200 + reg.val) := by
+          split <;> first | omega | rfl
+        rw [hdef]; exact (mkSav_reg caller m s reg).symm
+  obtain ⟨m', hrun, hmat1⟩ := loaded_scanSym validPermuteLayout hcode hrom hmat0 hscan
+  have hbr' : BaseRegsInv m'.cpu :=
+    ⟨by rw [hmat1.regsEq 2, hr2]; rfl, by rw [hmat1.regsEq 20, hr20]; rfl,
+     by rw [hmat1.regsEq 22, hr22]; rfl, by rw [hmat1.regsEq 23, hr23]; rfl⟩
+  refine ⟨m', hrun, by rw [hmat1.pcEq, hpc1], ?_,
+          stack_preserved_of_check hmat1 rfl hst (fun v hv => by cases hv; unfold SymWord.eval mkSav; simp only [show ¬(104 < 32) by decide, show 104 < 160 by decide, dite_false, ite_true]; exact hsf.2.2 r rfl), ?_⟩
+  · by_cases hlt : i < 24
+    · simp only [hlt, ite_true, Bool.and_eq_true, decide_eq_true_eq] at hnext ⊢
+      obtain ⟨⟨⟨⟨h7, h12⟩, h15⟩, h28⟩, h31⟩ := hnext
+      exact ⟨hbr', by rw [hmat1.regsEq 7, h7]; rfl, by rw [hmat1.regsEq 12, h12]; rfl,
+             by rw [hmat1.regsEq 15, h15]; rfl, by rw [hmat1.regsEq 28, h28]; rfl, by rw [hmat1.regsEq 31, h31]; rfl⟩
+    · simp only [hlt, ite_false]; exact hbr'
+  · intro p hp
+    have ha := List.all_eq_true.mp har1 p (List.mem_range.mpr hp)
+    have hdst : (25 + piDst (UInt32.ofNat i)).toNat = 25 + (piDst (UInt32.ofNat i)).toNat := by
+      have hlt' : (piDst (UInt32.ofNat i)).toNat < 25 :=
+        UInt32.lt_iff_toNat_lt.mp (piDst_lt25 _ (by rw [UInt32.lt_iff_toNat_lt]; simp [UInt32.toNat_ofNat']; omega))
+      rw [UInt32.toNat_add, show (25 : UInt32).toNat = 25 from rfl]; omega
+    have hme := hmat1.arenaEq p hp; simp only [permuteLayout] at hme
+    rw [hme, bufByte_st, hdst]
+    by_cases hwin : 8 * (25 + (piDst (UInt32.ofNat i)).toNat) ≤ p ∧ p < 8 * (25 + (piDst (UInt32.ofNat i)).toNat) + 8
+    · rw [ite_eq_left hwin] at ha ⊢; rw [of_decide_eq_true ha, trpSpecByte_eval s i (p - 8 * (25 + (piDst (UInt32.ofNat i)).toNat)) hi (by omega)]
+    · rw [ite_eq_right hwin] at ha ⊢
+      rw [of_decide_eq_true ha, trpEntryState, symArena, Tree.get_ofFn 9 _ p (by omega), ite_eq_left hp, symByte_var_eval_buf s p (by unfold arena; omega)]
 
 private theorem trpLoopRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
     (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} {r : UInt32} :
-    ∀ (n : Nat) (hn : n ≤ 25) (m : Machine) (s : Buf),
+    ∀ (n : Nat), n ≤ 25 → ∀ (m : Machine) (s : Buf),
       m.cpu.pc = (if n = 0 then 0x10c0a else 0x1012c) →
       (if n = 0 then BaseRegsInv m.cpu else TrpRegsInv (25 - n) m.cpu) →
       StackFrameInv caller m.data (some r) → ArenaMatchesBuf m.data s →
@@ -149,7 +186,7 @@ private theorem trpLoopRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a per
         ArenaMatchesBuf m'.data (trp s (UInt32.ofNat (25 - n)))
   | 0, _, m, s, hpc, hregs, hsf, har => by
     simp only [ite_true] at hpc hregs
-    have htrp : trp s (UInt32.ofNat 25) = s := by unfold trp; simp [show ¬(UInt32.ofNat 25 < 25) by decide]
+    have htrp : trp s (UInt32.ofNat 25) = s := by unfold trp; simp
     exact ⟨m, rfl, hpc, hregs, hsf, by simpa only [Nat.sub_zero, htrp] using har⟩
   | n + 1, hn, m, s, hpc, hregs, hsf, har => by
     simp only [Nat.succ_ne_zero, ite_false] at hpc hregs
@@ -161,11 +198,10 @@ private theorem trpLoopRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a per
                     (rhoF (UInt32.ofNat (25 - (n + 1)))))
               (piDst_lt _ (by rw [UInt32.lt_iff_toNat_lt]; simp [UInt32.toNat_ofNat']; omega)))
             (UInt32.ofNat (25 - n)) := by
-      conv_lhs => unfold trp
       have hlt : UInt32.ofNat (25 - (n + 1)) < 25 := by rw [UInt32.lt_iff_toNat_lt]; simp [UInt32.toNat_ofNat']; omega
       have hadd : UInt32.ofNat (25 - (n + 1)) + 1 = UInt32.ofNat (25 - n) := by
         apply UInt32.toNat_inj.mp; simp [UInt32.toNat_add, UInt32.toNat_ofNat']; omega
-      simp only [hlt, dite_true, hadd]
+      rw [trp.eq_1, dite_eq_left hlt, hadd]
     have hcond_pc : m1.cpu.pc = (if n = 0 then 0x10c0a else 0x1012c) := by
       by_cases h0 : n = 0
       · subst h0; simp only [show ¬(25 - 1 < 24) by omega, ite_false] at hpc1; exact hpc1

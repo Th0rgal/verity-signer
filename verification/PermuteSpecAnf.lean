@@ -105,28 +105,24 @@ theorem bufByte_st (s : Buf) (lane : UInt32) (v : UInt64) (hl : lane < 50) (p : 
   simp only [bufByte_put, UInt32.reduceToNat]
   by_cases hr : 8 * lane.toNat ≤ p ∧ p < 8 * lane.toNat + 8
   · simp only [hr]
+    have hne {a b : Nat} (h : a ≠ b) : ¬(8 * lane.toNat + a = 8 * lane.toNat + b) := by omega
+    have hsub (k : Nat) : 8 * lane.toNat + k - 8 * lane.toNat = k := by omega
     have hcases : p = 8 * lane.toNat + 0 ∨ p = 8 * lane.toNat + 1 ∨ p = 8 * lane.toNat + 2 ∨
         p = 8 * lane.toNat + 3 ∨ p = 8 * lane.toNat + 4 ∨ p = 8 * lane.toNat + 5 ∨
         p = 8 * lane.toNat + 6 ∨ p = 8 * lane.toNat + 7 := by omega
     rcases hcases with h0 | h1 | h2 | h3 | h4 | h5 | h6 | h7
-    · subst h0; simp
-    · subst h1; simp [show 8 * lane.toNat + 1 - 8 * lane.toNat = 1 by omega]
-    · subst h2; simp [show 8 * lane.toNat + 2 - 8 * lane.toNat = 2 by omega]
-    · subst h3; simp [show 8 * lane.toNat + 3 - 8 * lane.toNat = 3 by omega]
-    · subst h4; simp [show 8 * lane.toNat + 4 - 8 * lane.toNat = 4 by omega]
-    · subst h5; simp [show 8 * lane.toNat + 5 - 8 * lane.toNat = 5 by omega]
-    · subst h6; simp [show 8 * lane.toNat + 6 - 8 * lane.toNat = 6 by omega]
-    · subst h7; simp [show 8 * lane.toNat + 7 - 8 * lane.toNat = 7 by omega]
+    · subst h0; simp only [hne (by decide : 0 ≠ 7), hne (by decide : 0 ≠ 6), hne (by decide : 0 ≠ 5), hne (by decide : 0 ≠ 4), hne (by decide : 0 ≠ 3), hne (by decide : 0 ≠ 2), hne (by decide : 0 ≠ 1), ite_false, ite_true, hsub]; rfl
+    · subst h1; simp only [hne (by decide : 1 ≠ 7), hne (by decide : 1 ≠ 6), hne (by decide : 1 ≠ 5), hne (by decide : 1 ≠ 4), hne (by decide : 1 ≠ 3), hne (by decide : 1 ≠ 2), ite_false, ite_true, hsub]; rfl
+    · subst h2; simp only [hne (by decide : 2 ≠ 7), hne (by decide : 2 ≠ 6), hne (by decide : 2 ≠ 5), hne (by decide : 2 ≠ 4), hne (by decide : 2 ≠ 3), ite_false, ite_true, hsub]; rfl
+    · subst h3; simp only [hne (by decide : 3 ≠ 7), hne (by decide : 3 ≠ 6), hne (by decide : 3 ≠ 5), hne (by decide : 3 ≠ 4), ite_false, ite_true, hsub]; rfl
+    · subst h4; simp only [hne (by decide : 4 ≠ 7), hne (by decide : 4 ≠ 6), hne (by decide : 4 ≠ 5), ite_false, ite_true, hsub]; rfl
+    · subst h5; simp only [hne (by decide : 5 ≠ 7), hne (by decide : 5 ≠ 6), ite_false, ite_true, hsub]; rfl
+    · subst h6; simp only [hne (by decide : 6 ≠ 7), ite_false, ite_true, hsub]; rfl
+    · subst h7; simp only [ite_true, hsub]; rfl
   · simp only [hr, ite_false]
-    have h0 : p ≠ 8 * lane.toNat + 0 := by omega
-    have h1 : p ≠ 8 * lane.toNat + 1 := by omega
-    have h2 : p ≠ 8 * lane.toNat + 2 := by omega
-    have h3 : p ≠ 8 * lane.toNat + 3 := by omega
-    have h4 : p ≠ 8 * lane.toNat + 4 := by omega
-    have h5 : p ≠ 8 * lane.toNat + 5 := by omega
-    have h6 : p ≠ 8 * lane.toNat + 6 := by omega
-    have h7 : p ≠ 8 * lane.toNat + 7 := by omega
-    simp only [h0, h1, h2, h3, h4, h5, h6, h7, ite_false]
+    have ho (k : Nat) (hk : k < 8) : p ≠ 8 * lane.toNat + k := fun heq => hr ⟨by omega, by omega⟩
+    simp only [ho 0 (by decide), ho 1 (by decide), ho 2 (by decide), ho 3 (by decide),
+      ho 4 (by decide), ho 5 (by decide), ho 6 (by decide), ho 7 (by decide), ite_false]
 
 /-! ### Bit-level Lemmas Connecting `Buf` and `ld` to `bufEnv` -/
 
