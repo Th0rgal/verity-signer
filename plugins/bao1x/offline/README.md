@@ -31,6 +31,31 @@ for any permutation if `Retains` holds outside the six rewritten words.
 `lost_padding_changes_second_input` shows why retaining word 33 matters.
 This does not prove the C implementation, swapped MMIO addresses or cleanup.
 
+## Offline fast-SCE full-signer candidate
+
+Run `bash plugins/bao1x/offline/sce_fast_probe.sh`,
+`python3 -B plugins/bao1x/offline/test_sce_fast.py -v`, and
+`python3 -B plugins/bao1x/offline/bench_sce_fast.py` from the repository root
+with `PYTHONPATH` pointing to `unicorn`. The candidate lives in isolated
+`hal/sce_fast*` and `offline/sce_fast*` files without touching the pinned
+`hal/sce.c` baseline or `measure_sce_transfers.py` inputs. It links a
+freestanding 0-heap RV32IMAC `sign.elf` (static `.su` frames at most 512 bytes)
+combining resident WOTS+ chain, FORS leaf, FORS parent, and counter-search
+templates with word-aligned multi-block sponge staging and explicit boot-KAT
+retention plus zeroization failure latching (`sce_fast_poison`).
+
+`verification/FastSceEquiv.lean` checks unconditional word-level equivalence
+between the resident FORS leaf, FORS parent, and counter-search templates and
+freshly staged 200-byte permutations, discharges boot retention checks
+(`bootCheck_sound`), and refutes three clobber/off-by-one mutants under
+`{propext, Quot.sound}` only. On the pinned `00..1f` / `a0..c3` vector
+(`82,164` permutations), `bench_sce_fast.py` verifies exact 5,646-byte parity
+with `software.sig` and reduces emulated RV32 instructions from `1,256,594,661`
+to `15,372,462` (`81.74x`) and combined `MSG`/`HOUT` MMIO payload transfers
+from `32,865,600` bytes to `5,643,392` bytes (`5.82x`). Physical board timing
+and silicon `MSG` retention across `START` remain gated on an authorized
+benchmark.
+
 ## Checks
 
 From the workspace containing `leankey`, `lean-native` and Lean 4.36.0, with
