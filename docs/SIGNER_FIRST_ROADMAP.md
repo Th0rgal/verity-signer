@@ -59,14 +59,19 @@ verified the exact proof heads.
 - **RTL-checked:** existing configuration and transfer checks do not prove
   the accelerator, storage, physical input or boot implementation correct.
 - **Silicon-checked:** signed merge `b7dd5d2d8db4fff9f80414437c9335ba01b33751`
-  records SW2 confirmation, retrieval and boot recovery. The 5,646-byte
-  signature verifies for `a0..c3` and fails for 36 zero bytes. The separate
-  public-vector `signF` benchmark measured 427.608172 s in software,
-  11.528571 s with naive per-call SCE, and **5.838771 s** with resident-state
-  `sce_fast` (`25.31 ms` ReRAM restore + Keccak check on `live_fast.sh`).
+  records SW2 confirmation, retrieval and boot recovery (`live-sw2.sig`), and
+  the 2026-12-15 `live_fast.sh` single-process SW2 run (`live-sw2-fast.sig`)
+  adds continuous single-process `ttyACM0 -> ttyACM1` retrieval (`0.104 s`
+  reconnect-to-verified) plus immediate post-sign `V` counter/journal agreement
+  (`25.92 ms`). Both 5,646-byte signatures verify for `a0..c3` and fail for 36
+  zero bytes. The separate public-vector `signF` benchmark measured 427.608172 s
+  in software, 11.528571 s with naive per-call SCE, and **5.838771 s** with
+  resident-state `sce_fast` (`25.31 ms` pre-sign / `25.92 ms` post-sign ReRAM
+  restore + Keccak check on `live_fast.sh`).
 - **Trust boundary:** the public message is not a transaction integration
-  test. The capture did not measure continuous end-to-end latency or an
-  exact counter delta. It does not establish endurance or power-cut safety.
+  test. Read-only `V` confirms counter/journal equality rather than printing the
+  raw numerical counter value, and physical runs do not establish 340,000-cycle
+  endurance or power-cut safety.
 
 ## First actions
 

@@ -327,3 +327,49 @@ assert sphincs.verify(pk, message, sig) and not sphincs.verify(pk, bytes(36), si
 print('PASS live-sw2.sig', sha256(sig).hexdigest())
 PY
 ```
+
+## Single-process `live-fast` physical SW2 confirmation, signature retrieval, and post-sign `V` audit (2026-12-15)
+
+`live-sw2-fast.sig` (`5,646` bytes, SHA-256
+`c4695ca32e892dea01f77d1535bed0482204c3f65590545935a49e7d98fbca85`, byte-for-byte
+identical to `live-sw2.sig`) was captured in one continuous host process from the
+installed `live_fast.sh` application (`live.elf`
+`837a03862fcbd1d9703a978273fe83eda96b8b7df09a66e30d1fec4e345f2efe`, `live.bin`
+`b5ff8d1c82625f80a9f274ebe18537b4ba8202d75dac9e3082651f0030f48cb6`, UF2
+`edfffee7ee86f84a85ac6ec2ca7f0bd3a6103dd8b1f13642d1706bf66a9d430e`) on KAX62A
+without reprovisioning.
+
+`boot1` booted `LeanKey PQ Wallet` on `ttyACM0` (USB device `24` after `1.333 s`),
+accepted `D` followed by `a0..c3`, and returned `Y` (`+4.233 s`). After operator
+confirmation (`SW2` press and release), the board air-gapped USB, committed the
+hardware counter and ReRAM journal reservation, executed resident-state `sce_fast`
+`completeProvisionedDemo`, and re-enumerated across Linux CDC renumbering on
+`ttyACM1` (USB device `25`). The same host process automatically reconnected to
+`ttyACM1`, sent `G`, read all `5,646` signature bytes with zero trailing bytes,
+sent `X` to close and reset, and verified the signature against `evm/sphincs.py`
+in **`0.104 s`** from USB reconnect (`513.666 s` continuous `time.monotonic()`
+including human wait time before pressing `SW2`). KAX62A recovered to `boot1` on
+`ttyACM0` (USB device `27`), and an immediate post-sign read-only `V` boot
+(`provision_demo.py`, USB device `28`) completed in **`0.025919 s` (`25.92 ms`)**,
+confirming the retained `37 KB` tree digest and post-increment counter/journal
+agreement before returning to `boot1` (USB device `30`):
+
+```text
+[+   0.000s] Public demo only. Fixed message: a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+boot command sent once
+ttyACM0 LeanKey PQ Wallet USB device 24 after 1.333s
+[+   4.233s] ARMED on ttyACM0 USB device 24. Fixed public demo (a0 through c3). Press and release SW2 on the device.
+KAX62A reconnected on ttyACM1, USB device 25
+[+ 517.899s] PASS evm/sphincs.py: 5646 bytes, SHA256 c4695ca32e892dea01f77d1535bed0482204c3f65590545935a49e7d98fbca85 (matches EXPECTED=True)
+[+ 517.899s] Post-Y to verified elapsed: 513.666s (reconnect-to-verified: 0.104s)
+[+ 521.924s] Post-SW2 boot1 enumerated on ttyACM0 USB device 27
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+boot command sent once
+ttyACM0 LeanKey PQ Wallet USB device 28 after 1.309s
+V started
+56 after 0.025919s
+PASS pinned public key, digest and journal agreement 44912ee3d24337b15f6a4a72f5a7660a52498f47d487be44cb276ae40de787f98b48a2d3
+ttyACM0 Baochip-1x USB device 30 after 3.952s
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+```
