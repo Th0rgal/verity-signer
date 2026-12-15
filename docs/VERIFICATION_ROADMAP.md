@@ -8,6 +8,57 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
 (`03556b2c` event 436 and `581882fc` event 4619) covered `be35201` and
 `49b7d36` chi and parity, not theta, full `RvfiDii` or installed firmware.
 
+### 2026-12-15: unified C-enabled Sail RV32IMAC refinement, continuous 24-round randomizer Keccak-256, and fast-SCE equivalence
+
+- Compiler `276c54c` (PR #264 `276c54c1e0768f3ad75548c9d7e18c5feb4dd4ff` on `main` `32bb904` following PR #258 / #261; mirrored at `2c54daf` on `proof/rv32-buffer-protection`) and signer `55411f6` (PR #4 `55411f678828cf130237302612e5cee7056c45d3`)
+  establish unified single-machine C-enabled Sail RV32IMAC refinement (`SignerConfig`,
+  `SignerUnified`, `SignerStep`, `SignerMapped`, `SignerDecode`, `SignerFetch`,
+  `SignerWindow`, [Spec Card](../../lean-native/SPEC_CARDS/RV32_SAIL_UNIFIED.md)).
+  `Bare.toSysConfig` derives `DataMem.SysConfig` directly from fetch `Bare.RegionConfig`
+  (`toSysConfig_coherent`), eliminating separate fetch/data CSR snapshots across
+  `signerCaptureConfig` and `signerSealedConfig`. `check_rv32_sail_words.sh --full-fetch`
+  verified `Kernel.isDefEq` against full generated `LeanRV32D.Fetch` on word ELF
+  `bd4ee2c59c155af5a905c07d8b6bf4a34bdbcbd4c3fb6f0dd26bd72536c9cc1a`. Negative controls
+  refute mutated instruction slices (`rejectMutatedSailCode`), out-of-range PCs
+  (`rejectOutOfRangeSignerPC`), and unauthorized stores to the post-capture read-only
+  snapshot `[0x60000, 0x61000)` (`rejectReadOnlySnapshotStore`) and RX code window
+  `[0x10000, 0x20000)` (`rejectRxCodeStore`) on `Bare.toSysConfig`.
+- Compiler `e9267e6`, `5b8ec50`, `d1c9ed9` (merged to `main` via #261 `32bb904`) add symbolic byte-packing (`RV32BytePath`,
+  `RV32ByteValue`), `.rodata` mapped permissions (`RV32MappedPermissions`), and
+  constructive degree-2 GF(2) ANF symbolic RV32IMAC evaluation (`RV32Anf` through
+  `RV32SymEval`; `1,604` pure-kernel + `16` LRAT theorems in `AxiomAudit.lean`,
+  `{propext, Quot.sound}` only, `lean-native lint` PASS). Signer `6a44e52`, `fc9b298`,
+  `abf267b`, `670f1ab`, `9bbcf9a`, `55411f6` prove all 17 Keccak absorption lanes
+  (`permuteCallRun`, 74 ELF mutants rejected), the 24-round `l_LeanKey_Fast_permute`
+  (`0x1003a..0x10ec2` + `.rodata` `0x1a59c..0x1a650`, `1,244` instruction boundaries, `494,488` steps against
+  `Keccak.keccakF1600`, `.text` and `.rodata` mutants rejected), 18-byte post-permute
+  squeeze (`squeezeRandomizerRun`, `902` steps, 13 ELF mutants rejected, 5-reservation
+  Unicorn E2E replay PASS), and unconditional continuous `randomizerKeccakE2ERun` plus
+  its unified Sail lift `randomizerKeccakE2ERun_sail` (`0x10010 -> 0x15ef0`,
+  `steps + 495,390` steps on combined ELF `d9c679a7834ed470f403f1a3d94a9a56f99af5a6af3b9f4328d28ded7b8b21ad`,
+  with `CodeBacked` preservation and `e2eCodeSlicesWitness`). Initial `RomBacked`
+  backing of `.rodata`, platform PMP/PMA boot programming, and remaining `signF`
+  WOTS+/FORS/Merkle/verifyFullF/sealReply compiled slices in the combined ELF remain open.
+- Signer `a627a31`, `3d2958d`, `9bbcf9a` add the isolated offline fast-SCE candidate
+  (`plugins/bao1x/hal/sce_fast.c`, `sce_fast_resident.c`, `sce_fast_internal.h`) and
+  constructive equivalence proof (`verification/FastSceEquiv.lean`, registered in
+  `scripts/axiom_audit.py` across `670` declarations within `{propext, Quot.sound}`).
+  Boot KAT patches `[9, 15)` and `[15, 16)` discharge retention across all 50 `MSG`
+  words (`bootCheck_sound`, `bootCheck_sound_nonvacuous`); `counterSearch_all_steps`
+  covers all 32 `HOUT[0..7]` bytes; stack-buffered `HOUT` reads check `sce_idle()`
+  before writing `arena`, wipe destination slices on any fault, and latch `sce_fail()`
+  on invalid arguments (`test_sce_fast.py` `5/5` PASS, `0` heap, `.su = 432 <= 512` B,
+  `sign.elf` `4b0913e08579e5c6fe957a3bbc22b67fa30f010ec5dcf12851d4f48d3f773e38`). On
+  the full 82,164-permutation `signF` vector (`00..1f`, `a0..c3`), `bench_sce_fast.py`
+  verifies exact `software.sig` (`94123052...`) parity + 64 KB wipe while cutting
+  emulated RV32 instructions from `1,256,594,661` to `19,382,023` (`64.83x`) and
+  combined `MSG`+`HOUT` MMIO payload from `32,865,600` B to `5,313,184` B (`6.19x`).
+  Physical board timing remains at the 11.528571 s baseline pending explicit hardware
+  benchmark authorization.
+- Independent read-only dual-family review ([quorum receipt](../receipts/quorum/wave-sail-keccak-sce-quorum.md)):
+  Gemini 4 Carbon (`eaeb8e64-61d0-429f-aa89-b76cf3eb6a72`) and MiniMax-M4 (`1a6344fe-9208-4135-b04d-9d42519973f2`) audited `276c54c1e0768f3ad75548c9d7e18c5feb4dd4ff`
+  and `55411f678828cf130237302612e5cee7056c45d3`, confirming all six Round 1 findings (`[F1]` through `[F6]`) closed.
+
 ### 2026-12-14: register kernels and signer evidence
 
 - Compiler `068ab62` (`Bare.refineRun`) connects covered local permission-checked runs to

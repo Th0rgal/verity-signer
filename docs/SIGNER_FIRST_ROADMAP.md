@@ -20,12 +20,27 @@ mission board synchronized. Preserve earlier evidence rather than rewriting
 it to describe a newer binary. Do not start a standalone SHA-256 project.
 Keep existing regression tests and SHA-256 artifact digests.
 
-Priority update, 2026-12-14: lead with reusable local-to-Sail refinement.
-Run the linked Keccak and offline SCE tracks in parallel. Require each
-new instruction family to identify its generated semantic counterpart.
-`refineListed` now bridges loaded base-word prefixes with C enabled;
-the next gaps are compressed instructions, memory effects and the combined
-image's address map. Do not count local-only paths as Sail coverage.
+Priority update, 2026-12-15: `lean-native` `276c54c` (PR #264, following PR #258 / #261) and signer
+`55411f6` (PR #4) unify C-enabled Sail RV32IMAC fetch and Bare data memory
+under one hardware configuration (`Bare.toSysConfig` across `signerCaptureConfig`
+and `signerSealedConfig`), covering 20 RV32C forms (17 base compressed forms
+plus `C.LWSP`, `C.SWSP` and `.rodata` `C.LW`), base 32-bit ALU/shifts/branches/jumps,
+RV32M `MUL`/`MULHU`, and byte/word loads and stores (`check_rv32_sail_words.sh --full-fetch` PASS against
+full `LeanRV32D.Fetch`). Upstream constructive degree-2 GF(2) ANF symbolic
+execution (`RV32Anf`, `RV32SymEval`, `RV32MappedPermissions`) and downstream
+signer proofs now cover all 17 Keccak absorption lanes, the full 24-round
+`l_LeanKey_Fast_permute` (`494,488` steps), 18-byte randomizer squeeze (`902`
+steps), and continuous `randomizerKeccakE2ERun_sail` (`0x10010 -> 0x15ef0`,
+`steps + 495,390` steps on `chain.elf` `d9c679a7...`). In parallel, the
+isolated offline fast-SCE resident-state candidate (`plugins/bao1x/hal/sce_fast*`
+and `verification/FastSceEquiv.lean`) proves 50-word `MSG` retention and 32-byte
+`counterSearch` equivalence, enforces fail-closed fault zeroization (`0` heap,
+`432 B <= 512 B` static stack, exact `software.sig` `94123052...` parity), and
+reduced emulated `signF` RV32 instructions by `64.83x` (`1,256,594,661 ->
+19,382,023`) and combined SCE MMIO payload traffic by `6.19x` (`32.87 MB ->
+5.31 MB`), ready for an authorized board benchmark. Dual-family read-only review
+(Gemini 4 Carbon + MiniMax-M4, [quorum receipt](../receipts/quorum/wave-sail-keccak-sce-quorum.md))
+verified the exact heads.
 
 ## Human Spec Card
 

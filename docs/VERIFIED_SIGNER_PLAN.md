@@ -22,6 +22,25 @@ claiming the combined image. For WOTS, compare the resident candidate to
 full restaging under an explicit retention contract, then check hardware
 ownership, failure cleanup and cycle accounting before adoption.
 
+2026-12-15 integration: `lean-native` `276c54c` (PR #264, following PR #258 / #261) and signer
+`55411f6` (PR #4) complete unified single-configuration C-enabled Sail
+RV32IMAC refinement (`Bare.toSysConfig` over `signerCaptureConfig` and
+`signerSealedConfig`, including 20 RV32C forms with `.rodata` `C.LW`, RV32M
+`MUL`/`MULHU`, base control flow, Bare data memory, and `--full-fetch`
+`LeanRV32D.Fetch` parity),
+constructive degree-2 GF(2) ANF validation of the 24-round linked
+`l_LeanKey_Fast_permute` (`1,244` instruction boundaries, `494,488` steps), continuous end-to-end randomizer
+Keccak-256 execution and Sail lift (`randomizerKeccakE2ERun` and
+`randomizerKeccakE2ERun_sail`, `0x10010 -> 0x15ef0`, `steps + 495,390` steps),
+and the offline fast-SCE resident-state candidate (`64.83x` RV32 instruction
+reduction, `6.19x` MMIO payload reduction, `FastSceEquiv.lean` 50-word/32-byte
+equivalence, fail-closed fault zeroization, `0` heap, `432 B` max stack frame).
+Replay with `bash ../lean-native/scripts/check_rv32_sail_unified.sh "$RV32D_MODEL" -- python3 -B scripts/check_signer_sail.py /path/to/chain.elf`,
+`python3 -B scripts/check_randomizer_keccak_e2e.py /path/to/chain.elf`, and
+`bash plugins/bao1x/offline/sce_fast_probe.sh && python3 -B plugins/bao1x/offline/test_sce_fast.py -v`.
+See the [quorum receipt](../receipts/quorum/wave-sail-keccak-sce-quorum.md) for
+the exact-head Gemini 4 Carbon + MiniMax-M4 review ledger.
+
 2026-12-14 integration: use `lean-native` `be35201` and signer `53e0a70`
 for the composed register-only Keccak replay in the verification ledger.
 Cross-word theta now checks. Next connect loads, stores and loop state to
