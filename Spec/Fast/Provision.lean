@@ -55,6 +55,113 @@ theorem provisionDigest_spec (s : Buf) :
   simpa only [digestAt, LeanKey.keccak256, UInt32.reduceToNat,
     List.take_of_length_le (Nat.le_of_eq (LeanKey.Spec.digestBytes_length _))] using hashed
 
+private theorem copyLoop_before (s : Buf) (src dst len index : UInt32) (pos : Nat)
+    (before : pos < dst.toNat) (fits : dst.toNat + len.toNat ≤ arena) :
+    at_ (copyLoop s src dst len index) pos = at_ s pos := by
+  rw [copyLoop]
+  split
+  · rename_i more
+    have small := UInt32.lt_iff_toNat_lt.mp more
+    unfold arena at fits
+    have write : (dst + index).toNat = dst.toNat + index.toNat := by rw [UInt32.toNat_add]; omega
+    rw [copyLoop_before _ _ _ _ _ pos before fits, store_at _ _ _ (by unfold arena; omega),
+      ite_eq_right (by omega)]
+  · rfl
+termination_by len.toNat - index.toNat
+decreasing_by apply put_dec; assumption
+
+private theorem path_before (s : Buf) (base width leaf dst height level : UInt32) (pos : Nat)
+    (before : pos < dst.toNat) (notFlag : pos ≠ 646)
+    (fits : dst.toNat + 18 * (height.toNat - level.toNat) ≤ arena) :
+    at_ (pathF s base width leaf dst height level) pos = at_ s pos := by
+  rw [pathF]
+  split
+  · rename_i more
+    have small := UInt32.lt_iff_toNat_lt.mp more
+    have := height.toNat_lt
+    unfold arena at fits
+    have next : (dst + 18).toNat = dst.toNat + 18 := by rw [UInt32.toNat_add]; simp; omega
+    have inc : (level + 1).toNat = level.toNat + 1 := by rw [UInt32.toNat_add]; simp; omega
+    rw [path_before _ _ _ _ _ _ _ pos (by omega) notFlag (by unfold arena; omega), copy]
+    split
+    · exact copyLoop_before _ _ _ _ _ _ before (by unfold arena; simp; omega)
+    · simp [store_at _ 646 _ (by decide), Ne.symm notFlag]
+  · rfl
+termination_by height.toNat - level.toNat
+decreasing_by apply put_dec; assumption
+
+theorem lower_public (s : Buf) (layer index dst : UInt32) (low : 23000 ≤ dst.toNat)
+    (high : dst.toNat + 742 ≤ 28648) (clean : at_ s 646 = 0)
+    (success : at_ (lowerF s layer index dst) 646 = 0) (pos : Nat) (left : 400 ≤ pos) (right : pos < 536) :
+    at_ (lowerF s layer index dst) pos = at_ s pos := by
+  let tree := index >>> 5
+  let leaf := index &&& 31
+  let signed := wotsSignF s layer tree leaf dst
+  have step : lowerF s layer index dst =
+      if at_ signed 646 ≠ 0 then signed else rebuild signed layer tree leaf dst := by
+    simp only [lowerF, flag_read]; rfl
+  rw [step] at success ⊢
+  split at success
+  · contradiction
+  · rename_i ok
+    have clear := Decidable.not_not.mp ok
+    rw [ite_eq_right ok, rebuild]
+    have off : (dst + 652).toNat = dst.toNat + 652 := by rw [UInt32.toNat_add]; simp; omega
+    rw [path_before _ _ _ _ _ _ _ pos (by omega) (by omega) (by unfold arena; simp [off]; omega)]
+    have frame := (tree_spec signed layer tree 4096 32 5 (by decide) (by decide) (by decide)).2.2
+    rw [frame pos left (.inl (by omega)) (.inl (by omega)) (.inl (by simp; omega))]
+    exact (wots_sign_spec s layer tree leaf dst clean (by omega) (by unfold arena; omega)).2 clear
+      pos left (.inl (by omega)) (.inl (by omega)) (.inl (by omega))
+
+theorem top_public (s : Buf) (leaf : UInt32) (clean : at_ s 646 = 0)
+    (success : at_ (topLayer s leaf) 646 = 0) (pos : Nat) (left : 400 ≤ pos) (right : pos < 536) :
+    at_ (topLayer s leaf) pos = at_ s pos := by
+  simp only [topLayer, flag_read] at success ⊢
+  split at success
+  · contradiction
+  · rename_i ok
+    rw [ite_eq_right ok, finishTop, (copy_spec _ 3900 28502 144 (by decide) (by decide) (by decide)).frame
+      pos (.inl (by simp; omega)), path_before _ _ _ _ _ _ _ pos (by simp; omega) (by omega) (by decide)]
+    exact (wots_sign_spec s 2 0 leaf 27670 clean (by decide) (by decide)).2 (Decidable.not_not.mp ok)
+      pos left (.inl (by omega)) (.inl (by omega)) (.inl (by simp; omega))
+
+theorem signProvisioned_public (request : Buf) (success : at_ (signProvisionedF request) 646 = 0)
+    (pos : Nat) (left : 400 ≤ pos) (right : pos < 536) :
+    at_ (signProvisionedF request) pos = at_ request pos := by
+  let ready := store request 646 0
+  let mid := randomizerF ready
+  let index := indexF mid
+  let opened := forsSignF mid (index >>> 5) (index &&& 31)
+  let first := lowerF opened 0 index 26186
+  let second := lowerF first 1 (index >>> 5) 26928
+  have step : signProvisionedF request =
+      if at_ mid 646 ≠ 0 then mid else if at_ first 646 ≠ 0 then first else
+        if at_ second 646 ≠ 0 then second else topLayer second (index >>> 10) := by
+    simp only [signProvisionedF, sign_step, continueSign, allLayers, lastTwo, flag_read]; rfl
+  rw [step] at success ⊢
+  split at success
+  · rename_i failed; exact (failed success).elim
+  rename_i midOk
+  split at success
+  · rename_i failed; exact (failed success).elim
+  rename_i firstOk
+  split at success
+  · rename_i failed; exact (failed success).elim
+  rename_i secondOk
+  have openedOk : at_ opened 646 = 0 :=
+    ((fors_sign_spec mid (index >>> 5) (index &&& 31)).2 646 (by decide) (by decide) (by decide) (by decide) (by decide)).trans
+      (Decidable.not_not.mp midOk)
+  rw [ite_eq_right midOk, ite_eq_right firstOk, ite_eq_right secondOk,
+    top_public second (index >>> 10) (Decidable.not_not.mp secondOk) success pos left right]
+  exact (lower_public first 1 (index >>> 5) 26928 (by decide) (by decide) (Decidable.not_not.mp firstOk)
+    (Decidable.not_not.mp secondOk) pos left right).trans <|
+    (lower_public opened 0 index 26186 (by decide) (by decide) openedOk (Decidable.not_not.mp firstOk)
+      pos left right).trans <|
+    ((fors_sign_spec mid (index >>> 5) (index &&& 31)).2 pos left (.inl (by omega)) (.inl (by omega)) (.inl (by omega))
+      (.inl (by omega))).trans <|
+    (randomizer_frame ready pos left (.inl right) (by omega) (.inl (by omega)) (.inl (by omega))).trans
+      (by simp [ready, store_at request 646 0 (by decide), show 646 ≠ pos by omega])
+
 namespace Journal
 
 theorem completeProvisioned_spec (s : Buf) (length pressed : UInt32) (before after : Slots)

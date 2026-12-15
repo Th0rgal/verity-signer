@@ -2,6 +2,7 @@ import verification.UpstreamKeygen
 import verification.UpstreamSign
 import verification.UpstreamVerify
 import verification.Arena
+import Spec.Fast.FixedRelease
 
 set_option autoImplicit false
 
@@ -13,6 +14,18 @@ variable (oracle : QueryImpl RandomPermutationOracles Id)
     (forward : ∀ state, oracle (.inr (.forward state)) = leanSphincs.Keccak.keccakF1600 state)
 
 include forward
+
+open _root_.Spec.Fast.Journal in
+theorem checked_sign_upstream (request : Buf) (scratch : PublicBuf) (length pressed : UInt32)
+    (before after : Slots) (seed : Bytes) (layout : KeyLayout request (LeanKey.keygen seed 10).2) :
+    signedBytes (completeCheckedF request scratch length pressed before.1 before.2 after.1 after.2) =
+      if enters request length pressed before after then
+        simulateQ oracle (do
+          let keys ← leanSphincs.Spec.keygen seed 10
+          leanSphincs.Spec.sign keys.2 (bytesAt request 500 36))
+      else none := by
+  rw [completeChecked_exact request scratch length pressed before after seed layout,
+    simulateQ_bind, id_bind, simulate_keygen oracle forward, simulate_sign oracle forward]
 
 theorem public_key_upstream (arena : Buf) :
     bytesAt (keygenF arena) 432 18 ++ bytesAt (keygenF arena) 482 18 =
@@ -67,6 +80,7 @@ theorem entire_arena (input : Buf) (length pressed : UInt32) (before after : Slo
 end LeanKey.Upstream
 
 #print axioms LeanKey.Upstream.keyed_sign_upstream
+#print axioms LeanKey.Upstream.checked_sign_upstream
 #print axioms LeanKey.Upstream.public_key_upstream
 #print axioms LeanKey.Upstream.dispatch_upstream
 #print axioms LeanKey.Upstream.release_upstream

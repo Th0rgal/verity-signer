@@ -1,0 +1,232 @@
+theorem chiInitRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+    (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} {m : Machine} {s : Buf}
+    {r : UInt32} (hpc : m.cpu.pc = 0x10c0a) (hbr : BaseRegsInv m.cpu)
+    (hsf : StackFrameInv caller m.data (some r)) (har : ArenaMatchesBuf m.data s) :
+    ∃ m', mappedRun fetch rom permuteLayout.writable permuteLayout.writable 6 m = some m' ∧
+      m'.cpu.pc = 0x10c18 ∧ ChiRegsInv 0 m'.cpu ∧ StackFrameInv caller m'.data (some r) ∧
+      ArenaMatchesBuf m'.data s := by
+  have hchk := validChiInit; unfold checkChiInit at hchk
+  obtain ⟨st1, hscan, hok⟩ := split_optCheck hchk; clear hchk
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hok
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hpc1, hr2⟩, hr11⟩, hr12⟩, hr15⟩, hr16⟩, hr20⟩, hr22⟩, hr23⟩, hr29⟩, hr31⟩, hst⟩, har1⟩ := hok
+  have hmat0 : chiInitState.Matches permuteLayout (bufEnv s) (mkSav caller m) m := by
+    have hm := mk_sym_matches caller m s har hsf
+      (fun reg => match reg with
+        | 2 => .const 0x2fe90 | 20 => .const 0x40000
+        | 22 => .const 0x40000 | 23 => .const 0xcccccccd
+        | _ => .saved (200 + reg))
+      ?_ (.saved 104) (by unfold SymWord.eval mkSav; simp)
+    · simpa only [chiInitState, hpc] using hm
+    · intro reg; by_cases hz : reg = 0
+      · subst hz; simp [State.read, SymWord.eval]
+      · simp only [hz, ite_false, Tree.get_ofFn 5 _ reg.val reg.isLt]
+        by_cases h2 : reg.val = 2; · rw [h2]; exact (show m.cpu.read reg = m.cpu.read 2 from congrArg m.cpu.read (Fin.ext h2)).trans hbr.1
+        by_cases h20 : reg.val = 20; · rw [h20]; exact (show m.cpu.read reg = m.cpu.read 20 from congrArg m.cpu.read (Fin.ext h20)).trans hbr.2.1
+        by_cases h22 : reg.val = 22; · rw [h22]; exact (show m.cpu.read reg = m.cpu.read 22 from congrArg m.cpu.read (Fin.ext h22)).trans hbr.2.2.1
+        by_cases h23 : reg.val = 23; · rw [h23]; exact (show m.cpu.read reg = m.cpu.read 23 from congrArg m.cpu.read (Fin.ext h23)).trans hbr.2.2.2
+        have hdef : (match reg.val with
+            | 2 => SymWord.const 0x2fe90
+            | 20 => .const 0x40000
+            | 22 => .const 0x40000
+            | 23 => .const 0xcccccccd
+            | _ => .saved (200 + reg.val)) = .saved (200 + reg.val) := by
+          split <;> first | omega | rfl
+        rw [hdef]; exact (mkSav_reg caller m s reg).symm
+  obtain ⟨m', hrun, hmat1⟩ := loaded_scanSym validPermuteLayout hcode hrom hmat0 hscan
+  refine ⟨m', hrun, by rw [hmat1.pcEq, hpc1],
+          ⟨⟨by rw [hmat1.regsEq 2, hr2]; rfl, by rw [hmat1.regsEq 20, hr20]; rfl,
+            by rw [hmat1.regsEq 22, hr22]; rfl, by rw [hmat1.regsEq 23, hr23]; rfl⟩,
+           by rw [hmat1.regsEq 11, hr11]; rfl, by rw [hmat1.regsEq 12, hr12]; rfl,
+           by rw [hmat1.regsEq 15, hr15]; rfl, by rw [hmat1.regsEq 16, hr16]; rfl,
+           by rw [hmat1.regsEq 29, hr29]; rfl, by rw [hmat1.regsEq 31, hr31]; rfl⟩,
+          stack_preserved_of_check hmat1 rfl hst (fun v hv => by cases hv; unfold SymWord.eval mkSav; simp only [show ¬(104 < 32) by decide, show 104 < 160 by decide, dite_false, ite_true]; exact hsf.2.2 r rfl),
+          fun p hp => by
+            have ha := List.all_eq_true.mp har1 p (List.mem_range.mpr hp); simp only [decide_eq_true_eq] at ha
+            have hme := hmat1.arenaEq p hp; simp only [permuteLayout] at hme
+            rw [hme, ha, chiInitState, symArena, Tree.get_ofFn 9 _ p (by omega), ite_eq_left hp, symByte_var_eval_buf s p (by unfold arena; omega)]⟩
+
+theorem chiLaneRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+    (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} {m : Machine} {s : Buf}
+    {r : UInt32} {i : Nat} (hi : i < 25) (hpc : m.cpu.pc = 0x10c18) (hregs : ChiRegsInv i m.cpu)
+    (hsf : StackFrameInv caller m.data (some r)) (har : ArenaMatchesBuf m.data s) :
+    ∃ m', mappedRun fetch rom permuteLayout.writable permuteLayout.writable 106 m = some m' ∧
+      m'.cpu.pc = (if i < 24 then 0x10c18 else 0x10d60) ∧
+      (if i < 24 then ChiRegsInv (i + 1) m'.cpu else BaseRegsInv m'.cpu) ∧
+      StackFrameInv caller m'.data (some r) ∧
+      ArenaMatchesBuf m'.data (st s (UInt32.ofNat i)
+        (ld s (25 + UInt32.ofNat i) (by rw [UInt32.lt_iff_toNat_lt]; simp [UInt32.toNat_ofNat', UInt32.toNat_add]; omega) ^^^
+          (~~~ ld s (25 + 5 * (UInt32.ofNat i / 5) + (UInt32.ofNat i + 1) % 5) (nb1_lt _ (by rw [UInt32.lt_iff_toNat_lt]; simp [UInt32.toNat_ofNat']; omega)) &&&
+            ld s (25 + 5 * (UInt32.ofNat i / 5) + (UInt32.ofNat i + 2) % 5) (nb2_lt _ (by rw [UInt32.lt_iff_toNat_lt]; simp [UInt32.toNat_ofNat']; omega))))
+        (by rw [UInt32.lt_iff_toNat_lt]; simp [UInt32.toNat_ofNat']; omega)) := by
+  have hchk := List.all_eq_true.mp validChi i (List.mem_range.mpr hi); unfold checkChiLane at hchk
+  obtain ⟨st1, hscan, hok⟩ := split_optCheck hchk; clear hchk
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hok
+  obtain ⟨⟨⟨⟨⟨⟨⟨hpc1, hr2⟩, hr20⟩, hr22⟩, hr23⟩, hnext⟩, hst⟩, har1⟩ := hok
+  have hmat0 : (chiEntryState i).Matches permuteLayout (bufEnv s) (mkSav caller m) m := by
+    have hm := mk_sym_matches caller m s har hsf
+      (fun reg => match reg with
+        | 2 => .const 0x2fe90 | 11 => .const (UInt32.ofNat i)
+        | 12 => .const (0x40003 + UInt32.ofNat (8 * i)) | 15 => .const (0x400cf + UInt32.ofNat (8 * i))
+        | 16 => .const (UInt32.ofNat (2 + i)) | 20 => .const 0x40000
+        | 22 => .const 0x40000 | 23 => .const 0xcccccccd
+        | 29 => .const (UInt32.ofNat (1 + i)) | 31 => .const 25
+        | _ => .saved (200 + reg))
+      ?_ (.saved 104) (by unfold SymWord.eval mkSav; simp)
+    · simpa only [chiEntryState, hpc] using hm
+    · intro reg; by_cases hz : reg = 0
+      · subst hz; simp [State.read, SymWord.eval]
+      · simp only [hz, ite_false, Tree.get_ofFn 5 _ reg.val reg.isLt]
+        by_cases h2 : reg.val = 2; · rw [h2]; exact (show m.cpu.read reg = m.cpu.read 2 from congrArg m.cpu.read (Fin.ext h2)).trans hregs.1.1
+        by_cases h11 : reg.val = 11; · rw [h11]; exact (show m.cpu.read reg = m.cpu.read 11 from congrArg m.cpu.read (Fin.ext h11)).trans hregs.2.1
+        by_cases h12 : reg.val = 12; · rw [h12]; exact (show m.cpu.read reg = m.cpu.read 12 from congrArg m.cpu.read (Fin.ext h12)).trans hregs.2.2.1
+        by_cases h15 : reg.val = 15; · rw [h15]; exact (show m.cpu.read reg = m.cpu.read 15 from congrArg m.cpu.read (Fin.ext h15)).trans hregs.2.2.2.1
+        by_cases h16 : reg.val = 16; · rw [h16]; exact (show m.cpu.read reg = m.cpu.read 16 from congrArg m.cpu.read (Fin.ext h16)).trans hregs.2.2.2.2.1
+        by_cases h20 : reg.val = 20; · rw [h20]; exact (show m.cpu.read reg = m.cpu.read 20 from congrArg m.cpu.read (Fin.ext h20)).trans hregs.1.2.1
+        by_cases h22 : reg.val = 22; · rw [h22]; exact (show m.cpu.read reg = m.cpu.read 22 from congrArg m.cpu.read (Fin.ext h22)).trans hregs.1.2.2.1
+        by_cases h23 : reg.val = 23; · rw [h23]; exact (show m.cpu.read reg = m.cpu.read 23 from congrArg m.cpu.read (Fin.ext h23)).trans hregs.1.2.2.2
+        by_cases h29 : reg.val = 29; · rw [h29]; exact (show m.cpu.read reg = m.cpu.read 29 from congrArg m.cpu.read (Fin.ext h29)).trans hregs.2.2.2.2.2.1
+        by_cases h31 : reg.val = 31; · rw [h31]; exact (show m.cpu.read reg = m.cpu.read 31 from congrArg m.cpu.read (Fin.ext h31)).trans hregs.2.2.2.2.2.2
+        have hdef : (match reg.val with
+            | 2 => SymWord.const 0x2fe90
+            | 11 => .const (UInt32.ofNat i)
+            | 12 => .const (0x40003 + UInt32.ofNat (8 * i))
+            | 15 => .const (0x400cf + UInt32.ofNat (8 * i))
+            | 16 => .const (UInt32.ofNat (2 + i))
+            | 20 => .const 0x40000
+            | 22 => .const 0x40000
+            | 23 => .const 0xcccccccd
+            | 29 => .const (UInt32.ofNat (1 + i))
+            | 31 => .const 25
+            | _ => .saved (200 + reg.val)) = .saved (200 + reg.val) := by
+          split <;> first | omega | rfl
+        rw [hdef]; exact (mkSav_reg caller m s reg).symm
+  obtain ⟨m', hrun, hmat1⟩ := loaded_scanSym validPermuteLayout hcode hrom hmat0 hscan
+  have hbr' : BaseRegsInv m'.cpu :=
+    ⟨by rw [hmat1.regsEq 2, hr2]; rfl, by rw [hmat1.regsEq 20, hr20]; rfl,
+     by rw [hmat1.regsEq 22, hr22]; rfl, by rw [hmat1.regsEq 23, hr23]; rfl⟩
+  refine ⟨m', hrun, by rw [hmat1.pcEq, hpc1], ?_,
+          stack_preserved_of_check hmat1 rfl hst (fun v hv => by cases hv; unfold SymWord.eval mkSav; simp only [show ¬(104 < 32) by decide, show 104 < 160 by decide, dite_false, ite_true]; exact hsf.2.2 r rfl), ?_⟩
+  · by_cases hlt : i < 24
+    · simp only [hlt, ite_true, Bool.and_eq_true, decide_eq_true_eq] at hnext ⊢
+      obtain ⟨⟨⟨⟨⟨h11, h12⟩, h15⟩, h16⟩, h29⟩, h31⟩ := hnext
+      exact ⟨hbr', by rw [hmat1.regsEq 11, h11]; rfl, by rw [hmat1.regsEq 12, h12]; rfl,
+             by rw [hmat1.regsEq 15, h15]; rfl, by rw [hmat1.regsEq 16, h16]; rfl,
+             by rw [hmat1.regsEq 29, h29]; rfl, by rw [hmat1.regsEq 31, h31]; rfl⟩
+    · simp only [hlt, ite_false]; exact hbr'
+  · intro p hp
+    have ha := List.all_eq_true.mp har1 p (List.mem_range.mpr hp)
+    have hito : (UInt32.ofNat i).toNat = i := by rw [UInt32.toNat_ofNat']; omega
+    have hme := hmat1.arenaEq p hp; simp only [permuteLayout] at hme
+    rw [hme, bufByte_st]; simp only [hito]
+    by_cases hwin : 8 * i ≤ p ∧ p < 8 * i + 8
+    · rw [ite_eq_left hwin] at ha ⊢; rw [of_decide_eq_true ha, chiSpecByte_eval s i (p - 8 * i) hi (by omega)]
+    · rw [ite_eq_right hwin] at ha ⊢
+      rw [of_decide_eq_true ha, chiEntryState, symArena, Tree.get_ofFn 9 _ p (by omega), ite_eq_left hp, symByte_var_eval_buf s p (by unfold arena; omega)]
+
+theorem chiLoopRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+    (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} {r : UInt32} :
+    ∀ (n : Nat), n ≤ 25 → ∀ (m : Machine) (s : Buf),
+      m.cpu.pc = (if n = 0 then 0x10d60 else 0x10c18) →
+      (if n = 0 then BaseRegsInv m.cpu else ChiRegsInv (25 - n) m.cpu) →
+      StackFrameInv caller m.data (some r) → ArenaMatchesBuf m.data s →
+      ∃ m', mappedRun fetch rom permuteLayout.writable permuteLayout.writable (106 * n) m = some m' ∧
+        m'.cpu.pc = 0x10d60 ∧ BaseRegsInv m'.cpu ∧ StackFrameInv caller m'.data (some r) ∧
+        ArenaMatchesBuf m'.data (chiF s (UInt32.ofNat (25 - n)))
+  | 0, _, m, s, hpc, hregs, hsf, har => by
+    simp only [ite_true] at hpc hregs
+    have hchi : chiF s (UInt32.ofNat 25) = s := by unfold chiF; simp
+    exact ⟨m, rfl, hpc, hregs, hsf, by simpa only [Nat.sub_zero, hchi] using har⟩
+  | n + 1, hn, m, s, hpc, hregs, hsf, har => by
+    simp only [Nat.succ_ne_zero, ite_false] at hpc hregs
+    have hi : 25 - (n + 1) < 25 := by omega
+    obtain ⟨m1, hr1, hpc1, hreg1, hsf1, har1⟩ := chiLaneRun hcode hrom hi hpc hregs hsf har
+    have hstep_eq : chiF s (UInt32.ofNat (25 - (n + 1))) =
+        chiF (st s (UInt32.ofNat (25 - (n + 1)))
+              (ld s (25 + UInt32.ofNat (25 - (n + 1))) (by rw [UInt32.lt_iff_toNat_lt]; simp [UInt32.toNat_ofNat', UInt32.toNat_add]; omega) ^^^
+                (~~~ ld s (25 + 5 * (UInt32.ofNat (25 - (n + 1)) / 5) + (UInt32.ofNat (25 - (n + 1)) + 1) % 5) (nb1_lt _ (by rw [UInt32.lt_iff_toNat_lt]; simp [UInt32.toNat_ofNat']; omega)) &&&
+                  ld s (25 + 5 * (UInt32.ofNat (25 - (n + 1)) / 5) + (UInt32.ofNat (25 - (n + 1)) + 2) % 5) (nb2_lt _ (by rw [UInt32.lt_iff_toNat_lt]; simp [UInt32.toNat_ofNat']; omega))))
+              (by rw [UInt32.lt_iff_toNat_lt]; simp [UInt32.toNat_ofNat']; omega))
+             (UInt32.ofNat (25 - n)) := by
+      have hlt : UInt32.ofNat (25 - (n + 1)) < 25 := by rw [UInt32.lt_iff_toNat_lt]; simp [UInt32.toNat_ofNat']; omega
+      have hadd : UInt32.ofNat (25 - (n + 1)) + 1 = UInt32.ofNat (25 - n) := by
+        apply UInt32.toNat_inj.mp; simp [UInt32.toNat_add, UInt32.toNat_ofNat']; omega
+      rw [chiF.eq_1, dite_eq_left hlt]; exact congrArg (chiF _) hadd
+    have hcond_pc : m1.cpu.pc = (if n = 0 then 0x10d60 else 0x10c18) := by
+      by_cases h0 : n = 0
+      · subst h0; simp only [show ¬(25 - 1 < 24) by omega, ite_false] at hpc1; exact hpc1
+      · simp only [show 25 - (n + 1) < 24 by omega, ite_true] at hpc1; simpa [h0] using hpc1
+    have hcond_reg : if n = 0 then BaseRegsInv m1.cpu else ChiRegsInv (25 - n) m1.cpu := by
+      by_cases h0 : n = 0
+      · subst h0; simp only [show ¬(25 - 1 < 24) by omega, ite_false] at hreg1; exact hreg1
+      · simp only [show 25 - (n + 1) < 24 by omega, ite_true, show 25 - (n + 1) + 1 = 25 - n by omega] at hreg1; simpa [h0] using hreg1
+    obtain ⟨m2, hr2, hpc2, hreg2, hsf2, har2⟩ := chiLoopRun hcode hrom n (by omega) m1 _ hcond_pc hcond_reg hsf1 har1
+    refine ⟨m2, ?_, hpc2, hreg2, hsf2, by rw [hstep_eq]; exact har2⟩
+    rw [show 106 * (n + 1) = 106 + 106 * n by omega, mapped_append hr1]; exact hr2
+
+theorem iotaRoundRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+    (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} {m : Machine} {s : Buf}
+    {r : Nat} (hr : r < 24) (hpc : m.cpu.pc = 0x10d60) (hbr : BaseRegsInv m.cpu)
+    (hsf : StackFrameInv caller m.data (some (UInt32.ofNat r))) (har : ArenaMatchesBuf m.data s) :
+    ∃ m', mappedRun fetch rom permuteLayout.writable permuteLayout.writable (iotaSteps r) m = some m' ∧
+      m'.cpu.pc = (if r < 23 then 0x10120 else 0x10e9a) ∧ m'.cpu.read 15 = UInt32.ofNat (r + 1) ∧
+      BaseRegsInv m'.cpu ∧ StackFrameInv caller m'.data none ∧
+      ArenaMatchesBuf m'.data (st s 0 (ld s 0 (by decide) ^^^ rcF (UInt32.ofNat r)) (by decide)) := by
+  have hchk := List.all_eq_true.mp validIota r (List.mem_range.mpr hr); unfold checkIotaRound at hchk
+  obtain ⟨st1, hscan, hok⟩ := split_optCheck hchk; clear hchk
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hok
+  obtain ⟨⟨⟨⟨⟨⟨⟨hpc1, hr2⟩, hr15⟩, hr20⟩, hr22⟩, hr23⟩, hst⟩, har1⟩ := hok
+  have hmat0 : (iotaEntryState r).Matches permuteLayout (bufEnv s) (mkSav caller m) m := by
+    have hm := mk_sym_matches caller m s har hsf
+      (fun reg => match reg with
+        | 2 => .const 0x2fe90 | 20 => .const 0x40000
+        | 22 => .const 0x40000 | 23 => .const 0xcccccccd
+        | _ => .saved (200 + reg))
+      ?_ (.const (UInt32.ofNat r)) (hsf.2.2 _ rfl)
+    · simpa only [iotaEntryState, hpc] using hm
+    · intro reg; by_cases hz : reg = 0
+      · subst hz; simp [State.read, SymWord.eval]
+      · simp only [hz, ite_false, Tree.get_ofFn 5 _ reg.val reg.isLt]
+        by_cases h2 : reg.val = 2; · rw [h2]; exact (show m.cpu.read reg = m.cpu.read 2 from congrArg m.cpu.read (Fin.ext h2)).trans hbr.1
+        by_cases h20 : reg.val = 20; · rw [h20]; exact (show m.cpu.read reg = m.cpu.read 20 from congrArg m.cpu.read (Fin.ext h20)).trans hbr.2.1
+        by_cases h22 : reg.val = 22; · rw [h22]; exact (show m.cpu.read reg = m.cpu.read 22 from congrArg m.cpu.read (Fin.ext h22)).trans hbr.2.2.1
+        by_cases h23 : reg.val = 23; · rw [h23]; exact (show m.cpu.read reg = m.cpu.read 23 from congrArg m.cpu.read (Fin.ext h23)).trans hbr.2.2.2
+        have hdef : (match reg.val with
+            | 2 => SymWord.const 0x2fe90
+            | 20 => .const 0x40000
+            | 22 => .const 0x40000
+            | 23 => .const 0xcccccccd
+            | _ => .saved (200 + reg.val)) = .saved (200 + reg.val) := by
+          split <;> first | omega | rfl
+        rw [hdef]; exact (mkSav_reg caller m s reg).symm
+  obtain ⟨m', hrun, hmat1⟩ := loaded_scanSym validPermuteLayout hcode hrom hmat0 hscan
+  have hsf' := stack_preserved_of_check hmat1 rfl hst (slot4Val := none) (fun _ h => by cases h)
+  refine ⟨m', hrun, by rw [hmat1.pcEq, hpc1], by rw [hmat1.regsEq 15, hr15]; rfl,
+          ⟨by rw [hmat1.regsEq 2, hr2]; rfl, by rw [hmat1.regsEq 20, hr20]; rfl,
+           by rw [hmat1.regsEq 22, hr22]; rfl, by rw [hmat1.regsEq 23, hr23]; rfl⟩, hsf', ?_⟩
+  intro p hp
+  have ha := List.all_eq_true.mp har1 p (List.mem_range.mpr hp)
+  have hme := hmat1.arenaEq p hp; simp only [permuteLayout] at hme
+  rw [hme, bufByte_st]; simp only [UInt32.reduceToNat, Nat.mul_zero, Nat.zero_le, true_and, Nat.zero_add, Nat.sub_zero]
+  by_cases h8 : p < 8
+  · rw [ite_eq_left h8] at ha ⊢; rw [of_decide_eq_true ha, iotaSpecByte_eval s r p h8]
+  · rw [ite_eq_right h8] at ha ⊢
+    rw [of_decide_eq_true ha, iotaEntryState, symArena, Tree.get_ofFn 9 _ p (by omega), ite_eq_left hp, symByte_var_eval_buf s p (by unfold arena; omega)]
+
+theorem oneRoundRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+    (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} {m : Machine} {s : Buf}
+    {r : Nat} (hr : r < 24) (hpc : m.cpu.pc = 0x10120) (hr15 : m.cpu.read 15 = UInt32.ofNat r)
+    (hbr : BaseRegsInv m.cpu) (hsf : StackFrameInv caller m.data none) (har : ArenaMatchesBuf m.data s) :
+    ∃ m', mappedRun fetch rom permuteLayout.writable permuteLayout.writable (roundSteps r) m = some m' ∧
+      m'.cpu.pc = (if r < 23 then 0x10120 else 0x10e9a) ∧ m'.cpu.read 15 = UInt32.ofNat (r + 1) ∧
+      BaseRegsInv m'.cpu ∧ StackFrameInv caller m'.data none ∧
+      ArenaMatchesBuf m'.data (let s1 := chiF (trp s 0) 0; st s1 0 (ld s1 0 (by decide) ^^^ rcF (UInt32.ofNat r)) (by decide)) := by
+  obtain ⟨m1, hr1, hpc1, hreg1, hsf1, har1⟩ := trpInitRun hcode hrom hr hpc hr15 hbr hsf har
+  obtain ⟨m2, hr2, hpc2, hreg2, hsf2, har2⟩ := trpLoopRun hcode hrom 25 (by decide) m1 s hpc1 hreg1 hsf1 har1
+  obtain ⟨m3, hr3, hpc3, hreg3, hsf3, har3⟩ := chiInitRun hcode hrom hpc2 hreg2 hsf2 har2
+  obtain ⟨m4, hr4, hpc4, hreg4, hsf4, har4⟩ := chiLoopRun hcode hrom 25 (by decide) m3 _ hpc3 hreg3 hsf3 har3
+  obtain ⟨m5, hr5, hpc5, hr15', hreg5, hsf5, har5⟩ := iotaRoundRun hcode hrom hr hpc4 hreg4 hsf4 har4
+  refine ⟨m5, ?_, hpc5, hr15', hreg5, hsf5, har5⟩
+  unfold roundSteps
+  rw [show 6 + 17903 + 6 + 2650 + iotaSteps r = 6 + (trpStepsFrom 25 + (6 + (106 * 25 + iotaSteps r))) by rw [trpStepsFrom_25]; omega,
+      mapped_append hr1, mapped_append hr2, mapped_append hr3, mapped_append hr4]
+  exact hr5

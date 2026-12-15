@@ -1,0 +1,240 @@
+open LeanNative RV32Leaf RV32Scalar RV32Memory RV32Buffers RV32RangeGuard
+
+theorem linked_pair {fetch : Fetch} (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
+    {regs : Reg → UInt32} {src dst index len : UInt32} (data : Bytes) {readable writable : Writable}
+    (cursor : RV32ForwardBytes.PairCursor regs 0x40000 src dst index len)
+    (range : RV32ForwardBytes.Range 0x40000 src dst index len 16 readable writable) (more : index < len) :
+    ∃ out, RV32Permissions.run fetch readable writable (11 * (len.toNat - index.toNat))
+      ⟨⟨l_LeanKey_Fast_copyPC + 142, regs⟩, data⟩ = some ⟨⟨l_LeanKey_Fast_copyPC + 182, out⟩,
+        RV32ForwardBytes.forward data 0x40000 src dst index (len.toNat - index.toNat)⟩ ∧
+      RV32ForwardBytes.PairCursor out 0x40000 src dst len len ∧ RV32ForwardBytes.PairFrame regs out := by
+  have body : RV32ForwardBytes.checkPair (image l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
+      (l_LeanKey_Fast_copyPC + 142) 16 = true := by decide +kernel
+  obtain ⟨out, ran, kept⟩ := RV32ForwardBytes.pair_run body cursor data range more
+  exact ⟨out, (RV32Permissions.run_loaded loaded ran).1, kept⟩
+
+theorem linked_pair_failure {fetch : Fetch} (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
+    {regs : Reg → UInt32} {src dst index len : UInt32} (data : Bytes) {readable writable : Writable}
+    (cursor : RV32ForwardBytes.PairCursor regs 0x40000 src dst index len)
+    (srcEnd : src.toNat + len.toNat ≤ 65536) (dstEnd : dst.toNat + len.toNat ≤ 65536) (more : index < len) :
+    RV32Permissions.run fetch readable writable (11 * (len.toNat - index.toNat))
+      ⟨⟨l_LeanKey_Fast_copyPC + 142, regs⟩, data⟩ = none ↔
+    ∃ pos : UInt32, index ≤ pos ∧ pos < len ∧
+      RV32ForwardBytes.PairDenied 0x40000 src dst pos readable writable := by
+  have body : RV32ForwardBytes.checkPair (image l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
+      (l_LeanKey_Fast_copyPC + 142) 16 = true := by decide +kernel
+  exact RV32ForwardBytes.pair_failure (RV32ForwardBytes.checkPair_loaded loaded body)
+    cursor data srcEnd dstEnd more
+
+theorem pair_image : RV32ForwardBytes.checkPairImage l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes
+    0x40000 0x40000 0 16 = true := by decide +kernel
+
+theorem linked_entry_failure {fetch : Fetch} (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
+    {regs : Reg → UInt32} (ptr : regs 10 = 0x40000) (data : Bytes) {readable writable : Writable}
+    (srcEnd : (regs 11).toNat + (regs 13).toNat ≤ 65536)
+    (dstEnd : (regs 12).toNat + (regs 13).toNat ≤ 65536) (more : 0 < regs 13) :
+    RV32Permissions.run fetch readable writable (RV32ForwardBytes.pairFuel (regs 13))
+      ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, data⟩ = none ↔
+      ∃ pos : UInt32, pos < regs 13 ∧ RV32ForwardBytes.PairDenied 0x40000 (regs 11) (regs 12) pos readable writable :=
+  RV32ForwardBytes.loaded_pair_failure pair_image loaded ptr data srcEnd dstEnd more
+
+theorem no_rollback {fetch : Fetch} (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes) :
+    let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 13 then 2 else
+      if reg = 12 then 1 else 0
+    let data : Bytes := fun addr => if addr = 0x40000 then 1 else if addr = 0x40001 then 2 else 3
+    let writable : Writable := fun addr => decide (addr ≠ 0x40002)
+    ∃ final : Machine, RV32Permissions.run fetch (fun _ => true) writable 37
+        ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, data⟩ = some final ∧
+      final.cpu.pc = l_LeanKey_Fast_copyPC + 170 ∧ final.data 0x40001 = 1 ∧ final.data 0x40002 = 3 ∧
+      RV32Permissions.step fetch (fun _ => true) writable final = none := by
+  intro regs data writable
+  have earlier : ∀ pos : UInt32, pos < 1 →
+      true = true ∧ writable (0x40000 + (1 + pos)) = true := by
+    intro pos bound
+    rw [UInt32.lt_iff_toNat_lt, UInt32.toNat_one] at bound
+    have zero : pos = 0 := UInt32.toNat_inj.mp (Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ bound))
+    subst pos
+    exact ⟨rfl, rfl⟩
+  obtain ⟨⟨out, ran, failed⟩, _⟩ := RV32ForwardBytes.loaded_pair_later (readable := fun _ => true)
+    (writable := writable) (stop := 1) (regs := regs) pair_image loaded rfl data
+    (by decide +kernel) (by decide +kernel) (by decide) (by decide +kernel) earlier (.inr rfl)
+  exact ⟨_, ran, rfl, rfl, rfl, failed⟩
+
+theorem checked : checkExits l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes
+    0x40000 0x40000 0 65536 646 1 = true := by decide +kernel
+
+variable {fetch : Fetch} {regs : Reg → UInt32} {data : Bytes} {writable : Writable}
+
+theorem linked_reject (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
+    (buf : Fast.Buf) (initial : Represents data 0x40000 buf.data) (ptr : regs 10 = 0x40000)
+    (invalid : ¬Fits 65536 (regs 11) (regs 12) (regs 13)) (access : writable (0x40000 + 646) = true)
+    (readable : Writable) :
+    ∃ final : Machine, RV32Permissions.run fetch readable writable (steps 65536 (regs 11) (regs 12) (regs 13) + 6)
+      ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, data⟩ = some final ∧ final.cpu.pc = regs 1 &&& 0xfffffffe ∧
+      final.cpu.regs = returned regs 65536 (some 1) ∧ final.data = put data (0x40000 + 646) 1 ∧
+      Represents final.data 0x40000 (Fast.copy buf (regs 11) (regs 12) (regs 13)).data := by
+  refine ⟨_, reject_run checked loaded ptr invalid access readable data, rfl, rfl, rfl, ?_⟩
+  have denied := mt (accepts_iff 65536 (regs 11) (regs 12) (regs 13)).mp invalid
+  unfold RV32RangeGuard.accepts at denied
+  rw [Fast.copy, ite_eq_right denied]
+  exact (RV32ArenaGuard.put_set initial 646 1 (by rw [buf.size_eq]; decide)).1
+
+theorem linked_empty (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
+    (buf : Fast.Buf) (initial : Represents data 0x40000 buf.data) (ptr : regs 10 = 0x40000)
+    (valid : Fits 65536 (regs 11) (regs 12) (regs 13)) (empty : regs 13 = 0) (readable writable : Writable) :
+    ∃ final : Machine, RV32Permissions.run fetch readable writable 11
+      ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, data⟩ = some final ∧ final.cpu.pc = regs 1 &&& 0xfffffffe ∧
+      final.cpu.read 10 = 0x40000 ∧ final.cpu.regs = returned regs 65536 none ∧ final.data = data ∧
+      Represents final.data 0x40000 (Fast.copy buf (regs 11) (regs 12) (regs 13)).data := by
+  refine ⟨_, empty_run checked loaded valid empty readable writable data, rfl, ptr, rfl, rfl, ?_⟩
+  have allowed := (accepts_iff 65536 (regs 11) (regs 12) (regs 13)).mpr valid
+  unfold RV32RangeGuard.accepts at allowed
+  rw [Fast.copy, ite_eq_left allowed, empty, Fast.copyLoop, dite_eq_right (by decide)]
+  exact initial
+
+open RV32ForwardBytes
+
+private theorem exit_frame (regs : Reg → UInt32) (marker : Option UInt8) :
+    CallerFrame regs (returned regs 65536 marker) := by
+  intro reg _ _ notArg _ _ notBuf notLimit _ _
+  by_cases out : reg = 10 <;> simp [RV32RangeGuard.returned, RV32RangeGuard.after, out, notArg, notBuf, notLimit]
+
+theorem linked_all (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
+    (buf : Fast.Buf) (initial : Represents data 0x40000 buf.data) (ptr : regs 10 = 0x40000)
+    (readable writable : Writable)
+    (access : if Fits 65536 (regs 11) (regs 12) (regs 13) then
+        ∀ pos : UInt32, pos < regs 13 → readable (0x40000 + (regs 11 + pos)) = true ∧
+          writable (0x40000 + (regs 12 + pos)) = true
+      else writable (0x40000 + 646) = true) :
+    let valid := Fits 65536 (regs 11) (regs 12) (regs 13)
+    let count := if valid then (if regs 13 = 0 then 11 else pairFuel (regs 13))
+      else steps 65536 (regs 11) (regs 12) (regs 13) + 6
+    ∃ final : Machine, RV32Permissions.run fetch readable writable count
+      ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, data⟩ = some final ∧ final.cpu.pc = regs 1 &&& 0xfffffffe ∧
+      final.cpu.read 10 = 0x40000 ∧ CallerFrame regs final.cpu.regs ∧
+      (RV32CopyRange.CodeBacked fetch writable data → RV32CopyRange.CodeBacked fetch writable final.data) ∧
+      Represents final.data 0x40000 (Fast.copy buf (regs 11) (regs 12) (regs 13)).data ∧
+      final.data = if valid then forward data 0x40000 (regs 11) (regs 12) 0 (regs 13).toNat
+        else put data (0x40000 + 646) 1 := by
+  dsimp only
+  by_cases valid : Fits 65536 (regs 11) (regs 12) (regs 13)
+  · rw [ite_eq_left valid] at access
+    simp only [ite_eq_left valid]
+    by_cases empty : regs 13 = 0
+    · obtain ⟨out, ran, link, base, frame, same, result⟩ := linked_empty loaded buf initial ptr valid empty readable writable
+      rw [ite_eq_left empty]
+      exact ⟨out, ran, link, base, frame ▸ exit_frame regs none, fun backed => RV32Permissions.code_preserved backed ran,
+        result, by rw [empty, UInt32.toNat_zero, forward, same]⟩
+    have range : Range 0x40000 (regs 11) (regs 12) 0 (regs 13) 16 readable writable :=
+      ⟨valid.1, valid.2, fun pos _ below => access pos below⟩
+    have body : checkPairImage l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes 0x40000 0x40000 0 16 = true := by
+      decide +kernel
+    have more : 0 < regs 13 := by
+      have ne := mt UInt32.toNat_inj.mp empty
+      rw [UInt32.lt_iff_toNat_lt, UInt32.toNat_zero]; rw [UInt32.toNat_zero] at ne; omega
+    obtain ⟨out, ran, link, base, frame, result, memory⟩ := copyKernel.loaded_pair_entry buf body loaded ptr initial
+      buf.size_eq range more
+    have allowed := (accepts_iff 65536 (regs 11) (regs 12) (regs 13)).mpr valid
+    unfold RV32RangeGuard.accepts at allowed
+    rw [ite_eq_right empty, Fast.copy, ite_eq_left allowed]
+    exact ⟨out, ran, link, base, frame, fun backed => RV32Permissions.code_preserved backed ran, result, memory⟩
+  · rw [ite_eq_right valid] at access
+    simp only [ite_eq_right valid]
+    obtain ⟨out, ran, link, frame, memory, result⟩ := linked_reject loaded buf initial ptr valid access readable
+    exact ⟨out, ran, link, by rw [State.read, frame]; exact ptr, frame ▸ exit_frame regs (some 1),
+      fun backed => RV32Permissions.code_preserved backed ran, result, memory⟩
+
+theorem linked_flag (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
+    (buf : Fast.Buf) (initial : Represents data 0x40000 buf.data) (ptr : regs 10 = 0x40000)
+    (readable writable : Writable)
+    (access : if Fits 65536 (regs 11) (regs 12) (regs 13) then
+        ∀ pos : UInt32, pos < regs 13 → readable (0x40000 + (regs 11 + pos)) = true ∧
+          writable (0x40000 + (regs 12 + pos)) = true
+      else writable (0x40000 + 646) = true)
+    (separate : Fits 65536 (regs 11) (regs 12) (regs 13) →
+      (regs 12).toNat + (regs 13).toNat ≤ 646 ∨ 646 < (regs 12).toNat ∨ regs 13 = 0) :
+    let valid := Fits 65536 (regs 11) (regs 12) (regs 13)
+    let count := if valid then (if regs 13 = 0 then 11 else pairFuel (regs 13))
+      else steps 65536 (regs 11) (regs 12) (regs 13) + 6
+    ∃ final : Machine, RV32Permissions.run fetch readable writable count
+      ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, data⟩ = some final ∧
+      final.data (0x40000 + 646) = if valid then data (0x40000 + 646) else 1 := by
+  obtain ⟨out, ran, _, _, _, _, _, memory⟩ := linked_all loaded buf initial ptr readable writable access
+  refine ⟨out, ran, ?_⟩
+  rw [memory]
+  split
+  · rename_i valid
+    have bound : (regs 12).toNat + (regs 13).toNat ≤ 65536 := valid.2
+    apply forward_interval
+    · rw [UInt32.toNat_zero]; omega
+    · simp only [UInt32.reduceToNat]
+      rcases separate valid with before | after | empty
+      · omega
+      · omega
+      · rw [empty, UInt32.toNat_zero]; omega
+  · simp [put]
+
+theorem linked_denied_flag (loaded : Loaded fetch l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes)
+    (ptr : regs 10 = 0x40000) (readable writable : Writable)
+    (valid : Fits 65536 (regs 11) (regs 12) (regs 13)) (more : 0 < regs 13)
+    (separate : (regs 12).toNat + (regs 13).toNat ≤ 646 ∨ 646 < (regs 12).toNat)
+    (failed : RV32Permissions.run fetch readable writable (pairFuel (regs 13))
+      ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, data⟩ = none) :
+    ∃ count final, count < pairFuel (regs 13) ∧ RV32Permissions.run fetch readable writable count
+      ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, data⟩ = some final ∧
+      RV32Permissions.step fetch readable writable final = none ∧
+      final.data (0x40000 + 646) = data (0x40000 + 646) := by
+  obtain ⟨count, final, shorter, ran, stopped, frame⟩ := loaded_pair_failure_frame pair_image loaded
+    ptr data valid.1 valid.2 more failed
+  exact ⟨count, final, shorter, ran, stopped, frame 646 separate.symm⟩
+
+theorem flag_alias :
+    let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 12 then 646
+      else if reg = 13 then 1 else 0
+    let code := image l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes
+    let marked := put (fun _ => 0) (0x40000 + 646) 1
+    marked (0x40000 + 646) = 1 ∧
+      (RV32Permissions.run code (fun _ => true) (fun _ => true) (pairFuel 1)
+        ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, marked⟩).map
+        (fun final => (final.cpu.pc, final.data (0x40000 + 646))) = some (0, 0) := by decide +kernel
+
+theorem overlap :
+    let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 12 then 1
+      else if reg = 13 then 3 else 0
+    let code := image l_LeanKey_Fast_copyPC l_LeanKey_Fast_copyBytes
+    (RV32Permissions.run code (fun _ => true) (fun _ => true) (pairFuel 3)
+      ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, fun address => if address = 0x40000 then 42 else 7⟩).map
+      (fun final => (final.cpu.pc, final.data 0x40001, final.data 0x40002, final.data 0x40003)) =
+        some (0, 42, 42, 42) := by decide +kernel
+
+theorem overflow_rejected :
+    let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 11 then 0xffffffff
+      else if reg = 13 then 2 else 0
+    let run := fun bytes => (RV32Permissions.run (image l_LeanKey_Fast_copyPC bytes)
+      (fun _ => false) (fun address => decide (address = 0x40000 + 646)) 9
+      ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, fun _ => 0⟩).map (fun final => final.data (0x40000 + 646))
+    regs 11 + regs 13 ≤ 65536 ∧ ¬Fits 65536 (regs 11) (regs 12) (regs 13) ∧
+      run l_LeanKey_Fast_copyBytes = some 1 ∧ run (l_LeanKey_Fast_copyBytes.modify 69 (· ^^^ 1)) = none := by
+  decide +kernel
+
+def guardPC (src dst len : UInt32) (fuel : Nat) (bytes : List UInt8) : Option UInt32 :=
+  let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 11 then src
+    else if reg = 12 then dst else if reg = 13 then len else 0
+  (RV32Permissions.run (image l_LeanKey_Fast_copyPC bytes) (fun _ => false) (fun _ => false) fuel
+    ⟨⟨l_LeanKey_Fast_copyPC, regs⟩, fun _ => 0⟩).map (fun final => final.cpu.pc)
+
+theorem source_guard_required :
+    let src : UInt32 := 65536
+    let len : UInt32 := 0xffffffff
+    let rejects := fun bytes => guardPC src 0 len 6 bytes = some (l_LeanKey_Fast_copyPC + 54)
+    src ≤ 65536 ∧ src + len ≤ 65536 ∧ ¬Fits 65536 src 0 len ∧
+      rejects l_LeanKey_Fast_copyBytes ∧ ¬rejects (l_LeanKey_Fast_copyBytes.modify 18 (· ^^^ 0xd0)) ∧
+      guardPC src 0 len 6 (l_LeanKey_Fast_copyBytes.modify 18 (· ^^^ 0xd0)) = some (l_LeanKey_Fast_copyPC + 20) := by
+  decide +kernel
+
+theorem destination_guard_required :
+    let rejects := fun bytes => guardPC 0 65536 1 8 bytes = some (l_LeanKey_Fast_copyPC + 54)
+    ¬Fits 65536 0 65536 1 ∧ rejects l_LeanKey_Fast_copyBytes ∧
+      ¬rejects (l_LeanKey_Fast_copyBytes.modify 24 (· ^^^ 0xd0)) ∧
+      guardPC 0 65536 1 8 (l_LeanKey_Fast_copyBytes.modify 24 (· ^^^ 0xd0)) = some (l_LeanKey_Fast_copyPC + 26) := by
+  decide +kernel

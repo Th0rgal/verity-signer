@@ -1,0 +1,349 @@
+open LeanNative LeanNative.RV32Leaf LeanNative.RV32Memory
+
+theorem validEntry : RV32RoleGuard.checkEntry entryPC entryBytes 0x40000 0x60000 targetPC = true := by
+  decide +kernel
+
+theorem checkedRun {fetch : Fetch} (loaded : Loaded fetch entryPC entryBytes)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (readable writable : Writable) :
+    let start : Machine := ⟨⟨entryPC, regs⟩, data⟩
+    let guarded := RV32RoleGuard.after regs 0x40000 0x60000
+    if regs 10 = 0x40000 ∧ regs 11 = 0x60000 then
+      RV32Permissions.run fetch readable writable 13 start =
+        some ⟨⟨targetPC, RV32ShiftTail.after guarded⟩, data⟩
+    else
+      let failed : Machine := ⟨⟨0x10038, guarded⟩, data⟩
+      RV32Permissions.run fetch readable writable (if regs 10 = 0x40000 then 6 else 3) start = some failed ∧
+        RV32Permissions.step fetch readable writable failed = none :=
+  RV32RoleGuard.entry_run validEntry loaded regs data readable writable
+
+theorem entryLoaded : Loaded (RV32Scalar.image entryPC entryBytes) entryPC entryBytes :=
+  RV32Scalar.image_loaded (by decide +kernel)
+
+theorem rejectMutant :
+    [2, 9, 14, 21, 24, 34, 38, 40].all (fun index =>
+      !RV32RoleGuard.checkEntry entryPC (entryBytes.modify index (· ^^^ 1)) 0x40000 0x60000 targetPC) = true := by
+  decide +kernel
+
+open RV32CompressedSave RV32Spill
+
+def slots : List Slot :=
+  [⟨1,124⟩, ⟨8,120⟩, ⟨9,116⟩, ⟨18,112⟩, ⟨19,108⟩, ⟨20,104⟩, ⟨21,100⟩,
+   ⟨22,96⟩, ⟨23,92⟩, ⟨24,88⟩, ⟨25,84⟩, ⟨26,80⟩, ⟨27,76⟩]
+
+theorem validFrame : validate targetPC prologueBytes 128 slots = true := by decide +kernel
+
+def frameRegs (regs : Reg → UInt32) :=
+  allocate (RV32ShiftTail.after (RV32RoleGuard.after regs 0x40000 0x60000)) 128
+
+theorem frameRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (regs : Reg → UInt32) (data : RV32Memory.Bytes)
+    (readable writable : Writable) (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (room : 128 ≤ (regs 2).toNat) (aligned : (regs 2).toNat % 16 = 0)
+    (access : Permits writable (regs 2 - 128) slots) :
+    let updated := frameRegs regs
+    let saved := slots.foldl (save updated) data
+    RV32Permissions.run fetch readable writable 27 ⟨⟨entryPC, regs⟩, data⟩ =
+      some ⟨⟨0x156aa, updated⟩, saved⟩ ∧
+    (updated 2).toNat + 128 = (regs 2).toNat ∧ (updated 2).toNat % 16 = 0 ∧
+    (∀ addr : UInt32, addr.toNat < (updated 2).toNat ∨ (regs 2).toNat ≤ addr.toNat →
+      saved addr = data addr) ∧
+    ∀ slot ∈ slots, RV32Word.load saved (updated 2 + slot.offset) = regs slot.src := by
+  have ran := checkedRun entry regs data readable writable
+  rw [ite_eq_left roles] at ran
+  obtain ⟨base, align, stores⟩ := RV32CompressedSave.checked_run validFrame body
+    (RV32ShiftTail.after (RV32RoleGuard.after regs 0x40000 0x60000)) data readable writable room aligned access
+  change (frameRegs regs 2).toNat + 128 = (regs 2).toNat at base
+  obtain ⟨outside, reload⟩ := checked_frame validFrame (frameRegs regs) data
+    (by rw [base]; exact Nat.le_of_lt (regs 2).toNat_lt)
+  refine ⟨?_, base, align, ?_, ?_⟩
+  · rw [show 27 = 13 + 14 by rfl, RV32Permissions.run_append ran]
+    exact stores
+  · rw [base] at outside
+    exact outside
+  · intro slot member
+    rw [reload slot member]
+    simp only [slots, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
+def mapped : Fetch := fun addr =>
+  if addr < 0x10000 ∨ 0x19558 ≤ addr then none
+  else if 0x157d8 ≤ addr ∧ addr < 0x158d4 then RV32Scalar.image 0x157d8 contextBytes addr
+  else if 0x158d4 ≤ addr ∧ addr < 0x15a80 then RV32Scalar.image 0x158d4 stagingBytes addr
+  else if 0x15a80 ≤ addr ∧ addr < 0x15c48 then RV32Scalar.image 0x15a80 payloadBytes addr
+  else if 0x15c48 ≤ addr ∧ addr < 0x15c54 then RV32Scalar.image 0x15c48 clearCallBytes addr
+  else if 0x15c54 ≤ addr ∧ addr < 0x15dd0 then RV32Scalar.image 0x15c54 absorbBytes addr
+  else if addr < entryPC then RV32Scalar.image 0x10000 decGuardBytes addr
+  else if addr < targetPC then RV32Scalar.image entryPC entryBytes addr
+  else if addr < 0x156aa then RV32Scalar.image targetPC prologueBytes addr
+  else if addr < 0x156d0 then RV32Scalar.image 0x156aa pairBytes addr
+  else if addr < 0x156dc then RV32Scalar.image 0x156d0 decCallBytes addr
+  else if addr < 0x156ec then RV32Scalar.image 0x156dc fillCallBytes addr
+  else if addr < 0x156fe then RV32Scalar.image 0x156ec finishBytes addr
+  else if addr < 0x1571c then RV32Scalar.image 0x156fe restoreBytes addr
+  else if addr < 0x1573c then RV32Scalar.image 0x1571c guardBytes addr
+  else if addr < 0x1574a then RV32Scalar.image 0x1573c initBytes addr
+  else if addr < 0x15768 then RV32Scalar.image 0x1574a loopBytes addr
+  else if addr < 0x15784 then RV32Scalar.image 0x15768 updateBytes addr
+  else if addr < 0x1579e then RV32Scalar.image 0x15784 gatherInitBytes addr
+  else if addr < 0x157b2 then RV32Scalar.image 0x1579e gatherCopyBytes addr
+  else if addr < 0x157d8 then RV32Scalar.image 0x157b2 gatherSelectBytes addr
+  else if addr < 0x19530 then none
+  else if addr < 0x1954c then RV32Scalar.image 0x19530 fillGuardBytes addr
+  else RV32Scalar.image 0x1954c fillLoopBytes addr
+
+def stackOnly : Writable := fun addr => decide (0x2ff80 ≤ addr ∧ addr < 0x30000)
+
+private theorem contextLoaded : Loaded mapped 0x157d8 contextBytes := by
+  apply RV32Scalar.loaded_iff_bytes.mpr
+  intro index byte found
+  have limit := (List.getElem?_eq_some_iff.mp found).1
+  rw [show contextBytes.length = 252 by decide +kernel] at limit
+  let loc := (0x157d8 : UInt32) + UInt32.ofNat index
+  have value : loc.toNat = 88024 + index := by
+    unfold loc
+    rw [UInt32.toNat_add, UInt32.toNat_ofNat']
+    change (88024 + index % 4294967296) % 4294967296 = 88024 + index
+    omega
+  have low : ¬(loc < 0x10000 ∨ 0x19558 ≤ loc) := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; omega
+  have range : 0x157d8 ≤ loc ∧ loc < 0x158d4 := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; constructor <;> omega
+  change mapped loc = _
+  rw [mapped, ite_eq_right low, ite_eq_left range]
+  exact RV32Scalar.loaded_iff_bytes.mp (RV32Scalar.image_loaded (by decide +kernel)) index byte found
+
+private theorem stagingLoaded : Loaded mapped 0x158d4 stagingBytes := by
+  apply RV32Scalar.loaded_iff_bytes.mpr
+  intro index byte found
+  have limit := (List.getElem?_eq_some_iff.mp found).1
+  rw [show stagingBytes.length = 428 by decide +kernel] at limit
+  let loc := (0x158d4 : UInt32) + UInt32.ofNat index
+  have value : loc.toNat = 88276 + index := by
+    unfold loc
+    rw [UInt32.toNat_add, UInt32.toNat_ofNat']
+    change (88276 + index % 4294967296) % 4294967296 = 88276 + index
+    omega
+  have low : ¬(loc < 0x10000 ∨ 0x19558 ≤ loc) := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; omega
+  have pastContext : ¬(0x157d8 ≤ loc ∧ loc < 0x158d4) := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; omega
+  have range : 0x158d4 ≤ loc ∧ loc < 0x15a80 := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; constructor <;> omega
+  change mapped loc = _
+  rw [mapped, ite_eq_right low, ite_eq_right pastContext, ite_eq_left range]
+  exact RV32Scalar.loaded_iff_bytes.mp (RV32Scalar.image_loaded (by decide +kernel)) index byte found
+
+private theorem payloadLoaded : Loaded mapped 0x15a80 payloadBytes := by
+  apply RV32Scalar.loaded_iff_bytes.mpr
+  intro index byte found
+  have limit := (List.getElem?_eq_some_iff.mp found).1
+  rw [show payloadBytes.length = 456 by decide +kernel] at limit
+  let loc := (0x15a80 : UInt32) + UInt32.ofNat index
+  have value : loc.toNat = 88704 + index := by
+    unfold loc
+    rw [UInt32.toNat_add, UInt32.toNat_ofNat']
+    change (88704 + index % 4294967296) % 4294967296 = 88704 + index
+    omega
+  have low : ¬(loc < 0x10000 ∨ 0x19558 ≤ loc) := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; omega
+  have pastContext : ¬(0x157d8 ≤ loc ∧ loc < 0x158d4) := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; omega
+  have pastStaging : ¬(0x158d4 ≤ loc ∧ loc < 0x15a80) := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; omega
+  have range : 0x15a80 ≤ loc ∧ loc < 0x15c48 := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; constructor <;> omega
+  change mapped loc = _
+  rw [mapped, ite_eq_right low, ite_eq_right pastContext, ite_eq_right pastStaging, ite_eq_left range]
+  exact RV32Scalar.loaded_iff_bytes.mp (RV32Scalar.image_loaded (by decide +kernel)) index byte found
+
+private theorem absorbLoaded : Loaded mapped 0x15c54 absorbBytes := by
+  apply RV32Scalar.loaded_iff_bytes.mpr
+  intro index byte found
+  have limit := (List.getElem?_eq_some_iff.mp found).1
+  rw [show absorbBytes.length = 380 by decide +kernel] at limit
+  let loc := (0x15c54 : UInt32) + UInt32.ofNat index
+  have value : loc.toNat = 89172 + index := by
+    unfold loc
+    rw [UInt32.toNat_add, UInt32.toNat_ofNat']
+    change (89172 + index % 4294967296) % 4294967296 = 89172 + index
+    omega
+  have low : ¬(loc < 0x10000 ∨ 0x19558 ≤ loc) := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; omega
+  have pastContext : ¬(0x157d8 ≤ loc ∧ loc < 0x158d4) := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; omega
+  have pastStaging : ¬(0x158d4 ≤ loc ∧ loc < 0x15a80) := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; omega
+  have range : 0x15c54 ≤ loc ∧ loc < 0x15dd0 := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; constructor <;> omega
+  have past : ¬(0x15a80 ≤ loc ∧ loc < 0x15c48) ∧ ¬(0x15c48 ≤ loc ∧ loc < 0x15c54) := by
+    simp only [UInt32.lt_iff_toNat_lt, UInt32.le_iff_toNat_le, UInt32.reduceToNat, value]; constructor <;> omega
+  change mapped loc = _
+  rw [mapped, ite_eq_right low, ite_eq_right pastContext, ite_eq_right pastStaging,
+    ite_eq_right past.1, ite_eq_right past.2, ite_eq_left range]
+  exact RV32Scalar.loaded_iff_bytes.mp (RV32Scalar.image_loaded (by decide +kernel)) index byte found
+
+theorem frameWitness : Loaded mapped entryPC entryBytes ∧ Loaded mapped targetPC prologueBytes ∧
+    Loaded mapped 0x156aa pairBytes ∧ Loaded mapped 0x1571c guardBytes ∧
+    Loaded mapped 0x1573c initBytes ∧ Loaded mapped 0x1574a loopBytes ∧
+    Loaded mapped 0x15768 updateBytes ∧ Loaded mapped 0x15784 gatherInitBytes ∧
+    Loaded mapped 0x1579e gatherCopyBytes ∧ Loaded mapped 0x157b2 gatherSelectBytes ∧
+    Loaded mapped 0x10000 decGuardBytes ∧ Loaded mapped 0x156d0 decCallBytes ∧
+    Loaded mapped 0x156dc fillCallBytes ∧ Loaded mapped 0x19530 fillGuardBytes ∧
+    Loaded mapped 0x1954c fillLoopBytes ∧ Loaded mapped 0x156ec finishBytes ∧
+    Loaded mapped 0x156fe restoreBytes ∧ Loaded mapped 0x157d8 contextBytes ∧
+    Loaded mapped 0x158d4 stagingBytes ∧ Loaded mapped 0x15a80 payloadBytes ∧
+    Loaded mapped 0x15c48 clearCallBytes ∧ Loaded mapped 0x15c54 absorbBytes ∧
+    Permits stackOnly (0x30000 - 128) slots := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, contextLoaded,
+    stagingLoaded, payloadLoaded, ?_, absorbLoaded, List.all_eq_true.mp (by decide +kernel)⟩ <;>
+    simp only [entryBytes, prologueBytes, pairBytes, guardBytes, initBytes, loopBytes, updateBytes,
+      gatherInitBytes, gatherCopyBytes, gatherSelectBytes, decGuardBytes, decCallBytes,
+      fillCallBytes, fillGuardBytes, fillLoopBytes, finishBytes, restoreBytes, clearCallBytes, Loaded] <;>
+      decide +kernel
+
+theorem rejectFrame :
+    [0, 2, 3, 26].all (fun index => !validate targetPC (prologueBytes.modify index (· ^^^ 4)) 128 slots) = true ∧
+    validate targetPC (prologueBytes.take 26) 128 slots = false := by decide +kernel
+
+open Fast.Journal
+
+theorem validJournal : RV32BoundedPair.check 0x156aa pairBytes standardLimit 0x1571c = true := by
+  decide +kernel
+
+theorem journalRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (pair : Loaded fetch 0x156aa pairBytes)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (readable writable : Writable)
+    (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (room : 128 ≤ (regs 2).toNat) (aligned : (regs 2).toNat % 16 = 0)
+    (access : Permits writable (regs 2 - 128) slots) :
+    let updated := frameRegs regs
+    let saved := slots.foldl (save updated) data
+    let steps := 27 + RV32BoundedPair.fuel standardLimit (regs 14) (regs 15)
+    RV32Permissions.run fetch readable writable steps ⟨⟨entryPC, regs⟩, data⟩ =
+      some ⟨⟨if coherent (regs 14) (regs 15) then 0x1571c else 0x156d0,
+        RV32BoundedPair.after updated standardLimit⟩, saved⟩ := by
+  have ran := (frameRun entry body regs data readable writable roles room aligned access).1
+  dsimp only
+  rw [RV32Permissions.run_append ran]
+  exact RV32BoundedPair.checked_run validJournal pair (frameRegs regs)
+    (slots.foldl (save (frameRegs regs)) data) readable writable
+
+theorem rejectJournal :
+    [5, 9, 14, 20, 24, 27, 32, 35].all (fun index =>
+      !RV32BoundedPair.check 0x156aa (pairBytes.modify index (· ^^^ 1)) standardLimit 0x1571c) = true := by
+  decide +kernel
+
+theorem journalRefusal {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (pair : Loaded fetch 0x156aa pairBytes)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (readable writable : Writable)
+    (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (room : 128 ≤ (regs 2).toNat) (aligned : (regs 2).toNat % 16 = 0)
+    (access : Permits writable (regs 2 - 128) slots) (final : Machine)
+    (ran : RV32Permissions.run fetch readable writable
+      (27 + RV32BoundedPair.fuel standardLimit (regs 14) (regs 15)) ⟨⟨entryPC, regs⟩, data⟩ = some final)
+    (rejected : final.cpu.pc = 0x156d0) (request : Fast.Buf) (scratch : Fast.PublicBuf) :
+    let output := Fast.completeCheckedF request scratch (regs 12) (regs 13) (regs 14) (regs 15) (regs 16) (regs 17)
+    Spec.Fast.signedBytes output = none ∧ Spec.Fast.at_ output 646 = 1 ∧ Fast.replySize output = 0 ∧
+      ∀ pos, pos < Fast.arena → Spec.Fast.at_ output pos = if pos = 646 then 1 else 0 := by
+  rw [journalRun entry body pair regs data readable writable roles room aligned access] at ran
+  cases Option.some.inj ran
+  apply Spec.Fast.Journal.completeChecked_denied request scratch (regs 12) (regs 13)
+    (regs 14, regs 15) (regs 16, regs 17)
+  cases ok : coherent (regs 14) (regs 15) with
+  | false => simp [Spec.Fast.Journal.enters, Fast.prepareDemo, ok]
+  | true => simp [ok] at rejected
+
+theorem validGuard : RV32MaxGuard.check 0x1571c guardBytes 36 1 standardLimit 0x156d0 = true := by
+  decide +kernel
+
+def pairRegs (regs : Reg → UInt32) := RV32BoundedPair.after (frameRegs regs) standardLimit
+
+def guardSteps (regs : Reg → UInt32) :=
+  27 + RV32BoundedPair.fuel standardLimit (regs 14) (regs 15) +
+    if coherent (regs 14) (regs 15) then
+      RV32MaxGuard.selectFuel (pairRegs regs) + RV32MaxGuard.guardFuel (pairRegs regs) 36 1
+    else 0
+
+def guardPC (regs : Reg → UInt32) : UInt32 :=
+  if coherent (regs 14) (regs 15) then
+    if regs 12 = 36 ∧ regs 13 = 1 ∧ recover (regs 14) (regs 15) < standardLimit then 0x1573c else 0x156d0
+  else 0x156d0
+
+def guardRegs (regs : Reg → UInt32) :=
+  if coherent (regs 14) (regs 15) then RV32MaxGuard.after (pairRegs regs) 36 1 standardLimit
+  else pairRegs regs
+
+theorem guardRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (pair : Loaded fetch 0x156aa pairBytes)
+    (guard : Loaded fetch 0x1571c guardBytes)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (readable writable : Writable)
+    (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (room : 128 ≤ (regs 2).toNat) (aligned : (regs 2).toNat % 16 = 0)
+    (access : Permits writable (regs 2 - 128) slots) :
+    RV32Permissions.run fetch readable writable (guardSteps regs) ⟨⟨entryPC, regs⟩, data⟩ =
+      some ⟨⟨guardPC regs, guardRegs regs⟩, slots.foldl (save (frameRegs regs)) data⟩ := by
+  have ran := journalRun entry body pair regs data readable writable roles room aligned access
+  unfold guardSteps guardPC guardRegs
+  rw [RV32Permissions.run_append ran]
+  cases ok : coherent (regs 14) (regs 15) with
+  | false => rfl
+  | true =>
+    exact RV32MaxGuard.checked_run validGuard guard (pairRegs regs)
+      (slots.foldl (save (frameRegs regs)) data) readable writable
+
+theorem guardTicket (regs : Reg → UInt32) (request : Fast.Buf) :
+    Fast.prepareDemo request (regs 12) (regs 13) (regs 14) (regs 15) =
+      if guardPC regs = 0x1573c then
+        if Fast.matchesDemo request 0 then guardRegs regs 16 + 1 else 0
+      else 0 := by
+  unfold Fast.prepareDemo guardPC guardRegs
+  split
+  · unfold Fast.demoTicket standardLimit
+    split <;> rfl
+  · rfl
+
+theorem admissionResult {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (pair : Loaded fetch 0x156aa pairBytes)
+    (guard : Loaded fetch 0x1571c guardBytes)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (readable writable : Writable)
+    (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (room : 128 ≤ (regs 2).toNat) (aligned : (regs 2).toNat % 16 = 0)
+    (access : Permits writable (regs 2 - 128) slots) (request : Fast.Buf) (scratch : Fast.PublicBuf) :
+    ∃ final, RV32Permissions.run fetch readable writable (guardSteps regs) ⟨⟨entryPC, regs⟩, data⟩ = some final ∧
+      (if final.cpu.pc = 0x1573c then
+        final.cpu.regs 16 = recover (regs 14) (regs 15) ∧ final.cpu.regs 16 < standardLimit ∧
+        regs 12 = 36 ∧ regs 13 = 1 ∧ coherent (regs 14) (regs 15) = true
+      else
+        let output := Fast.completeCheckedF request scratch (regs 12) (regs 13) (regs 14) (regs 15) (regs 16) (regs 17)
+        final.cpu.pc = 0x156d0 ∧ Spec.Fast.signedBytes output = none ∧ Spec.Fast.at_ output 646 = 1 ∧
+        Fast.replySize output = 0 ∧ ∀ pos, pos < Fast.arena → Spec.Fast.at_ output pos = if pos = 646 then 1 else 0) := by
+  refine ⟨_, guardRun entry body pair guard regs data readable writable roles room aligned access, ?_⟩
+  dsimp only
+  split
+  · rename_i passed
+    unfold guardPC at passed
+    split at passed
+    · rename_i ok
+      split at passed
+      · rename_i ready
+        rw [guardRegs, ite_eq_left ok]
+        exact ⟨rfl, ready.2.2, ready.1, ready.2.1, ok⟩
+      · contradiction
+    · contradiction
+  · rename_i denied
+    refine ⟨?_, Spec.Fast.Journal.completeChecked_denied request scratch (regs 12) (regs 13)
+      (regs 14, regs 15) (regs 16, regs 17) ?_⟩
+    · unfold guardPC at denied ⊢
+      split at denied <;> rename_i ok
+      · rw [ite_eq_left ok]
+        split at denied
+        · contradiction
+        · rename_i failed
+          rw [ite_eq_right failed]
+      · rw [ite_eq_right ok]
+    · simp [Spec.Fast.Journal.enters, guardTicket, denied]
+
+theorem rejectGuard :
+    [0, 3, 6, 10, 13, 16, 19, 23, 26, 29].all (fun index =>
+      !RV32MaxGuard.check 0x1571c (guardBytes.modify index (· ^^^ 4)) 36 1 standardLimit 0x156d0) = true := by
+  decide +kernel

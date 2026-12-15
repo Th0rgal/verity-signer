@@ -1,0 +1,252 @@
+private theorem base_mat (caller : Reg → UInt32) (m : RV32Memory.Machine) (s : Fast.Buf)
+    {slot4Val : Option UInt32} (hbr : BaseRegsInv m.cpu) (hsf : StackFrameInv caller m.data slot4Val)
+    (har : ArenaMatchesBuf m.data s) (slot4 : RV32Anf.SymWord)
+    (hs4 : RV32Word.load m.data (0x2fe90 + UInt32.ofNat (4 * 4)) = slot4.eval (bufEnv s) (mkSav caller m)) :
+    ({ pc := m.cpu.pc,
+       regs := RV32Anf.Tree.ofFn 5 fun reg =>
+         (match reg with | 2 => .const 0x2fe90 | 20 => .const 0x40000 | 22 => .const 0x40000 | 23 => .const 0xcccccccd | _ => .saved (200 + reg)),
+       stack := symStack slot4, arena := symArena } : RV32Anf.SymState).Matches permuteLayout (bufEnv s) (mkSav caller m) m := by
+  refine mk_sym_matches caller m s har hsf _ (fun reg => ?_) slot4 hs4
+  by_cases hz : reg = 0
+  · subst hz; simp [RV32Leaf.State.read, RV32Anf.SymWord.eval]
+  · simp only [hz, ite_false, RV32Anf.Tree.get_ofFn 5 _ reg.val reg.isLt]
+    by_cases h2 : reg.val = 2; · rw [h2]; exact (congrArg m.cpu.read (Fin.ext h2)).trans hbr.1
+    by_cases h20 : reg.val = 20; · rw [h20]; exact (congrArg m.cpu.read (Fin.ext h20)).trans hbr.2.1
+    by_cases h22 : reg.val = 22; · rw [h22]; exact (congrArg m.cpu.read (Fin.ext h22)).trans hbr.2.2.1
+    by_cases h23 : reg.val = 23; · rw [h23]; exact (congrArg m.cpu.read (Fin.ext h23)).trans hbr.2.2.2
+    have hdef : (match reg.val with
+      | 2 => RV32Anf.SymWord.const 0x2fe90 | 20 => .const 0x40000 | 22 => .const 0x40000 | 23 => .const 0xcccccccd
+      | _ => .saved (200 + reg.val)) = .saved (200 + reg.val) := by split <;> first | omega | rfl
+    rw [hdef]; exact (mkSav_reg caller m s reg).symm
+
+private theorem oneRound_cov {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+    (hrom : Loaded rom 0x1a59c permuteRomBytes)
+    (hromProt : ∀ a, rom a ≠ none → permuteLayout.writable a = false)
+    {caller : Reg → UInt32} {m : RV32Memory.Machine} {s : Fast.Buf} {r : Nat}
+    (hr : r < 24) (hpc : m.cpu.pc = 0x10120) (hr15 : m.cpu.read 15 = UInt32.ofNat r)
+    (hbr : BaseRegsInv m.cpu) (hsf : StackFrameInv caller m.data none) (har : ArenaMatchesBuf m.data s) :
+    ∀ k, k < roundSteps r → ∀ mid,
+      RV32Permissions.mappedRun fetch rom permuteLayout.writable permuteLayout.writable k m = some mid →
+      CoveredAt 0x5fff#32 fetch mid.cpu.pc := by
+  obtain ⟨m1, hr1, hpc1, hreg1, hsf1, har1⟩ := trpInitRun hcode hrom hr hpc hr15 hbr hsf har
+  obtain ⟨m2, hr2, hpc2, hreg2, hsf2, har2⟩ := trpLoopRun hcode hrom 25 (by decide) m1 s hpc1 hreg1 hsf1 har1
+  obtain ⟨m3, hr3, hpc3, hreg3, hsf3, har3⟩ := chiInitRun hcode hrom hpc2 hreg2 hsf2 har2
+  obtain ⟨m4, hr4, hpc4, hreg4, hsf4, har4⟩ := chiLoopRun hcode hrom 25 (by decide) m3 _ hpc3 hreg3 hsf3 har3
+  have hm0 : (trpInitState r).Matches permuteLayout (bufEnv s) (mkSav caller m) m := by
+    have hm := mk_sym_matches caller m s har hsf
+      (fun reg => match reg with
+        | 2 => .const 0x2fe90 | 15 => .const (UInt32.ofNat r)
+        | 20 => .const 0x40000 | 22 => .const 0x40000 | 23 => .const 0xcccccccd | _ => .saved (200 + reg))
+      (fun reg => by
+        by_cases hz : reg = 0
+        · subst hz; simp [RV32Leaf.State.read, RV32Anf.SymWord.eval]
+        · simp only [hz, ite_false, RV32Anf.Tree.get_ofFn 5 _ reg.val reg.isLt]
+          by_cases h2 : reg.val = 2; · rw [h2]; exact (congrArg m.cpu.read (Fin.ext h2)).trans hbr.1
+          by_cases h15 : reg.val = 15; · rw [h15]; exact (congrArg m.cpu.read (Fin.ext h15)).trans hr15
+          by_cases h20 : reg.val = 20; · rw [h20]; exact (congrArg m.cpu.read (Fin.ext h20)).trans hbr.2.1
+          by_cases h22 : reg.val = 22; · rw [h22]; exact (congrArg m.cpu.read (Fin.ext h22)).trans hbr.2.2.1
+          by_cases h23 : reg.val = 23; · rw [h23]; exact (congrArg m.cpu.read (Fin.ext h23)).trans hbr.2.2.2
+          have hdef : (match reg.val with
+            | 2 => RV32Anf.SymWord.const 0x2fe90 | 15 => .const (UInt32.ofNat r)
+            | 20 => .const 0x40000 | 22 => .const 0x40000 | 23 => .const 0xcccccccd
+            | _ => .saved (200 + reg.val)) = .saved (200 + reg.val) := by split <;> first | omega | rfl
+          rw [hdef]; exact (mkSav_reg caller m s reg).symm)
+      (.saved 104) (by unfold RV32Anf.SymWord.eval mkSav; simp)
+    rw [hpc] at hm; exact hm
+  let s2 := Fast.trp s (UInt32.ofNat (25 - 25))
+  let s4 := Fast.chiF s2 (UInt32.ofNat (25 - 25))
+  have hm2 : chiInitState.Matches permuteLayout (bufEnv s2) (mkSav caller m2) m2 := by
+    have hm := base_mat caller m2 s2 hreg2 hsf2 har2 (.saved 104) (by unfold RV32Anf.SymWord.eval mkSav; simp)
+    rw [hpc2] at hm; exact hm
+  have hm4 : (iotaEntryState r).Matches permuteLayout (bufEnv s4) (mkSav caller m4) m4 := by
+    have hm := base_mat caller m4 s4 hreg4 hsf4 har4 (.const (UInt32.ofNat r)) (hsf4.2.2 _ rfl)
+    rw [hpc4] at hm; exact hm
+  unfold roundSteps
+  rw [show 6 + 17903 + 6 + 2650 + iotaSteps r = 6 + (trpStepsFrom 25 + (6 + (106 * 25 + iotaSteps r))) by
+    rw [trpStepsFrom_25]; omega]
+  exact covered_append hr1 (scan_cov hcode hrom hromProt hm0 (SignerSail.all_mem scanTrpInitPCs r (List.mem_range.mpr hr)))
+    (covered_append hr2 (trpLoop_cov hcode hrom hromProt 25 (by decide) m1 s hpc1 hreg1 hsf1 har1)
+      (covered_append hr3 (scan_cov hcode hrom hromProt hm2 scanChiInitPCs)
+        (covered_append hr4 (chiLoop_cov hcode hrom hromProt 25 (by decide) m3 _ hpc3 hreg3 hsf3 har3)
+          (scan_cov hcode hrom hromProt hm4 (SignerSail.all_mem scanIotaPCs r (List.mem_range.mpr hr))))))
+
+private theorem roundsLoop_cov {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+    (hrom : Loaded rom 0x1a59c permuteRomBytes)
+    (hromProt : ∀ a, rom a ≠ none → permuteLayout.writable a = false) {caller : Reg → UInt32} :
+    ∀ (n : Nat), n ≤ 24 → ∀ (m : RV32Memory.Machine) (s : Fast.Buf),
+      m.cpu.pc = (if n = 0 then 0x10e9a else 0x10120) →
+      m.cpu.read 15 = UInt32.ofNat (24 - n) →
+      BaseRegsInv m.cpu → StackFrameInv caller m.data none → ArenaMatchesBuf m.data s →
+      ∀ k, k < roundsStepsFrom n → ∀ mid,
+        RV32Permissions.mappedRun fetch rom permuteLayout.writable permuteLayout.writable k m = some mid →
+        CoveredAt 0x5fff#32 fetch mid.cpu.pc
+  | 0, _, _, _, _, _, _, _, _ => fun k hk _ _ => absurd hk (Nat.not_lt_zero k)
+  | n + 1, hn, m, s, hpc, hr15, hbr, hsf, har => by
+    simp only [Nat.succ_ne_zero, ite_false] at hpc
+    have hrlt : 24 - (n + 1) < 24 := by omega
+    obtain ⟨m1, hr1, hpc1, hr15', hbr1, hsf1, har1⟩ := oneRoundRun hcode hrom hrlt hpc hr15 hbr hsf har
+    have hpc' : m1.cpu.pc = (if n = 0 then 0x10e9a else 0x10120) := by
+      by_cases h0 : n = 0
+      · subst h0; simpa only [show ¬(24 - 1 < 23) by omega, ite_false, ite_true] using hpc1
+      · simp only [show 24 - (n + 1) < 23 by omega, ite_true] at hpc1; simpa [h0] using hpc1
+    have hr15'' : m1.cpu.read 15 = UInt32.ofNat (24 - n) := by
+      rw [hr15', show 24 - (n + 1) + 1 = 24 - n by omega]
+    exact covered_append hr1 (oneRound_cov hcode hrom hromProt hrlt hpc hr15 hbr hsf har)
+      (roundsLoop_cov hcode hrom hromProt n (by omega) m1 _ hpc' hr15'' hbr1 hsf1 har1)
+
+private theorem permuteRun_covered {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+    (hrom : Loaded rom 0x1a59c permuteRomBytes)
+    (hromProt : ∀ a, rom a ≠ none → permuteLayout.writable a = false)
+    {caller : Reg → UInt32} {data : RV32Memory.Bytes} (s : Fast.Buf)
+    (hsp : caller 2 = 0x2ff80) (ha0 : caller 10 = 0x40000) (har : ArenaMatchesBuf data s) :
+    ∀ k, k < 494488 → ∀ mid,
+      RV32Permissions.mappedRun fetch rom permuteLayout.writable permuteLayout.writable k ⟨⟨0x1003a, caller⟩, data⟩ = some mid →
+      CoveredAt 0x5fff#32 fetch mid.cpu.pc := by
+  let m0 : RV32Memory.Machine := ⟨⟨0x1003a, caller⟩, data⟩
+  obtain ⟨m1, hr1, hpc1, hr15, hbr1, hsf1, har1⟩ := prologueRun hcode hrom hsp ha0 har
+  obtain ⟨m2, hr2, hpc2, hbr2, hsf2, har2⟩ := roundsLoopRun hcode hrom 24 (by decide) m1 s hpc1 hr15 hbr1 hsf1 har1
+  have hmat0 : prologueEntryState.Matches permuteLayout (bufEnv s) (mkSav caller m0) m0 := by
+    refine ⟨RV32Anf.Tree.full_ofFn 5 (fun reg => (match reg with
+        | 0 => RV32Anf.SymWord.const 0 | 2 => RV32Anf.SymWord.const 0x2ff80 | 10 => RV32Anf.SymWord.const 0x40000
+        | _ => RV32Anf.SymWord.saved reg)),
+      RV32Anf.Tree.full_ofFn 6 (fun slot => RV32Anf.SymWord.saved (100 + slot)),
+      symArena_full, rfl, ?_, ?_, ?_⟩
+    · intro reg; by_cases hz : reg = 0
+      · subst hz; simp [RV32Leaf.State.read, RV32Anf.SymState.readReg, RV32Anf.SymWord.eval]
+      · simp only [RV32Leaf.State.read, hz, ↓reduceIte, RV32Anf.SymState.readReg, prologueEntryState, RV32Anf.Tree.get_ofFn 5 _ reg.val reg.isLt]
+        by_cases h0 : reg.val = 0; · exact False.elim (hz (Fin.ext h0))
+        by_cases h2 : reg.val = 2; · rw [h2]; exact (congrArg caller (Fin.ext h2)).trans hsp
+        by_cases h10 : reg.val = 10; · rw [h10]; exact (congrArg caller (Fin.ext h10)).trans ha0
+        split <;> first | omega | (unfold RV32Anf.SymWord.eval mkSav; simp [reg.isLt, m0])
+    · intro slot hslt; simp only [permuteLayout] at hslt ⊢
+      rw [prologueEntryState, RV32Anf.Tree.get_ofFn 6 _ slot (by omega)]
+      unfold RV32Anf.SymWord.eval mkSav; simp [show ¬(100 + slot < 32) by omega, show 100 + slot < 160 by omega, m0]
+    · intro p hp; simp only [permuteLayout] at hp ⊢
+      rw [prologueEntryState, symArena, RV32Anf.Tree.get_ofFn 9 _ p (by omega), ite_eq_left hp,
+        symByte_var_eval_buf s p (by unfold Fast.arena; omega)]; exact har p hp
+  let sE := Fast.roundsF s (UInt32.ofNat (24 - 24))
+  have hmatE : epilogueEntryState.Matches permuteLayout (bufEnv sE) (mkSav caller m2) m2 := by
+    have hm := mk_sym_matches caller m2 sE har2 hsf2
+      (fun reg => (match reg with | 2 => .const 0x2fe90 | _ => .saved (200 + reg)))
+      (fun reg => by
+        by_cases hz : reg = 0
+        · subst hz; simp [RV32Leaf.State.read, RV32Anf.SymWord.eval]
+        · simp only [hz, ↓reduceIte, RV32Anf.Tree.get_ofFn 5 _ reg.val reg.isLt]
+          by_cases h2 : reg.val = 2; · rw [h2]; exact (congrArg m2.cpu.read (Fin.ext h2)).trans hbr2.1
+          have hdef : (match reg.val with | 2 => RV32Anf.SymWord.const 0x2fe90 | _ => .saved (200 + reg.val)) = .saved (200 + reg.val) := by
+            split <;> first | omega | rfl
+          rw [hdef]; exact (mkSav_reg caller m2 sE reg).symm)
+      (.saved 104) (by unfold RV32Anf.SymWord.eval mkSav; simp)
+    rw [hpc2] at hm; exact hm
+  have hchkE := validEpilogue; unfold checkEpilogue at hchkE
+  obtain ⟨stE, hscanE, hokE⟩ := split_optCheck hchkE
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hokE
+  obtain ⟨mE, hrunE, hmatE1⟩ := RV32Anf.loaded_scanSym validPermuteLayout hcode hrom hmatE hscanE
+  have hcovE : ∀ k, k < 17 → ∀ mid, RV32Permissions.mappedRun fetch rom permuteLayout.writable permuteLayout.writable k m2 = some mid →
+      CoveredAt 0x5fff#32 fetch mid.cpu.pc :=
+    covered_append (n2 := 1) hrunE (scan_cov hcode hrom hromProt hmatE scanEpiloguePCs) (fun k hk mid hmid => by
+      obtain rfl : k = 0 := by omega
+      cases Option.some.inj hmid; rw [hmatE1.pcEq, hokE.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1]
+      exact okPermutePC_covered hcode 0x10ebe epilogueExitOk)
+  rw [← totalPermuteSteps, Nat.add_assoc]
+  exact covered_append hr1 (scan_cov hcode hrom hromProt hmat0 scanProloguePCs)
+    (covered_append hr2 (roundsLoop_cov hcode hrom hromProt 24 (by decide) m1 s hpc1 hr15 hbr1 hsf1 har1) hcovE)
+
+theorem permuteRun_sail {fetch : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+    (handlers : Bare.Handlers) (hooks : DataMem.BusHooks)
+    (tail : BitVec 32 → SailM LeanRV32D.instruction) (cTail : BitVec 16 → SailM LeanRV32D.instruction)
+    (caller : Reg → UInt32) (data : RV32Memory.Bytes) (s : Fast.Buf)
+    (backed : RomBacked (RV32Scalar.image 0x1a59c permuteRomBytes) data)
+    (hsp : caller 2 = 0x2ff80) (ha0 : caller 10 = 0x40000) (har : ArenaMatchesBuf data s) (pending : UInt32) :
+    ∃ final : RV32Memory.Machine,
+      SignerSealedRetires fetch handlers hooks tail cTail 494488
+        (⟨⟨0x1003a, caller⟩, pending⟩, data) (⟨final.cpu, final.cpu.pc⟩, final.data) ∧
+      SignerCaptureRetires fetch handlers hooks tail cTail 494488
+        (⟨⟨0x1003a, caller⟩, pending⟩, data) (⟨final.cpu, final.cpu.pc⟩, final.data) ∧
+      final.cpu.pc = caller 1 &&& 0xfffffffe ∧ CalleeSavedRestored caller final.cpu.regs ∧
+      ArenaMatchesBuf final.data (Fast.permute s) ∧
+      Spec.Fast.view (Fast.permute s) = Keccak.keccakF1600 (Spec.Fast.view s) ∧
+      (∀ addr, permuteLayout.writable addr = false → final.data addr = data addr) := by
+  have hrom : Loaded (RV32Scalar.image 0x1a59c permuteRomBytes) 0x1a59c permuteRomBytes :=
+    RV32Scalar.image_loaded (by decide +kernel)
+  obtain ⟨final, ran, hpc, hcal, harena, hview, hframe⟩ := permuteRun hcode hrom s hsp ha0 har
+  have hcov := permuteRun_covered hcode hrom permuteRomProt s hsp ha0 har
+  have hpinS : ∀ a, permuteLayout.writable a = true →
+      (0x2f000#64).toNat ≤ a.toNat ∧ a.toNat + 1 ≤ (0x2f000#64).toNat + (0x31000#64).toNat :=
+    fun a h => let ⟨lo, hi⟩ := permuteLayout_in_sealed h; in_sealed_rw_window lo hi
+  have hpinSR : ∀ a, permuteLayout.writable a = true →
+      (0x2f000#64).toNat ≤ a.toNat ∧ a.toNat + 1 ≤ (0x2f000#64).toNat + (0x32000#64).toNat :=
+    fun a h => let ⟨lo, hi⟩ := permuteLayout_in_sealed h; in_sealed_read_window lo (Nat.lt_trans hi (by decide))
+  have hpinC : ∀ a, permuteLayout.writable a = true →
+      (0x2f000#64).toNat ≤ a.toNat ∧ a.toNat + 1 ≤ (0x2f000#64).toNat + (0x41000#64).toNat :=
+    fun a h => let ⟨lo, hi⟩ := permuteLayout_in_sealed h; in_capture_window lo (Nat.lt_trans hi (by decide))
+  exact ⟨final,
+    refine_mappedRun signerSealedConfig signerSealed_profile handlers
+      (sealedReadCover hpinSR) sealed_rwRegion hpinS sealed_rodataRegion hooks tail cTail
+      permuteRomBounds backed ran hcov pending,
+    refine_mappedRun signerCaptureConfig signerCapture_profile handlers
+      (captureReadCover hpinC) capture_dataRegion hpinC capture_rodataRegion hooks tail cTail
+      permuteRomBounds backed ran hcov pending,
+    hpc, hcal, harena, hview, hframe⟩
+
+theorem randomizerKeccakE2ERun_sail {fetch : Fetch} (sub : SubFetch sailMainFetch fetch)
+    (permCode : Loaded fetch 0x1003a permuteCodeBytes)
+    (handlers : Bare.Handlers) (hooks : DataMem.BusHooks)
+    (tail : BitVec 32 → SailM LeanRV32D.instruction) (cTail : BitVec 16 → SailM LeanRV32D.instruction)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes)
+    (backed : RomBacked (RV32Scalar.image 0x1a59c permuteRomBytes) data)
+    (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000) (stack : regs 2 = 0x30000)
+    (request : Fast.Buf) (scratch : Fast.PublicBuf) (input : Represents data 0x40000 request.data)
+    (allowed : enters request (regs 12) (regs 13) (regs 14, regs 15) (regs 16, regs 17) = true) (pending : UInt32) :
+    ∃ (steps : Nat) (final : RV32Memory.Machine),
+      SignerCaptureRetires fetch handlers hooks tail cTail (steps + 495390)
+        (⟨⟨entryPC, regs⟩, pending⟩, data) (⟨final.cpu, final.cpu.pc⟩, final.data) ∧
+      final.cpu.pc = 0x15ef0 ∧ final.cpu.regs 2 = 0x2ff80 ∧
+      (List.range 18).map (fun j => final.data (addr 0x40000 (700 + j))) =
+        (LeanKey.keccak256 (Spec.Fast.bytesAt request 450 32 ++ Spec.Fast.bytesAt request 432 18 ++
+          LeanKey.FRAME ++ Spec.Fast.bytesAt request 500 36)).take 18 ∧
+      Represents final.data 0x60000 (Fast.capturePublic request scratch).data ∧ final.data (0x40000 + 646) = 0 := by
+  obtain ⟨steps, result, post, preRun, r1, r2, r10, r18, _, rateEq, zeroTail, snapPost, _, flagPost, _, _⟩ :=
+    permuteCallRun sailEntryLoaded sailPrologueLoaded sailPairLoaded sailGuardLoaded sailInitLoaded
+      sailLoopLoaded sailUpdateLoaded sailGatherInitLoaded sailGatherCopyLoaded sailGatherSelectLoaded
+      sailContextLoaded sailStagingLoaded sailPayloadLoaded sailClearCallLoaded sailFillGuardLoaded
+      sailFillLoopLoaded sailAbsorbLoaded regs data roles stack request scratch input allowed
+  have hPre := closed_refine_run signerCaptureConfig signerCapture_profile handlers
+    (captureReadCover permuteDataBounds.readIn) capture_dataRegion permuteDataBounds.writeIn hooks tail cTail
+    sailMainClosed sub (.inl entryInMain) preRun pending
+  have backedPost : RomBacked (RV32Scalar.image 0x1a59c permuteRomBytes) post := fun a b hit => by
+    have hnw : combinedWritable a = false := by
+      have he := romProtectedWitness a (by simp [hit])
+      simp only [e2eWritable, Bool.or_eq_false_iff] at he; exact he.1.1
+    exact (RV32Permissions.run_frame preRun a hnw).trans (backed a b hit)
+  obtain ⟨mid, _, hPerm, midPc, midCal, midArena, permView, midFrame⟩ :=
+    permuteRun_sail permCode handlers hooks tail cTail result post (bufOfMem post) backedPost r2 r10
+      (bufOfMem_arenaMatches post) (if steps = 0 then pending else 0x1003a)
+  have midPcEq : mid.cpu.pc = squeezePC := by rw [midPc, r1]; decide
+  have midSp : mid.cpu.regs 2 = 0x2ff80 := midCal.2.1
+  have midA0 : mid.cpu.regs 10 = 0x40000 := midCal.2.2.1
+  have midS2 : mid.cpu.regs 18 = 0x40000 := midCal.2.2.2.2.2.1.trans r18
+  have snapMid : Represents mid.data 0x60000 (Fast.capturePublic request scratch).data := by
+    refine ⟨snapPost.fits, fun pos hpos => ?_⟩
+    have hlt : pos < 72 := by rwa [(Fast.capturePublic request scratch).size_eq] at hpos
+    rw [midFrame (addr 0x60000 pos) (permuteLayout_off_snapshot hlt)]; exact snapPost.byte pos hpos
+  have flagMid : mid.data (0x40000 + 646) = 0 := by
+    rw [midFrame (0x40000 + 646) permuteLayout_off_flag]; exact flagPost
+  have keccakOk : Spec.Fast.view (bufOfMem mid.data) = Keccak.absorbBlock (Vector.replicate 25 0)
+      (Spec.Fast.bytesAt request 450 32 ++ Spec.Fast.bytesAt request 432 18 ++ LeanKey.FRAME ++
+       Spec.Fast.bytesAt request 500 36 ++ [1, 0, 0, 0, 0, 0, 0, 128]) := by
+    rw [view_eq_of_arenaMatches mid.data (Fast.permute (bufOfMem post)) midArena,
+      permView, view_bufOfMem_eq_absorb post _ rateEq zeroTail]
+  obtain ⟨final, sqRun, sqPc, sqSp, sqOut, sqSnap, sqFlag, _⟩ :=
+    squeezeRandomizerRun sailSqueezeLoaded mid.cpu.regs mid.data midA0 midS2 midSp request (bufOfMem mid.data)
+      (bufOfMem_represents mid.data) (Fast.capturePublic request scratch) snapMid flagMid keccakOk
+  have hSq := closed_refine_run signerCaptureConfig signerCapture_profile handlers
+    (captureReadCover (fun a h => let ⟨lo, hi⟩ := squeezeDataBounds.readIn a h; in_capture_window lo (by change a.toNat + 1 ≤ 0x61000 at hi; omega)))
+    capture_dataRegion (fun a h => let ⟨lo, hi⟩ := squeezeDataBounds.writeIn a h; in_capture_window lo (by change a.toNat + 1 ≤ 0x60000 at hi; omega))
+    hooks tail cTail sailMainClosed sub (.inl squeezeInMain) sqRun mid.cpu.pc
+  have midCpuEq : (⟨squeezePC, mid.cpu.regs⟩ : RV32Leaf.State) = mid.cpu := by
+    cases mid with | mk cpu mem => cases cpu with | mk pc r => simp only [RV32Leaf.State.mk.injEq, and_true]; exact midPcEq.symm
+  rw [midCpuEq] at hSq
+  have hFull := (hPre.append hPerm).append hSq
+  rw [Nat.add_assoc] at hFull
+  exact ⟨steps, final, hFull, sqPc, sqSp, sqOut, sqSnap, sqFlag⟩

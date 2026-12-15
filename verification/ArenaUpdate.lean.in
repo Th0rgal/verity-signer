@@ -1,0 +1,50 @@
+theorem linked_store {fetch : Fetch} (loaded : Loaded fetch l_LeanKey_Fast_storePC l_LeanKey_Fast_storeBytes)
+    (buf : LeanKey.Fast.Buf) {data : Bytes} (initial : Represents data 0x40000 buf.data)
+    {regs : Reg → UInt32} (ptr : regs 10 = 0x40000) (readable writable : Writable)
+    (access : writable (0x40000 + (if (regs 11).toNat < 65536 then regs 11 else 646)) = true) :
+    ∃ final : Machine, RV32Permissions.run fetch readable writable 10 ⟨⟨l_LeanKey_Fast_storePC, regs⟩, data⟩ = some final ∧
+      final.cpu.pc = regs 1 &&& 0xfffffffe ∧ final.cpu.read 10 = 0x40000 ∧
+      Represents final.data 0x40000 (LeanKey.Fast.store buf (regs 11) (regs 12).toUInt8).data ∧
+      (∀ address, address ≠ 0x40000 + (if (regs 11).toNat < 65536 then regs 11 else 646) →
+        final.data address = data address) ∧
+      ∀ reg, reg ≠ 11 → reg ≠ 13 → final.cpu.read reg = (State.mk l_LeanKey_Fast_storePC regs).read reg := by
+  have checked : checkUpdate l_LeanKey_Fast_storePC l_LeanKey_Fast_storeBytes 0x40000 0x40000 0 16 646 1 = true := by
+    decide +kernel
+  rw [store_eq]
+  simp only [← show buf.data.size = 65536 from buf.size_eq] at access ⊢
+  exact update_correct checked loaded initial buf.size_eq (by rw [buf.size_eq]; decide) ptr readable writable access
+
+theorem linked_store_flag {fetch : Fetch} (loaded : Loaded fetch l_LeanKey_Fast_storePC l_LeanKey_Fast_storeBytes)
+    (buf : Fast.Buf) {data : Bytes} (initial : Represents data 0x40000 buf.data)
+    {regs : Reg → UInt32} (ptr : regs 10 = 0x40000) (readable writable : Writable)
+    (access : writable (0x40000 + (if (regs 11).toNat < 65536 then regs 11 else 646)) = true) :
+    ∃ final : Machine, RV32Permissions.run fetch readable writable 10 ⟨⟨l_LeanKey_Fast_storePC, regs⟩, data⟩ = some final ∧
+      final.data (0x40000 + 646) = if (regs 11).toNat < 65536 then
+        (if regs 11 = 646 then (regs 12).toUInt8 else data (0x40000 + 646)) else 1 := by
+  obtain ⟨out, ran, _, _, represented, frame, _⟩ := linked_store loaded buf initial ptr readable writable access
+  refine ⟨out, ran, ?_⟩
+  have flag := represented.byte 646 (by rw [Fast.Buf.size_eq]; decide)
+  rw [store_eq, update] at flag
+  by_cases inside : (regs 11).toNat < 65536
+  · rw [ite_eq_left inside] at frame ⊢
+    split
+    · rename_i same
+      rw [dite_eq_left (by rw [buf.size_eq]; exact inside), ByteArray.data_set, Array.getElem?_set] at flag
+      have index : (regs 11).toNat = 646 := by rw [same]; rfl
+      simp only [index, ↓reduceIte] at flag
+      exact (Option.some.inj flag).symm
+    · rename_i different
+      exact frame _ (fun eq => different ((UInt32.add_right_inj _).mp eq.symm))
+  · rw [ite_eq_right inside]
+    rw [dite_eq_right (by rw [buf.size_eq]; exact inside), ByteArray.data_set, Array.getElem?_set] at flag
+    exact (Option.some.inj flag).symm
+
+theorem flag_position_required :
+    let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 11 then 65536 else 0
+    let run := fun bytes =>
+      (RV32Permissions.run (image l_LeanKey_Fast_storePC bytes) (fun _ => false) (fun _ => true)
+        10 ⟨⟨l_LeanKey_Fast_storePC, regs⟩, fun _ => 0⟩).map
+        (fun final => (final.data (0x40000 + 646), final.data (0x40000 + 647)))
+    run l_LeanKey_Fast_storeBytes = some (1, 0) ∧
+      run (l_LeanKey_Fast_storeBytes.modify 20 (· ^^^ 128)) = some (0, 1) := by
+  decide +kernel

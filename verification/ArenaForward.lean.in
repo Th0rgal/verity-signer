@@ -1,0 +1,51 @@
+theorem copy_source (buf : Fast.Buf) (src dst len index : UInt32) {data : Bytes} {base : UInt32}
+    (initial : Represents data base buf.data)
+    (srcEnd : src.toNat + len.toNat ≤ 65536) (dstEnd : dst.toNat + len.toNat ≤ 65536) :
+    Represents (RV32ForwardBytes.forward data base src dst index (len.toNat - index.toNat)) base
+      (Fast.copyLoop buf src dst len index).data := by
+  exact (copyKernel.forward_represents buf src dst len index initial
+    (by change _ ≤ buf.data.size; rw [buf.size_eq]; exact srcEnd)
+    (by change _ ≤ buf.data.size; rw [buf.size_eq]; exact dstEnd)).1
+
+theorem overlap_reads_prior_write :
+    let data : Bytes := fun address => if address = 0 then 42 else 0
+    RV32ForwardBytes.forward data 0 0 1 0 2 2 = 42 ∧ data 1 = 0 := by
+  decide +kernel
+
+theorem linked_copy {fetch : Fetch}
+    (loaded : Loaded fetch l_LeanKey_Fast_copyLoopPC l_LeanKey_Fast_copyLoopBytes)
+    (buf : Fast.Buf) {data : Bytes} (initial : Represents data 0x40000 buf.data)
+    {regs : Reg → UInt32} {readable writable : Writable} (ptr : regs 10 = 0x40000)
+    (range : RV32ForwardBytes.Range 0x40000 (regs 11) (regs 12) (regs 14) (regs 13) 16 readable writable) :
+    ∃ final : Machine, RV32Permissions.run fetch readable writable
+        (RV32ForwardBytes.fuel ((regs 13).toNat - (regs 14).toNat))
+        ⟨⟨l_LeanKey_Fast_copyLoopPC, regs⟩, data⟩ = some final ∧ final.cpu.pc = regs 1 &&& 0xfffffffe ∧
+      final.cpu.read 10 = 0x40000 ∧ RV32ForwardBytes.CallerFrame regs final.cpu.regs ∧
+      Represents final.data 0x40000 (Fast.copyLoop buf (regs 11) (regs 12) (regs 13) (regs 14)).data ∧
+      final.data = RV32ForwardBytes.forward data 0x40000 (regs 11) (regs 12) (regs 14)
+        ((regs 13).toNat - (regs 14).toNat) := by
+  have checked : RV32ForwardBytes.checkImage l_LeanKey_Fast_copyLoopPC l_LeanKey_Fast_copyLoopBytes
+      0x40000 0x40000 0 16 = true := by decide +kernel
+  exact copyKernel.loaded_entry buf checked loaded ptr initial buf.size_eq range
+
+theorem copy_operand_required :
+    let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 12 ∨ reg = 13 then 1 else 0
+    let run := fun bytes =>
+      (RV32Permissions.run (image l_LeanKey_Fast_copyLoopPC bytes) (fun address => decide (address = 0x40000))
+        (fun address => decide (address = 0x40001)) 22
+        ⟨⟨l_LeanKey_Fast_copyLoopPC, regs⟩, fun address => if address = 0x40000 then 42 else 7⟩).map
+        (fun final => final.data 0x40001)
+    run l_LeanKey_Fast_copyLoopBytes = some 42 ∧
+      run (l_LeanKey_Fast_copyLoopBytes.modify 111 (· ^^^ 1)) = some 0 := by
+  decide +kernel
+
+theorem linked_overlap :
+    let regs : Reg → UInt32 := fun reg => if reg = 10 then 0x40000 else if reg = 12 then 1
+      else if reg = 13 then 3 else 0
+    let code := image l_LeanKey_Fast_copyLoopPC l_LeanKey_Fast_copyLoopBytes
+    let data : Bytes := fun address => if address = 0x40000 then 42 else 7
+    (RV32Permissions.run code (fun _ => true) (fun _ => true) (RV32ForwardBytes.fuel 3)
+      ⟨⟨l_LeanKey_Fast_copyLoopPC, regs⟩, data⟩).map
+      (fun final => (final.cpu.pc, final.data 0x40001, final.data 0x40002, final.data 0x40003)) =
+        some (0, 42, 42, 42) := by
+  decide +kernel

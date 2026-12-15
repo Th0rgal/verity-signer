@@ -1,0 +1,37 @@
+open LeanNative RV32Leaf RV32Scalar RV32Memory RV32Buffers RV32ArenaGuard
+
+theorem load_eq (buf : LeanKey.Fast.Buf) (index : UInt32) :
+    LeanKey.Fast.load buf index = lookup buf.data index 0 := by
+  unfold LeanKey.Fast.load lookup
+  have iff : index < 65536 ↔ index.toNat < buf.data.size := by
+    rw [buf.size_eq, UInt32.lt_iff_toNat_lt]; rfl
+  by_cases inside : index < 65536
+  · rw [dite_eq_left inside, dite_eq_left (iff.mp inside)]
+    simp only [ByteArray.uget]
+    rfl
+  · rw [dite_eq_right inside, dite_eq_right (mt iff.mpr inside)]
+
+theorem store_eq (buf : LeanKey.Fast.Buf) (index : UInt32) (value : UInt8) :
+    (LeanKey.Fast.store buf index value).data = update buf.data index value 646 1
+      (by rw [buf.size_eq]; decide) := by
+  unfold LeanKey.Fast.store update
+  have iff : index < 65536 ↔ index.toNat < buf.data.size := by
+    rw [buf.size_eq, UInt32.lt_iff_toNat_lt]; rfl
+  by_cases inside : index < 65536
+  · rw [dite_eq_left inside, dite_eq_left (iff.mp inside)]
+    change buf.data.set index.toUSize.toNat value (LeanKey.Fast.in_arena (UInt32.lt_iff_toNat_lt.mp inside) buf) = _
+    simp only [UInt32.toNat_toUSize]
+  · rw [dite_eq_right inside, dite_eq_right (mt iff.mpr inside)]
+    rfl
+
+def copyKernel : RV32ForwardBytes.Kernel Fast.Buf where
+  view := Fast.Buf.data
+  step := fun buf src dst => Fast.store buf dst (Fast.load buf src)
+  loop := Fast.copyLoop
+  byte := by
+    intro buf src dst hs hd
+    rw [store_eq, load_eq, lookup, dite_eq_left hs, update, dite_eq_left hd]
+  unfoldLoop := by
+    intro buf src dst len index
+    rw [Fast.copyLoop]
+    split <;> simp_all

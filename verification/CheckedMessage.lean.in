@@ -1,0 +1,98 @@
+def address (pos : Nat) : UInt32 := 0x40000 + (UInt32.ofNat pos + 500)
+
+theorem validMessage : RV32AffineInit.check 0x1573c initBytes 0x40000 35 = true ∧
+    RV32AffineMatch.check 0x1574a loopBytes 500 (0 - 96) 0x156d0 = true ∧
+    (List.range 36).all (fun pos => decide ((address pos).toNat = 0x40000 + 500 + pos ∧
+      ((UInt32.ofNat pos + (0 - 96)) &&& 255) = (UInt8.ofNat (160 + pos)).toUInt32)) = true := by
+  decide +kernel
+
+theorem rejectMessage :
+    [0, 3, 10].all (fun index => !RV32AffineInit.check 0x1573c
+      (initBytes.modify index (· ^^^ 4)) 0x40000 35) = true ∧
+    [1, 6, 10, 14, 17, 20, 23, 27].all (fun index => !RV32AffineMatch.check 0x1574a
+      (loopBytes.modify index (· ^^^ 4)) 500 (0 - 96) 0x156d0) = true := by decide +kernel
+
+theorem ticketRange (value : UInt32) (bound : value.toNat < 340000) :
+    0 < (value + 1).toNat ∧ (value + 1).toNat ≤ 340000 := by
+  rw [UInt32.toNat_add, UInt32.toNat_one, Nat.mod_eq_of_lt (by omega)]
+  exact ⟨Nat.succ_pos _, bound⟩
+
+theorem messageRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (pair : Loaded fetch 0x156aa pairBytes)
+    (guard : Loaded fetch 0x1571c guardBytes) (init : Loaded fetch 0x1573c initBytes)
+    (loop : Loaded fetch 0x1574a loopBytes) (regs : Reg → UInt32) (data : RV32Memory.Bytes)
+    (readable writable : Writable) (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (room : 128 ≤ (regs 2).toNat) (aligned : (regs 2).toNat % 16 = 0)
+    (access : Permits writable (regs 2 - 128) slots) (below : (regs 2).toNat ≤ 0x40000)
+    (request : Fast.Buf) (input : ∀ pos, pos < 36 → data (address pos) = Spec.Fast.at_ request (500 + pos))
+    (reads : ∀ pos, pos < 36 → readable (address pos) = true) :
+    ∃ steps result exit, RV32Permissions.run fetch readable writable steps ⟨⟨entryPC, regs⟩, data⟩ =
+      some ⟨⟨exit, result⟩, slots.foldl (save (frameRegs regs)) data⟩ ∧
+      result 2 = frameRegs regs 2 ∧
+      (exit = 0x15768 ∨ exit = 0x156d0) ∧
+      (∀ reg : Reg, 12 ≤ reg → reg ≤ 16 → result reg = guardRegs regs reg) ∧
+      (exit = 0x15768 → result 16 = recover (regs 14) (regs 15) ∧
+        0 < (result 16 + 1).toNat ∧ (result 16 + 1).toNat ≤ 340000) ∧
+      Fast.prepareDemo request (regs 12) (regs 13) (regs 14) (regs 15) =
+        if exit = 0x15768 then result 16 + 1 else 0 := by
+  let saved := slots.foldl (save (frameRegs regs)) data
+  let initial := RV32AffineInit.after (guardRegs regs) 0x40000 35
+  have ran := guardRun entry body pair guard regs data readable writable roles room aligned access
+  have stack : guardRegs regs 2 = frameRegs regs 2 := by unfold guardRegs; split <;> rfl
+  rw [guardTicket]
+  by_cases passed : guardPC regs = 0x1573c
+  · rw [passed] at ran
+    rw [ite_eq_left passed]
+    have setup := RV32AffineInit.checked_run validMessage.1 init (guardRegs regs) saved readable writable
+    obtain ⟨steps, result, exit, tail, kept, outcome⟩ := RV32AffineMatch.checked_run validMessage.2.1 loop
+      initial saved readable writable 0 35 (by decide) (by decide) rfl rfl (fun pos _ hi => reads pos (by omega))
+    have preserved (reg : Reg) (lo : 12 ≤ reg) (hi : reg ≤ 16) : result reg = guardRegs regs reg := by
+      have apart : ∀ reg : Reg, 12 ≤ reg → reg ≤ 16 →
+          reg ≠ 8 ∧ reg ≠ 9 ∧ reg ≠ 10 ∧ reg ≠ 11 ∧ reg ≠ 17 := by decide +kernel
+      obtain ⟨first, second, third, base, last⟩ := apart reg lo hi
+      rw [kept reg first second third]
+      simp [initial, RV32AffineInit.after, last, base, second]
+    have frame := (frameRun entry body regs data readable writable roles room aligned access).2.2.2.1
+    have agree (pos : Nat) (bound : pos < 36) : RV32AffineMatch.agrees saved (initial 11) 500 (0 - 96) pos ↔
+        Spec.Fast.at_ request (500 + pos) = UInt8.ofNat (160 + pos) := by
+      have facts := of_decide_eq_true (List.all_eq_true.mp validMessage.2.2 pos (List.mem_range.mpr bound))
+      have outside : (regs 2).toNat ≤ (address pos).toNat := by rw [facts.1]; omega
+      change (saved (address pos)).toUInt32 = _ ↔ _
+      rw [facts.2, UInt8.toUInt32_inj, show saved (address pos) = data (address pos) from
+        frame (address pos) (.inr outside), input pos bound]
+    refine ⟨guardSteps regs + (4 + steps), result, exit, ?_, ?_, ?_⟩
+    · rw [RV32Permissions.run_append ran, RV32Permissions.run_append setup]; exact tail
+    · rw [kept 2 (by decide) (by decide) (by decide)]; exact stack
+    · rcases outcome with ⟨hit, all⟩ | ⟨miss, pos, _, hi, bad⟩
+      · have ok := (Spec.Fast.matchesDemo_iff request 0).mpr (fun pos lo hi =>
+          (agree pos hi).mp (all pos lo (by omega)))
+        subst exit
+        refine ⟨.inl rfl, preserved, ?_, by rw [ite_eq_left ok, preserved 16 (by decide) (by decide)]; rfl⟩
+        intro _
+        rw [preserved 16 (by decide) (by decide)]
+        unfold guardPC at passed
+        split at passed
+        · rename_i coherentPair
+          split at passed
+          · rename_i ready
+            rw [guardRegs, ite_eq_left coherentPair]
+            exact ⟨rfl, ticketRange _ (UInt32.lt_iff_toNat_lt.mp ready.2.2)⟩
+          · contradiction
+        · contradiction
+      · have no : ¬Fast.matchesDemo request 0 = true := fun yes => bad ((agree pos (by omega)).mpr
+          ((Spec.Fast.matchesDemo_iff request 0).mp yes pos (Nat.zero_le _) (by omega)))
+        subst exit
+        exact ⟨.inr rfl, preserved, fun impossible => False.elim ((by decide : (0x156d0 : UInt32) ≠ 0x15768) impossible),
+          by rw [ite_eq_right no]; rfl⟩
+  · have fail : guardPC regs = 0x156d0 := by
+      unfold guardPC at passed ⊢
+      split at passed <;> rename_i ok
+      · rw [ite_eq_left ok]
+        split at passed
+        · contradiction
+        · rename_i failed; rw [ite_eq_right failed]
+      · rw [ite_eq_right ok]
+    rw [fail] at ran
+    exact ⟨_, _, _, ran, stack, .inr rfl, fun _ _ _ => rfl, fun impossible => False.elim
+      ((by decide : (0x156d0 : UInt32) ≠ 0x15768) impossible),
+      by rw [ite_eq_right passed]; rfl⟩

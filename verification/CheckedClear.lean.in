@@ -1,0 +1,70 @@
+theorem validClear :
+    RV32PartialFill.checkCall 0x15c48 clearCallBytes 0x19530 25 200 = true ∧
+    RV32PartialFill.checkGuard 0x19530 fillGuardBytes 0x40000 65536 200 = true := by decide +kernel
+
+theorem rejectClear :
+    RV32PartialFill.checkGuard 0x19530 fillGuardBytes 0x40000 65536 0 = false ∧
+    RV32PartialFill.checkGuard 0x19530 fillGuardBytes 0x40000 65536 65537 = false ∧
+    RV32PartialFill.checkCall 0x15c48 clearCallBytes 0x19530 24 200 = false ∧
+    RV32PartialFill.checkCall 0x15c48 clearCallBytes 0x19530 25 201 = false ∧
+    [0, 4, 6, 8].all (fun index => !RV32PartialFill.checkCall 0x15c48
+      (clearCallBytes.modify index (· ^^^ 4)) 0x19530 25 200) = true := by decide +kernel
+
+def hashBlock (memory : RV32Memory.Bytes) :=
+  (List.range 128).map fun pos => memory (addr 0x40000 (700 + pos))
+
+theorem clearRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (pair : Loaded fetch 0x156aa pairBytes)
+    (guard : Loaded fetch 0x1571c guardBytes) (init : Loaded fetch 0x1573c initBytes)
+    (loop : Loaded fetch 0x1574a loopBytes) (update : Loaded fetch 0x15768 updateBytes)
+    (setup : Loaded fetch 0x15784 gatherInitBytes) (copy : Loaded fetch 0x1579e gatherCopyBytes)
+    (select : Loaded fetch 0x157b2 gatherSelectBytes) (context : Loaded fetch 0x157d8 contextBytes)
+    (stage : Loaded fetch 0x158d4 stagingBytes) (payload : Loaded fetch 0x15a80 payloadBytes)
+    (call : Loaded fetch 0x15c48 clearCallBytes) (bounds : Loaded fetch 0x19530 fillGuardBytes)
+    (fill : Loaded fetch 0x1954c fillLoopBytes)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (stack : regs 2 = 0x30000) (request : Fast.Buf) (scratch : Fast.PublicBuf)
+    (input : Represents data 0x40000 request.data)
+    (allowed : enters request (regs 12) (regs 13) (regs 14, regs 15) (regs 16, regs 17) = true) :
+    ∃ steps result final, RV32Permissions.run fetch stageAccess combinedWritable (steps + 814)
+        ⟨⟨entryPC, regs⟩, data⟩ = some ⟨⟨0x15c54, result⟩, final⟩ ∧
+      result 2 = 0x2ff80 ∧ result 10 = 0x40000 ∧ result 25 = 0x40000 ∧
+      Represents final 0x60000 (Fast.capturePublic request scratch).data ∧
+      (∀ pos, pos < 200 → final (addr 0x40000 pos) = 0) ∧
+      hashBlock final = Spec.Fast.bytesAt request 450 32 ++ Spec.Fast.bytesAt request 432 18 ++
+        LeanKey.FRAME ++ Spec.Fast.bytesAt request 500 36 ∧
+      Spec.Fast.bytesAt (Fast.hashAt (randomizerInput request) 700 128 700) 700 18 =
+        (LeanKey.keccak256 (hashBlock final)).take 18 ∧
+      final (0x40000 + 646) = 0 ∧
+      (∀ loc, untouched loc → payloadWrite loc = false → loc.toNat < 0x40000 ∨ 0x400c8 ≤ loc.toNat →
+        final loc = slots.foldl (save (frameRegs regs)) data loc) ∧
+      (CodeBacked fetch captureWritable data → CodeBacked fetch refusalWritable data →
+        CodeBacked fetch refusalWritable final) := by
+  obtain ⟨steps, mid, head, pc, sp, base, snapshot, block, _, flag, exterior, backing⟩ :=
+    payloadRun entry body pair guard init loop update setup copy select context stage payload regs data
+      roles stack request scratch input allowed
+  obtain ⟨result, final, ran, kept, _, cleared, outside⟩ := RV32PartialFill.checked_fill validClear.1
+    validClear.2 validRefusal.2.2.2.2.1 call bounds fill mid.cpu.regs base mid.data stageAccess refusalWritable
+    (fun pos small => refusalPermissions.2.2.2 pos (Nat.lt_trans small (by decide)))
+  have same : (⟨⟨0x15c48, mid.cpu.regs⟩, mid.data⟩ : Machine) = mid := by rw [← pc]
+  rw [same] at ran
+  have tail := RV32Permissions.run_widen (moreRead := stageAccess) (moreWrite := combinedWritable)
+    (fun _ ok => ok) (fun _ ok => Bool.or_eq_true_iff.mpr (.inr ok)) ran
+  have bytes : hashBlock final = Spec.Fast.bytesAt (randomizerInput request) 700 128 := by
+    apply List.map_congr_left
+    intro pos member
+    have small := List.mem_range.mp member
+    rw [outside _ (.inr (by
+      rw [addr_nat (len := 828) (by decide) (by omega)]
+      simp only [UInt32.reduceToNat]; omega))]
+    exact block pos small
+  refine ⟨_, result, final, chainRuns head tail, (kept 2 (by decide) (by decide)).trans sp,
+    kept 10 (by decide) (by decide), (kept 25 (by decide) (by decide)).trans base,
+    sealedSnapshot snapshot ran, cleared, bytes.trans (randomizerSource request), ?_, ?_, ?_, ?_⟩
+  · rw [bytes]
+    exact Spec.Fast.hashWork_keccak (randomizerInput request) (src := 700) (len := 128) (dst := 700)
+      (count := 18) (by unfold Spec.Fast.Window; decide) (by unfold Spec.Fast.Window; decide) (by decide)
+  · rw [outside _ (.inr (by decide))]; exact flag
+  · intro loc stable denied apart
+    rw [outside loc apart, exterior loc stable denied]
+  · intro first second; exact RV32Permissions.code_preserved (backing first second) ran

@@ -1,0 +1,123 @@
+section
+open Spec.Fast Keccak
+
+def squeezeLaneByte (state : KeccakState) (pos : Nat) : UInt8 :=
+  (lane state (pos / 8) >>> (8 * (pos % 8)).toUInt64).toUInt8
+
+theorem squeezeDigest18 (state : KeccakState) :
+    (List.range 18).map (squeezeLaneByte state) =
+      (digestBytes #v[lane state 0, lane state 1, lane state 2, lane state 3]).take 18 := by
+  apply List.ext_getElem?
+  intro pos
+  rw [List.getElem?_map, List.getElem?_take, digest_take]
+  by_cases inside : pos < 18
+  · have small : pos < 32 := by omega
+    rw [ite_eq_left inside, List.getElem?_range inside, Option.map_some, List.getElem?_take, ite_eq_left small]
+    have len : pos < (rateBytes state).length := by rw [LeanKey.Spec.rateBytes_length]; omega
+    have exact := getD_rateBytes state pos (by omega)
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem len, Option.getD_some] at exact
+    rw [List.getElem?_eq_getElem len, exact]
+    rfl
+  · rw [ite_eq_right inside, List.getElem?_eq_none (by simp; omega)]
+    rfl
+
+private theorem packByteAt (buf : Fast.Buf) (i k : UInt32) (hi : i < 50) (hk : k < 8) :
+    Fast.byte buf i k hi hk = (at_ buf (8 * i.toNat + k.toNat)).toUInt64 <<< (8 * k.toUInt64) := by
+  simp only [Fast.byte, uget_at, Fast.off hi hk]
+
+private theorem laneShiftByte (x0 x1 x2 x3 x4 x5 x6 x7 : UInt8) (k : Nat) (hk : k < 8) :
+    let pack (m : Nat) (x : UInt8) : UInt64 := x.toUInt64 <<< (8 * m).toUInt64
+    let w := pack 0 x0 ||| pack 1 x1 ||| pack 2 x2 ||| pack 3 x3 |||
+      pack 4 x4 ||| pack 5 x5 ||| pack 6 x6 ||| pack 7 x7
+    (w >>> (8 * k).toUInt64).toUInt8 =
+      if k = 0 then x0 else if k = 1 then x1 else if k = 2 then x2 else if k = 3 then x3
+      else if k = 4 then x4 else if k = 5 then x5 else if k = 6 then x6 else x7 := by
+  rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  · apply UInt8.toBitVec_inj.mp; apply BitVec.eq_of_getLsbD_eq; intro bit bound
+    rcases (by omega : bit = 0 ∨ bit = 1 ∨ bit = 2 ∨ bit = 3 ∨ bit = 4 ∨ bit = 5 ∨ bit = 6 ∨ bit = 7) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
+
+theorem bufLaneByte (buf : Fast.Buf) (pos : Nat) (inside : pos < 200) :
+    squeezeLaneByte (view buf) pos = at_ buf pos := by
+  unfold squeezeLaneByte
+  rw [lane_view' buf (pos / 8) (by omega)]
+  have hi : UInt32.ofNat (pos / 8) < 50 := ofNat_lt50 (pos / 8) (by omega)
+  have h8 : (UInt32.ofNat (pos / 8)).toNat = pos / 8 := by
+    simp [Nat.mod_eq_of_lt (by omega : pos / 8 < 4294967296)]
+  simp only [Fast.ld, packByteAt buf (UInt32.ofNat (pos / 8)) _ hi _, h8,
+    UInt32.reduceToNat, UInt32.toUInt64]
+  have mod := laneShiftByte (at_ buf (8 * (pos / 8) + 0)) (at_ buf (8 * (pos / 8) + 1))
+    (at_ buf (8 * (pos / 8) + 2)) (at_ buf (8 * (pos / 8) + 3)) (at_ buf (8 * (pos / 8) + 4))
+    (at_ buf (8 * (pos / 8) + 5)) (at_ buf (8 * (pos / 8) + 6)) (at_ buf (8 * (pos / 8) + 7))
+    (pos % 8) (Nat.mod_lt _ (by decide))
+  dsimp only at mod
+  have dm := Nat.div_add_mod pos 8
+  exact mod.trans (by
+    rcases (by omega : pos % 8 = 0 ∨ pos % 8 = 1 ∨ pos % 8 = 2 ∨ pos % 8 = 3 ∨
+        pos % 8 = 4 ∨ pos % 8 = 5 ∨ pos % 8 = 6 ∨ pos % 8 = 7) with h | h | h | h | h | h | h | h <;>
+    · simp only [h, ↓reduceIte]; exact congrArg (at_ buf) (by omega))
+
+theorem squeezeBuf18 (buf : Fast.Buf) :
+    bytesAt buf 0 18 =
+      (digestBytes #v[lane (view buf) 0, lane (view buf) 1, lane (view buf) 2, lane (view buf) 3]).take 18 := by
+  rw [← squeezeDigest18 (view buf)]
+  unfold bytesAt
+  apply List.map_congr_left
+  intro pos member
+  rw [Nat.zero_add, bufLaneByte buf pos (by have := List.mem_range.mp member; omega)]
+
+theorem randomizerSqueezedBytes (request : Fast.Buf) :
+    bytesAt (Fast.hashAt (randomizerInput request) 700 128 700) 700 18 =
+      (LeanKey.keccak256 (bytesAt request 450 32 ++ bytesAt request 432 18 ++ LeanKey.FRAME ++
+        bytesAt request 500 36)).take 18 := by
+  have hk := hashWork_keccak (randomizerInput request) (src := 700) (len := 128) (dst := 700)
+    (count := 18) (by unfold Window; decide) (by unfold Window; decide) (by decide)
+  simp only [UInt32.reduceToNat] at hk
+  change bytesAt (Fast.hashWork (randomizerInput request) 1 700 128 700 18) 700 18 = _
+  rw [hk, randomizerSource request]
+  rfl
+
+theorem randomizerPermutedMatches (request permuted : Fast.Buf)
+    (stateOk : view permuted = absorbBlock (Vector.replicate 25 0) (bytesAt request 450 32 ++
+      bytesAt request 432 18 ++ LeanKey.FRAME ++ bytesAt request 500 36 ++ [1, 0, 0, 0, 0, 0, 0, 128])) :
+    bytesAt permuted 0 18 = bytesAt (Fast.hashAt (randomizerInput request) 700 128 700) 700 18 ∧
+    bytesAt permuted 0 18 = (LeanKey.keccak256 (bytesAt request 450 32 ++
+      bytesAt request 432 18 ++ LeanKey.FRAME ++ bytesAt request 500 36)).take 18 := by
+  have exact : bytesAt permuted 0 18 = (LeanKey.keccak256 (bytesAt request 450 32 ++
+      bytesAt request 432 18 ++ LeanKey.FRAME ++ bytesAt request 500 36)).take 18 := by
+    rw [squeezeBuf18 permuted, stateOk, ← randomizerKeccak request, randomizerSource request]
+  exact ⟨exact.trans (randomizerSqueezedBytes request).symm, exact⟩
+
+theorem randomizerAcceptedOutput (request : Fast.Buf)
+    (accepted : let hashed := Fast.hashAt (randomizerInput request) 700 128 700
+      let staged := Fast.copy (Fast.copy (Fast.copy (Fast.copy hashed 432 718 18) 482 736 18) 536 754 42) 500 796 36
+      Fast.indexF (Fast.digestAt staged 700 132 578) < 1048576) :
+    bytesAt (Fast.randomizerF (Fast.store request 646 0)) 23000 18 =
+      (LeanKey.keccak256 (bytesAt request 450 32 ++ bytesAt request 432 18 ++ LeanKey.FRAME ++
+        bytesAt request 500 36)).take 18 := by
+  rw [randomizerPipeline request]
+  dsimp only
+  unfold Fast.selectF
+  rw [ite_eq_left accepted]
+  let hashed := Fast.hashAt (randomizerInput request) 700 128 700
+  let staged := Fast.copy (Fast.copy (Fast.copy (Fast.copy hashed 432 718 18) 482 736 18) 536 754 42) 500 796 36
+  have c1 := copy_spec hashed 432 718 18 (by decide) (by decide) (by decide)
+  have c2 := copy_spec (Fast.copy hashed 432 718 18) 482 736 18 (by decide) (by decide) (by decide)
+  have c3 := copy_spec (Fast.copy (Fast.copy hashed 432 718 18) 482 736 18) 536 754 42
+    (by decide) (by decide) (by decide)
+  have c4 := copy_spec (Fast.copy (Fast.copy (Fast.copy hashed 432 718 18) 482 736 18) 536 754 42)
+    500 796 36 (by decide) (by decide) (by decide)
+  have dig := hashWork_frame staged 1 (src := 700) (len := 132) (dst := 578) (count := 32)
+    (by unfold Window; decide) (by unfold Window; decide)
+  have out := copy_spec (Fast.digestAt staged 700 132 578) 700 23000 18 (by decide) (by decide) (by decide)
+  simp only [UInt32.reduceToNat] at c1 c2 c3 c4 dig out
+  change bytesAt (Fast.copy (Fast.digestAt staged 700 132 578) 700 23000 18) 23000 18 = _
+  rw [out.bytes]
+  change bytesAt (Fast.hashWork staged 1 700 132 578 32) 700 18 = _
+  rw [dig.bytesAt (by decide) (.inr (by decide)), c4.out.bytesAt (by decide) (.inl (by decide)),
+    c3.out.bytesAt (by decide) (.inl (by decide)), c2.out.bytesAt (by decide) (.inl (by decide)),
+    c1.out.bytesAt (by decide) (.inl (by decide))]
+  exact randomizerSqueezedBytes request
+
+end

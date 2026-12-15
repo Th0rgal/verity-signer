@@ -1,0 +1,103 @@
+open LeanNative.RV32Leaf (Reg)
+open LeanNative.RV32Scalar (image)
+
+private def highIndex (reg : Reg) : UInt32 :=
+  if reg = 10 then 0x61000000 else if reg = 12 then 1 else 0
+
+theorem high_word_required : ¬ Placed lean_native_rt_byte_array_usetPC
+    (lean_native_rt_byte_array_usetBytes.set 18 0xa0) 0x61000000 16 true := by
+  intro claimed
+  have ran := claimed.rejected claimed.witness highIndex (fun _ => 0) (fun _ => true) (fun _ => true)
+    (by unfold Valid index64; decide +kernel)
+  have actual : (LeanNative.RV32Permissions.run
+      (image lean_native_rt_byte_array_usetPC (lean_native_rt_byte_array_usetBytes.set 18 0xa0))
+      (fun _ => true) (fun _ => true) (fuel highIndex 0x61000000)
+      ⟨⟨lean_native_rt_byte_array_usetPC, highIndex⟩, fun _ => 0⟩).map
+      (fun state => state.cpu.pc) = some (lean_native_rt_byte_array_usetPC + 24) := by decide +kernel
+  rw [ran, Option.map_some] at actual
+  exact (by decide : lean_native_rt_byte_array_usetPC + 44 ≠ lean_native_rt_byte_array_usetPC + 24)
+    (Option.some.inj actual)
+
+open LeanNative RV32Memory RV32Buffers RV32CopyRange
+
+theorem load_high_word_required : ¬ Placed lean_native_rt_byte_array_ugetPC
+    (lean_native_rt_byte_array_ugetBytes.set 18 0xa0) 0x61000000 16 false := by
+  intro claimed
+  have ran := claimed.rejected claimed.witness highIndex (fun _ => 0) (fun _ => true) (fun _ => true)
+    (by unfold Valid index64; decide +kernel)
+  have actual : (RV32Permissions.run
+      (image lean_native_rt_byte_array_ugetPC (lean_native_rt_byte_array_ugetBytes.set 18 0xa0))
+      (fun _ => true) (fun _ => true) (fuel highIndex 0x61000000)
+      ⟨⟨lean_native_rt_byte_array_ugetPC, highIndex⟩, fun _ => 0⟩).map
+      (fun state => state.cpu.pc) = some (lean_native_rt_byte_array_ugetPC + 24) := by decide +kernel
+  rw [ran, Option.map_some] at actual
+  exact (by decide : lean_native_rt_byte_array_ugetPC + 44 ≠ lean_native_rt_byte_array_ugetPC + 24)
+    (Option.some.inj actual)
+
+private def sample : ByteArray := ⟨Array.replicate 65536 42⟩
+private def lastIndex := (65535 : UInt32).toUSize
+private def arguments (reg : Reg) : UInt32 :=
+  if reg = 10 then 0x61000000 else if reg = 11 then 65535 else if reg = 13 then 123 else 0
+private def onlyLast (address : UInt32) := decide (address = 0x6100ffff)
+
+private theorem size : sample.size = 65536 := by simp [sample, ByteArray.size]
+private theorem inside : lastIndex.toNat < sample.size := by
+  rw [size, lastIndex, UInt32.toNat_toUSize]; decide
+private theorem encoded : index64 arguments = lastIndex.toNat := by
+  rw [lastIndex, UInt32.toNat_toUSize]; rfl
+private theorem permitted : onlyLast (addr 0x61000000 lastIndex.toNat) = true := by
+  rw [lastIndex, UInt32.toNat_toUSize]; rfl
+private theorem initial : Represents (fun _ => 42) 0x61000000 sample := by
+  refine ⟨by rw [size]; decide, fun index bound => ?_⟩
+  rw [size] at bound
+  simp [sample, bound]
+
+theorem last_load :
+    ∃ final : Machine, RV32Permissions.run (image lean_native_rt_byte_array_ugetPC lean_native_rt_byte_array_ugetBytes)
+      onlyLast (fun _ => false) 11 ⟨⟨lean_native_rt_byte_array_ugetPC, arguments⟩, fun _ => 42⟩ = some final ∧
+      final.cpu.pc = 0 ∧ final.cpu.read 10 = (sample.uget lastIndex inside).toUInt32 ∧ final.data = fun _ => 42 := by
+  have placed := lean_native_rt_byte_array_uget_placed
+  exact placed.uget placed.witness initial size lastIndex inside rfl encoded permitted
+
+theorem last_store :
+    ∃ final : Machine, RV32Permissions.run (image lean_native_rt_byte_array_usetPC lean_native_rt_byte_array_usetBytes)
+      (fun _ => false) onlyLast 11 ⟨⟨lean_native_rt_byte_array_usetPC, arguments⟩, fun _ => 42⟩ = some final ∧
+      final.cpu.pc = 0 ∧ final.cpu.read 10 = 0x61000000 ∧
+      Represents final.data 0x61000000 (sample.uset lastIndex 123 inside) ∧
+      ∀ address, address ≠ addr 0x61000000 lastIndex.toNat → final.data address = 42 := by
+  have placed := lean_native_rt_byte_array_uset_placed
+  exact placed.uset placed.witness initial size lastIndex inside rfl encoded permitted
+
+theorem denied_store : RV32Permissions.run (image lean_native_rt_byte_array_usetPC lean_native_rt_byte_array_usetBytes)
+    (fun _ => true) (fun _ => false) 11 ⟨⟨lean_native_rt_byte_array_usetPC, arguments⟩, fun _ => 42⟩ = none := by
+  have placed := lean_native_rt_byte_array_uset_placed
+  exact (placed.uset_outcome (regs := arguments) (readable := fun _ => true) (writable := fun _ => false)
+    placed.witness initial size lastIndex inside rfl encoded).1
+
+theorem denied_load : RV32Permissions.run (image lean_native_rt_byte_array_ugetPC lean_native_rt_byte_array_ugetBytes)
+    (fun _ => false) (fun _ => true) 11 ⟨⟨lean_native_rt_byte_array_ugetPC, arguments⟩, fun _ => 42⟩ = none := by
+  have placed := lean_native_rt_byte_array_uget_placed
+  exact placed.uget_outcome (regs := arguments) (readable := fun _ => false) (writable := fun _ => true)
+    placed.witness initial size lastIndex inside rfl encoded
+
+theorem high_guard_stop : RV32Permissions.run (image lean_native_rt_byte_array_ugetPC lean_native_rt_byte_array_ugetBytes)
+    (fun _ => true) (fun _ => true) 6 ⟨⟨lean_native_rt_byte_array_ugetPC, highIndex⟩, fun _ => 42⟩ =
+      some ⟨⟨lean_native_rt_byte_array_ugetPC + 44, after highIndex 0x61000000 16 false⟩, fun _ => 42⟩ := by
+  have placed := lean_native_rt_byte_array_uget_placed
+  exact (placed.source_rejected (regs := highIndex) (readable := fun _ => true) (writable := fun _ => true)
+    placed.witness initial size (.inr (.inr (by decide)))).1
+
+theorem high_guard_next : RV32Permissions.run (image lean_native_rt_byte_array_ugetPC lean_native_rt_byte_array_ugetBytes)
+    (fun _ => true) (fun _ => true) 7 ⟨⟨lean_native_rt_byte_array_ugetPC, highIndex⟩, fun _ => 42⟩ = none := by
+  rw [show 7 = 6 + 1 from rfl, RV32Permissions.run_append high_guard_stop]
+  rfl
+
+private def pastEnd (reg : Reg) : UInt32 := if reg = 11 then 65536 else arguments reg
+
+theorem past_end_stop : RV32Permissions.run (image lean_native_rt_byte_array_usetPC lean_native_rt_byte_array_usetBytes)
+    (fun _ => true) (fun _ => true) 6 ⟨⟨lean_native_rt_byte_array_usetPC, pastEnd⟩, fun _ => 42⟩ =
+      some ⟨⟨lean_native_rt_byte_array_usetPC + 44, after pastEnd 0x61000000 16 true⟩, fun _ => 42⟩ := by
+  have placed := lean_native_rt_byte_array_uset_placed
+  exact (placed.index_rejected (regs := pastEnd) (readable := fun _ => true) (writable := fun _ => true)
+    placed.witness initial size (65536 : UInt32).toUSize (by rw [UInt32.toNat_toUSize]; rfl)
+    (.inr (by rw [size, UInt32.toNat_toUSize]; decide))).1

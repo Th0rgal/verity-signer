@@ -9,6 +9,7 @@
 -/
 
 import Spec.Emission
+import Spec.Fast.Sign
 
 namespace LeanKey.Tests.MutantsEmission
 
@@ -130,5 +131,18 @@ theorem refute_L2_reprovision : ¬ LifecycleSpec mutantReprovision := by
   intro hSpec
   have h := hSpec.2.1 (fun _ _ => none) { provisioned .standard with used := 5 } .standard rfl
   exact absurd h (by decide)
+
+open LeanKey.Fast _root_.Spec.Fast in
+theorem refute_seal_on_error (s : Buf) :
+    let failed := store s 65536 0
+    let result := signF failed
+    let checked := if load result 646 ≠ 0 then refuseDemo result else sealReply result
+    replySize checked = 0 ∧ replySize (sealReply result) = 5646 := by
+  have marked : at_ (store s 65536 0) 646 ≠ 0 := by
+    change at_ (store s 646 1) 646 ≠ 0
+    rw [store_at _ _ _ (by decide), ite_eq_left (by decide)]; decide
+  refine ⟨(sign_marked _ marked).2.1, ?_⟩
+  rw [replySize, flag_read, sealReply_at _ _ (by decide)]
+  simp
 
 end LeanKey.Tests.MutantsEmission

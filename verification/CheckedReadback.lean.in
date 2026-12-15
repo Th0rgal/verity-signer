@@ -1,0 +1,94 @@
+open Spec.Fast.Journal
+
+theorem validUpdate : RV32PairUpdate.check 0x15768 updateBytes 0x156d0 = true := by decide +kernel
+
+theorem rejectUpdate : [2, 5, 7, 11, 15, 18, 22, 25].all (fun index =>
+    !RV32PairUpdate.check 0x15768 (updateBytes.modify index (· ^^^ 4)) 0x156d0) = true := by
+  decide +kernel
+
+theorem updateExact (request : Fast.Buf) (length pressed : UInt32) (before readback : Slots)
+    (ticket : UInt32) (nonzero : ticket ≠ 0)
+    (proposal : Fast.prepareDemo request length pressed before.1 before.2 = ticket) :
+    RV32PairUpdate.agrees before.1 before.2 readback.1 readback.2 ticket =
+      enters request length pressed before readback := by
+  have ready := prepared (before := before) (s := request) (length := length) (pressed := pressed)
+    (by rw [proposal]; exact nonzero)
+  have next := ready.2.2.symm.trans proposal
+  unfold enters
+  rw [proposal, exact_readback, next]
+  rcases readback with ⟨left, right⟩
+  apply Bool.eq_iff_iff.mpr
+  have exactPair (pair : Slots) :
+      (ticket ≠ 0 ∧ (if (left, right) = pair then ticket else 0) = ticket) ↔ (left, right) = pair := by
+    split
+    · rename_i same; exact ⟨fun _ => same, fun _ => ⟨nonzero, rfl⟩⟩
+    · rename_i diff
+      exact ⟨fun bad => False.elim (nonzero bad.2.symm), fun same => False.elim (diff same)⟩
+  rw [decide_eq_true_eq, exactPair, RV32PairUpdate.agrees, ite_eq_right nonzero, writeSlot, target]
+  by_cases side : before.1 ≤ before.2
+  · rw [ite_eq_left side, ite_eq_left side, ite_eq_left rfl]
+    simp only [Bool.and_eq_true, decide_eq_true_eq, Prod.mk.injEq, eq_comm (a := ticket)]
+  · rw [ite_eq_right side, ite_eq_right side, ite_eq_right (by decide : (1 : UInt32) ≠ 0)]
+    simp only [Bool.and_eq_true, decide_eq_true_eq, Prod.mk.injEq, eq_comm (a := ticket)]
+
+theorem enteredBudget (request : Fast.Buf) (length pressed : UInt32) (before readback : Slots)
+    (accepted : enters request length pressed before readback = true) :
+    Valid before ∧ Valid readback ∧ high readback = high before + 1 ∧ high readback ≤ 340000 ∧
+    readback = writeSlot before (Fast.prepareDemo request length pressed before.1 before.2) := by
+  simp only [enters, decide_eq_true_eq] at accepted
+  obtain ⟨valid, room, proposal⟩ := prepared (before := before) accepted.1
+  have same := accepted.2
+  rw [exact_readback, ← proposal] at same
+  split at same
+  · rename_i writtenBack
+    refine ⟨valid, ?_, ?_, ?_, writtenBack⟩ <;> rw [writtenBack, proposal]
+    · exact valid_commit room
+    · rw [written, decision, ite_eq_left (show high before < standardLimit.toNat from room)]; omega
+    · rw [written, decision, ite_eq_left (show high before < standardLimit.toNat from room)]; omega
+  · exact False.elim (accepted.1 same.symm)
+
+theorem readbackRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (pair : Loaded fetch 0x156aa pairBytes)
+    (guard : Loaded fetch 0x1571c guardBytes) (init : Loaded fetch 0x1573c initBytes)
+    (loop : Loaded fetch 0x1574a loopBytes) (update : Loaded fetch 0x15768 updateBytes)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (readable writable : Writable)
+    (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (room : 128 ≤ (regs 2).toNat) (aligned : (regs 2).toNat % 16 = 0)
+    (access : Permits writable (regs 2 - 128) slots) (below : (regs 2).toNat ≤ 0x40000)
+    (request : Fast.Buf) (input : ∀ pos, pos < 36 → data (address pos) = Spec.Fast.at_ request (500 + pos))
+    (reads : ∀ pos, pos < 36 → readable (address pos) = true) :
+    let before := (regs 14, regs 15)
+    let readback := (regs 16, regs 17)
+    let allowed := enters request (regs 12) (regs 13) before readback
+    ∃ steps result, RV32Permissions.run fetch readable writable steps ⟨⟨entryPC, regs⟩, data⟩ =
+      some ⟨⟨if allowed then 0x15784 else 0x156d0, result⟩, slots.foldl (save (frameRegs regs)) data⟩ ∧
+      result 2 = frameRegs regs 2 ∧
+      (allowed = true → result 9 = Fast.prepareDemo request (regs 12) (regs 13) (regs 14) (regs 15) ∧
+        high readback = high before + 1 ∧ high readback ≤ 340000 ∧ (result 16).toNat = high before) := by
+  intro before readback allowed
+  obtain ⟨steps, regs', exit, ran, stack, path, keep, bounds, proposal⟩ := messageRun entry body pair guard init loop
+    regs data readable writable roles room aligned access below request input reads
+  rcases path with rfl | rfl
+  · rw [ite_eq_left rfl] at proposal
+    have nonzero : regs' 16 + 1 ≠ 0 := by
+      intro zero
+      have pos := (bounds rfl).2.1
+      rw [zero] at pos; exact Nat.lt_irrefl 0 pos
+    have agree := updateExact request (regs 12) (regs 13) before readback _ nonzero proposal
+    have tail := RV32PairUpdate.checked_run validUpdate update regs' (slots.foldl (save (frameRegs regs)) data)
+      readable writable
+    have args : regs' 12 = before.1 ∧ regs' 13 = before.2 ∧ regs' 14 = readback.1 ∧ regs' 15 = readback.2 := by
+      rw [keep 12 (by decide) (by decide), keep 13 (by decide) (by decide),
+          keep 14 (by decide) (by decide), keep 15 (by decide) (by decide)]
+      unfold guardRegs; split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+    rw [args.1, args.2.1, args.2.2.1, args.2.2.2, agree] at tail
+    refine ⟨steps + RV32PairUpdate.fuel regs', RV32PairUpdate.after regs', ?_, stack, ?_⟩
+    · rw [RV32Permissions.run_append ran]; exact tail
+    · intro yes
+      have budget := enteredBudget request (regs 12) (regs 13) before readback yes
+      refine ⟨proposal.symm, budget.2.2.1, budget.2.2.2.1, ?_⟩
+      change (regs' 16).toNat = high before
+      rw [(bounds rfl).1]; exact recovery before
+  · have no : allowed = false := by simp [allowed, enters, before, proposal]
+    rw [no]
+    exact ⟨steps, regs', ran, stack, by intro impossible; contradiction⟩

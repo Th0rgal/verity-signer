@@ -19,7 +19,7 @@
 
 `verity-signer` runs [`ethereum/lean-sphincs`](https://github.com/ethereum/lean-sphincs) bare-metal on the open-source **Baochip-1x** (`Dabao` board).
 
-All signing logic, counter checks, and secret wiping are written and proved in **Lean 4** with zero dynamic memory, then compiled via [`lean-native`](https://github.com/Th0rgal/lean-native) into a standalone RISC-V binary with no operating system underneath. A small C and assembly hardware layer connects USB, physical button confirmation, ReRAM storage, hardware one-way counters, and on-chip `Keccak-f[1600]` acceleration (**11.5 s** per `5,646`-byte signature on silicon, **37x** faster than software RISC-V).
+All signing logic, counter checks, and secret wiping are written and proved in **Lean 4** with zero dynamic memory, then compiled via [`lean-native`](https://github.com/Th0rgal/lean-native) into a standalone RISC-V binary with no operating system underneath. A small C and assembly hardware layer connects USB, physical button confirmation, ReRAM storage, hardware one-way counters, and resident-state on-chip `Keccak-f[1600]` acceleration (**5.84 s** per `5,646`-byte signature on silicon, **73.2x** faster than `427.6 s` software RISC-V and **1.97x** faster than the `11.53 s` per-call transfer baseline).
 
 <p align="center">
   <img src="docs/assets/verity-signer-hero.svg" alt="verity-signer: Lean 4 Proofs to Verified RISC-V Binary to Baochip-1x Silicon" width="100%" />
@@ -69,7 +69,7 @@ flowchart LR
   subgraph Die["Baochip-1x Single-Chip Open Silicon (22nm)"]
     USB <--> Lean["Lean 4 Signer + 64 KB Arena (RISC-V)"]:::verified
     Lean <--> NVM["CrossBar ReRAM + 34 One-Way Counters"]:::hardware
-    Lean <--> Crypto["Open-RTL Hardware Keccak-f[1600] (37x)"]:::hardware
+    Lean <--> Crypto["Open-RTL Hardware Keccak-f[1600] (73x)"]:::hardware
   end
 
   classDef verified fill:#DCFCE7,stroke:#15803D,stroke-width:2px,color:#14532D
@@ -77,8 +77,8 @@ flowchart LR
   classDef hardware fill:#FEF3C7,stroke:#D97706,stroke-width:2px,color:#78350F
 ```
 
-1. **ReRAM + 34 hardware one-way counters (`340,000` signature cap):** `leanSPHINCS` shrinks post-quantum signatures to `5,646` bytes by capping each key at **`340,000` lifetime signatures**, a bound Ethereum cannot enforce on-chain. `verity-signer` stores the `37 KB` precomputed top Merkle tree in on-chip CrossBar ReRAM (restored in `37 ms` with a Keccak integrity check) and pairs its two-slot journal in lockstep with **34 hardware monotonic counters** (`34 x 10,000 = 340,000` irreversible increments).
-2. **Open-RTL `Keccak-f[1600]` acceleration (`427.6 s` -> `11.5 s`):** Keeping Lean's sponge, padding, WOTS+, and FORS logic intact while offloading only the raw 24-round `Keccak-f[1600]` permutation to Baochip's `combohash` engine speeds up physical signing by **37x** with byte-identical signatures.
+1. **ReRAM + 34 hardware one-way counters (`340,000` signature cap):** `leanSPHINCS` shrinks post-quantum signatures to `5,646` bytes by capping each key at **`340,000` lifetime signatures**, a bound Ethereum cannot enforce on-chain. `verity-signer` stores the `37 KB` precomputed top Merkle tree in on-chip CrossBar ReRAM (restored in `25.3 ms` with a Keccak integrity check) and pairs its two-slot journal in lockstep with **34 hardware monotonic counters** (`34 x 10,000 = 340,000` irreversible increments).
+2. **Resident-state Open-RTL `Keccak-f[1600]` acceleration (`427.6 s` -> `11.53 s` -> `5.84 s`):** Offloading the raw 24-round `Keccak-f[1600]` permutation to Baochip's `combohash` engine cut physical signing latency from `427.6 s` to `11.53 s` (`37.1x`), and keeping resident WOTS+, FORS, and counter-search sponge templates inside `combohash` `MSG[0..49]` (`64.83x` fewer RV32 instructions and `6.19x` less MMIO traffic, proved equivalent in [`verification/FastSceEquiv.lean`](verification/FastSceEquiv.lean)) cut physical KAX62A signing latency to **`5.84 s`** (`73.2x` faster than software RV32) with byte-identical signatures.
 3. **Physical USB air-gap on button press:** Pressing the onboard **`SW2`** button switches the board's hardware USB mux, physically disconnecting USB data lines while the chip advances the counter, signs, clears the accelerator, and wipes SRAM, before reconnecting USB to return the signature. *(Third-party hard blocks such as the bus crossbar, USB PHY, and ReRAM macros remain closed.)*
 
 ---
@@ -91,7 +91,7 @@ Every theorem below is checked by Lean 4 using only standard axioms (`propext`, 
 flowchart LR
   Req["1. Check 36 B Msg"]:::verified --> Press["2. Press SW2"]:::hardware
   Press --> Charge["3. Advance Counter"]:::hardware
-  Charge --> Sign["4. Sign (11.5s)"]:::verified
+  Charge --> Sign["4. Sign (5.84s)"]:::verified
   Sign --> Wipe["5. Wipe 64 KB RAM"]:::verified
 
   classDef verified fill:#DCFCE7,stroke:#15803D,stroke-width:2px,color:#14532D
@@ -188,7 +188,21 @@ theorem refines {fetch : Fetch} (code : Layout fetch) ... :
 
 ---
 
-## 4. Quickstart & Reproduce
+## 4. `lean-native` RISC-V / Baochip-1x Compiler & Verification Backend
+
+Because Lean 4's standard runtime targets 64-bit hosted OSes with reference-counted heap allocation, we built and upstreamed the freestanding 32-bit `RV32IMAC` compilation, automatic ELF translation-validation, and authoritative Sail ISA convergence stack in [`Th0rgal/lean-native`](https://github.com/Th0rgal/lean-native) alongside this repository:
+
+| Component | Upstream [`Th0rgal/lean-native`](https://github.com/Th0rgal/lean-native) & Local Target Code | What It Does for Baochip-1x (`VexRiscv RV32IMAC`) |
+| :--- | :--- | :--- |
+| **Freestanding 32-bit `RV32IMAC` Target & Zero-Heap Emission** | [`LeanNative/Embedded/Targets.lean`](https://github.com/Th0rgal/lean-native/blob/main/LeanNative/Embedded/Targets.lean), [`LeanNative/Embedded/Freestanding.lean`](https://github.com/Th0rgal/lean-native/blob/main/LeanNative/Embedded/Freestanding.lean), [`LeanNative/Backend/LLVMLower.lean`](https://github.com/Th0rgal/lean-native/blob/main/LeanNative/Backend/LLVMLower.lean), [`LeanNative/Backend/RuntimeAbi.lean`](https://github.com/Th0rgal/lean-native/blob/main/LeanNative/Backend/RuntimeAbi.lean), [`LeanNative/Proofs/Lowering/LLVMSubset.lean`](https://github.com/Th0rgal/lean-native/blob/main/LeanNative/Proofs/Lowering/LLVMSubset.lean) | Defines `EmbeddedArch.riscv32imac` (`riscv32imac-unknown-none-elf`, 32-bit data layout `e-m:e-p:32:32-i64:64-n32-S128`), emits freestanding LLVM IR from Lean 4 definitions, and enforces `isFreestandingModule` (forbidding heap allocators, dynamic initializers, and `alloca`). |
+| **Constructive GF(2) ANF & Symbolic ELF Validators** | [`LeanNative/Semantics/RV32Anf.lean`](https://github.com/Th0rgal/lean-native/blob/main/LeanNative/Semantics/RV32Anf.lean), [`LeanNative/Semantics/RV32SymEval.lean`](https://github.com/Th0rgal/lean-native/blob/main/LeanNative/Semantics/RV32SymEval.lean), [`LeanNative/Proofs/RV32Words.lean`](https://github.com/Th0rgal/lean-native/blob/main/LeanNative/Proofs/RV32Words.lean), [`LeanNative/Proofs/RV32BytePath.lean`](https://github.com/Th0rgal/lean-native/blob/main/LeanNative/Proofs/RV32BytePath.lean), [`LeanNative/Proofs/RV32GatherLoop.lean`](https://github.com/Th0rgal/lean-native/blob/main/LeanNative/Proofs/RV32GatherLoop.lean), [`LeanNative/Proofs/RV32WriteLoop.lean`](https://github.com/Th0rgal/lean-native/blob/main/LeanNative/Proofs/RV32WriteLoop.lean), [`SPEC_CARDS/RV32_ANF_SYMEVAL.md`](https://github.com/Th0rgal/lean-native/blob/main/SPEC_CARDS/RV32_ANF_SYMEVAL.md) | Reusable automatic Lean 4 kernel validators (`0 Classical.choice`) that decode extracted `RV32IMAC` ELF bytes and prove equivalence for byte-packed memory loops, stack frames, and the full compiled 24-round `Keccak-f[1600]` permutation (`494,488` steps) without handwritten per-instruction proofs. |
+| **Memory Separation & Snapshot Protection** | [`LeanNative/Semantics/RV32Permissions.lean`](https://github.com/Th0rgal/lean-native/blob/main/LeanNative/Semantics/RV32Permissions.lean), [`LeanNative/Semantics/RV32MappedPermissions.lean`](https://github.com/Th0rgal/lean-native/blob/main/LeanNative/Semantics/RV32MappedPermissions.lean), [`LeanNative/Proofs/RV32RoleGuard.lean`](https://github.com/Th0rgal/lean-native/blob/main/LeanNative/Proofs/RV32RoleGuard.lean), [`LeanNative/Proofs/RV32CallStack.lean`](https://github.com/Th0rgal/lean-native/blob/main/LeanNative/Proofs/RV32CallStack.lean) | Models disjoint RRAM `.rodata`, 64 KB SRAM arena, 72-byte captured public snapshot, and bounded call-stack permissions across continuous multi-function runs. |
+| **Unified C-Enabled Sail `RV32IMAC` ISA Convergence** | [`verification/rv32-sail/SignerUnified.lean`](https://github.com/Th0rgal/lean-native/blob/main/verification/rv32-sail/SignerUnified.lean), [`SignerConfig.lean`](https://github.com/Th0rgal/lean-native/blob/main/verification/rv32-sail/SignerConfig.lean), [`SignerMapped.lean`](https://github.com/Th0rgal/lean-native/blob/main/verification/rv32-sail/SignerMapped.lean), [`SignerStep.lean`](https://github.com/Th0rgal/lean-native/blob/main/verification/rv32-sail/SignerStep.lean), [`SignerDecode.lean`](https://github.com/Th0rgal/lean-native/blob/main/verification/rv32-sail/SignerDecode.lean), [`SignerFetch.lean`](https://github.com/Th0rgal/lean-native/blob/main/verification/rv32-sail/SignerFetch.lean), [`SPEC_CARDS/RV32_SAIL_UNIFIED.md`](https://github.com/Th0rgal/lean-native/blob/main/SPEC_CARDS/RV32_SAIL_UNIFIED.md) | Unifies C-enabled Sail `RV32IMAC` instruction fetch (`LeanRV32D.Fetch`) and Bare data memory under a single `SysConfig` (`Bare.toSysConfig`), lifting 20 `RV32C` compressed forms (including `.rodata` `C.LW`), `RV32I` control flow and memory ops, and `RV32M` `MUL`/`MULHU` so [`scripts/check_signer_sail.py`](scripts/check_signer_sail.py) proves `randomizerKeccakE2ERun_sail` (`steps + 495,390` steps) directly in Sail semantics. |
+| **Baochip-1x Target Plugin & Resident-State `combohash` HAL** | [`plugins/bao1x/plugin.json`](plugins/bao1x/plugin.json), [`plugins/bao1x/hal/sce_fast.c`](plugins/bao1x/hal/sce_fast.c), [`plugins/bao1x/hal/sce_fast_resident.c`](plugins/bao1x/hal/sce_fast_resident.c), [`verification/FastSceEquiv.lean`](verification/FastSceEquiv.lean) | Defines the `ln-target-bao1x` (`LNTP_V1`) board descriptor (`VexRiscv RV32IMAC`, RRAM/SRAM/MMIO map, `@bao1x.sce.keccak_f1600_xor`, zero-heap and `<= 512 B` per-function stack gates) and proves 50-word `MSG` retention + 32-byte `counterSearch` equivalence for the `5.84 s` silicon build. |
+
+---
+
+## 5. Quickstart & Reproduce
 
 ### 1. Live Signing on Baochip-1x (`Dabao`)
 
@@ -201,7 +215,7 @@ sha256sum demo.sig
 # Expected (standard fixture): c4695ca32e892dea01f77d1535bed0482204c3f65590545935a49e7d98fbca85
 ```
 
-See [`receipts/silicon/README.md`](receipts/silicon/README.md) and [`receipts/silicon/live-sw2.sig`](receipts/silicon/live-sw2.sig) for physical silicon receipts (`427.6 s` software RV32 vs. `11.5 s` hardware `combohash`, `37 ms` ReRAM restore after reset, physical `SW2` confirmation + USB air-gap signature retrieval, refusal checks, and cancellation recovery).
+See [`receipts/silicon/README.md`](receipts/silicon/README.md) and [`receipts/silicon/live-sw2.sig`](receipts/silicon/live-sw2.sig) for physical silicon receipts (`427.6 s` software RV32 vs. `11.53 s` baseline `combohash` vs. `5.84 s` resident-state `combohash`, `25.3 ms` ReRAM restore after reset, physical `SW2` confirmation + USB air-gap signature retrieval, refusal checks, and cancellation recovery).
 
 ### 2. Reproduce All Proofs & Emulated RISC-V Tests (No Board Needed)
 
@@ -216,26 +230,28 @@ python3 scripts/axiom_audit.py --check
 python3 scripts/test_device_sign.py -v
 python3 scripts/test_boot_discovery.py -v
 
-# 3. Build bare-metal RV32IMAC images (0 heap) and run Unicorn + QEMU + reset/exhaustion tests
+# 3. Build bare-metal RV32IMAC images (0 heap) and run Unicorn + QEMU + fast-SCE tests
 cd plugins/bao1x
-bash offline/run.sh && bash offline/usb.sh && bash offline/live.sh && bash offline/live_test.sh
+bash offline/run.sh && bash offline/usb.sh && bash offline/live.sh && bash offline/live_fast.sh && bash offline/live_test.sh
+python3 -B offline/test_sce_fast.py
 cd ../..
 
-# 4. Replay the upstream ethereum/lean-sphincs bridge + RV32 ELF machine-code proofs
+# 4. Replay the upstream ethereum/lean-sphincs bridge, continuous E2E Keccak ELF proof, and unified Sail RV32IMAC proofs
 #    (requires sibling checkouts ../lean-sphincs @ a6d1db6 and ../lean-native)
 bash scripts/check_upstream.sh --rv32
 python3 scripts/validate_rv32_ack.py
+python3 -B scripts/check_randomizer_keccak_e2e.py plugins/bao1x/build/adapter/chain.elf
 ```
 
 ---
 
-## 5. Scope & Honest Limits
+## 6. Scope & Honest Limits
 
 - **Two distinct ELFs (hardware-accelerated live demo vs. software-only RV32 proof fixture):**
-  1. The **physical `KAX62A` firmware** (`live.sh`) uses separated ReRAM provisioning, `34` hardware one-way counters, and Baochip's `combohash` `Keccak-f[1600]` engine (`11.5 s`, KAT-checked on boot, with `lean-native` scalar ELF validation covering `Journal.target`).
-  2. The **software-only RV32 fixture** (`adapter.sh`) runs pure-software `Keccak-f[1600]` in RAM and carries the linked RV32 machine proofs (`keygenF`, `24`-round Keccak, admission, refusal wipes, and `sealReply`), while [`lean-native`](https://github.com/Th0rgal/lean-native) extends automatic RV32 validation across full `verity-signer` functions.
-- **Stack spills & registers:** `sealReply` zeroes the `64 KB` signing arena in SRAM; compiler stack spills outside that buffer and CPU registers are not yet scrubbed on return.
-- **HAL & display scope:** The C/ASM hardware drivers and `combohash` equivalence are empirically tested (on-boot KATs, Unicorn, QEMU, and physical silicon), not proved in Lean. The prototype confirms a fixed `36`-byte message with a public test key and no trusted display yet.
+  1. The **physical `KAX62A` firmware** (`live.sh` at `11.53 s` and `live_fast.sh` / `sce_fast_probe.sh` at `5.84 s`) uses separated ReRAM provisioning, `34` hardware one-way counters, and Baochip's `combohash` `Keccak-f[1600]` engine (KAT-checked on boot against Lean software `permute`, with `FastSceEquiv.lean` proving 50-word `MSG` retention and 32-byte counter search equivalence).
+  2. The **software-only RV32 fixture** (`adapter.sh` / `chain.elf`) runs pure-software `Keccak-f[1600]` in RAM and carries the continuous unified Sail `RV32IMAC` execution proofs from `checked_entry` (`0x10010`) across refusal, 72-byte snapshot capture, 128-byte staging, 200-byte clear, 17-lane absorption, the full 24-round `l_LeanKey_Fast_permute`, and 18-byte post-permute squeeze (`0x15ef0`, `steps + 495,390` steps), alongside standalone RV32 building-block proofs (`keygenF`, admission, refusal wipes, and `sealReply`). Continuous combined-ELF Sail composition past `0x15ef0` through the remaining WOTS+/FORS/Merkle/`verifyFullF` loops remains open on [`docs/VERIFICATION_ROADMAP.md`](docs/VERIFICATION_ROADMAP.md).
+- **Stack spills & registers:** `sealReply` zeroes the `64 KB` signing arena in SRAM and `sce_fast` zeroizes all `50` `combohash` `MSG` words on exit or fault; compiler stack spills outside the arena and CPU registers are not yet scrubbed on return.
+- **HAL & display scope:** Hardware MMIO register behavior (`combohash`, ReRAM, USB, GPIO) is validated by on-boot KATs, Unicorn, QEMU, and physical silicon rather than proved against Verilog RTL in Lean. The prototype confirms a fixed `36`-byte message with a public test key and no trusted display or pinned on-chain transaction wrapper yet.
 - **Physical assumptions:** `Keccak-256` security, factory `boot0`/`boot1` ROM, ReRAM physical endurance, and analog side-channels lie outside the digital proof model.
 
 ## Where Things Live
@@ -244,10 +260,11 @@ python3 scripts/validate_rv32_ack.py
 | :--- | :--- |
 | [`Spec.lean`](Spec.lean), [`Spec/`](Spec/) | Protocol rules, journal proofs, `64 KB` arena & provisioning refinement |
 | [`LeanKey/`](LeanKey/) | Pure Lean `leanSPHINCS` reference (`Scheme.lean`), fast signer (`Fast/Signer.lean`), and provisioning (`Fast/Provision.lean`) |
-| [`verification/`](verification/) | Official `ethereum/lean-sphincs` bridge (`Upstream*.lean`), RISC-V ELF proofs (`RV32*.lean`), and Sail checks |
-| [`plugins/bao1x/`](plugins/bao1x/offline/README.md) | Bare-metal Baochip-1x C99/ASM HAL (`hal/`) and offline emulators |
-| [`receipts/silicon/`](receipts/silicon/README.md) | Physical `KAX62A` benchmarks, signatures, ReRAM restore, and refusal logs |
-| [`scripts/`](scripts/), [`docs/`](docs/) | `live_demo.py`, `device_sign.py`, [`VERIFICATION_ROADMAP.md`](docs/VERIFICATION_ROADMAP.md), and [`SILICON_BRINGUP.md`](docs/SILICON_BRINGUP.md) |
+| [`verification/`](verification/) | Official `ethereum/lean-sphincs` bridge (`Upstream*.lean`), `FastSceEquiv.lean`, RISC-V ELF proofs (`RV32*.lean`), and unified Sail checks |
+| [`plugins/bao1x/`](plugins/bao1x/offline/README.md) | `ln-target-bao1x` descriptor (`plugin.json`), bare-metal Baochip-1x C99/ASM HAL (`hal/sce_fast*`), and offline emulators |
+| [`Th0rgal/lean-native`](https://github.com/Th0rgal/lean-native) | Freestanding `RV32IMAC` backend (`LeanNative/Embedded/`), GF(2) ANF ELF validators (`LeanNative/Semantics/RV32*`), and unified Sail `RV32IMAC` proofs (`verification/rv32-sail/`) |
+| [`receipts/silicon/`](receipts/silicon/README.md) | Physical `KAX62A` benchmarks (`427.6 s` -> `11.53 s` -> `5.84 s`), `SW2` signatures, ReRAM restore (`25.3 ms`), and refusal logs |
+| [`scripts/`](scripts/), [`docs/`](docs/) | `live_demo.py`, `device_sign.py`, `check_signer_sail.py`, [`SIGNER_FIRST_ROADMAP.md`](docs/SIGNER_FIRST_ROADMAP.md), and [`VERIFICATION_ROADMAP.md`](docs/VERIFICATION_ROADMAP.md) |
 
 ## License
 

@@ -1,0 +1,347 @@
+open LeanNative RV32Leaf RV32Memory RV32Scalar RV32Buffers RV32CopyRange RV32Permissions
+
+def e2eReadable : Writable := fun loc =>
+  permuteRead loc || LeanKey.CheckedPermute.permuteLayout.writable loc || squeezeRead loc
+
+def e2eWritable : Writable := fun loc =>
+  combinedWritable loc || LeanKey.CheckedPermute.permuteLayout.writable loc || squeezeWrite loc
+
+private theorem inRange_false_of_lt {base loc : UInt32} {len : Nat}
+    (hlo : loc.toNat < base.toNat) (hwrap : len ≤ 4294967296 - base.toNat) :
+    RV32Anf.inRange base len loc = false := by
+  have hb := base.toNat_lt; have hl := loc.toNat_lt
+  unfold RV32Anf.inRange; rw [decide_eq_false_iff_not, UInt32.toNat_sub]
+  change ¬((4294967296 - base.toNat + loc.toNat) % 4294967296 < len)
+  rw [Nat.mod_eq_of_lt (by omega)]; omega
+
+private theorem inRange_false_of_ge {base loc : UInt32} {len : Nat}
+    (hge : base.toNat + len ≤ loc.toNat) : RV32Anf.inRange base len loc = false := by
+  unfold RV32Anf.inRange
+  rw [decide_eq_false_iff_not, UInt32.toNat_sub_of_le loc base (UInt32.le_iff_toNat_le.mpr (by omega))]
+  omega
+
+private theorem e2eWritable_false_rodata {p : UInt32} (hhi : p.toNat < 0x1a650) :
+    e2eWritable p = false := by
+  have hstack : stackOnly p = false := by
+    simp only [stackOnly, decide_eq_false_iff_not, UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt, UInt32.reduceToNat]; omega
+  have hcap : captureWritable p = false := by
+    simp only [captureWritable, hstack, Bool.false_or, decide_eq_false_iff_not, UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt, UInt32.reduceToNat]; omega
+  have href : refusalWritable p = false := by
+    simp only [refusalWritable, hstack, Bool.false_or, decide_eq_false_iff_not, UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt, UInt32.reduceToNat]; omega
+  have hperm : LeanKey.CheckedPermute.permuteLayout.writable p = false := by
+    simp only [RV32Anf.SymLayout.writable, LeanKey.CheckedPermute.permuteLayout]
+    rw [inRange_false_of_lt (by simp only [UInt32.reduceToNat]; omega) (by decide),
+        inRange_false_of_lt (by simp only [UInt32.reduceToNat]; omega) (by decide)]; rfl
+  have hsq : squeezeWrite p = false := by
+    simp only [squeezeWrite, decide_eq_false_iff_not, UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt, UInt32.reduceToNat]; omega
+  simp only [e2eWritable, combinedWritable, hcap, href, hperm, hsq, Bool.false_or]
+
+private theorem permuteRomBytes_length : LeanKey.CheckedPermute.permuteRomBytes.length = 180 := by
+  decide +kernel
+
+theorem romProtectedWitness :
+    ∀ p, RV32Scalar.image 0x1a59c LeanKey.CheckedPermute.permuteRomBytes p ≠ none →
+      e2eWritable p = false := by
+  intro p hsome
+  have hlt : (p - 0x1a59c).toNat < 180 := by
+    cases Nat.decLt (p - 0x1a59c).toNat 180 with
+    | isTrue h => exact h
+    | isFalse h =>
+      exfalso; apply hsome; simp only [RV32Scalar.image]
+      exact List.getElem?_eq_none (by rw [permuteRomBytes_length]; omega)
+  have hge : 0x1a59c ≤ p.toNat := by
+    cases Nat.decLt p.toNat 0x1a59c with
+    | isFalse h => omega
+    | isTrue h =>
+      rw [UInt32.toNat_sub] at hlt
+      change (4294967296 - 0x1a59c + p.toNat) % 4294967296 < 180 at hlt
+      rw [Nat.mod_eq_of_lt (by omega)] at hlt; omega
+  rw [UInt32.toNat_sub_of_le p 0x1a59c (UInt32.le_iff_toNat_le.mpr hge)] at hlt
+  exact e2eWritable_false_rodata (by simp only [UInt32.reduceToNat] at hlt; omega)
+
+private theorem rangeMap_size {n : Nat} (f : Nat → UInt8) :
+    (ByteArray.mk (Array.mk ((List.range n).map f))).size = n := by
+  change ((List.range n).map f).length = n; rw [List.length_map, List.length_range]
+private theorem rangeMap_uget {n : Nat} (f : Nat → UInt8) (i : USize) (hi : i.toNat < n)
+    (h : i.toNat < (ByteArray.mk (Array.mk ((List.range n).map f))).size) :
+    (ByteArray.mk (Array.mk ((List.range n).map f))).uget i h = f i.toNat := by
+  change ((List.range n).map f)[i.toNat]'(by rw [List.length_map, List.length_range]; exact hi) = f i.toNat
+  rw [List.getElem_map, List.getElem_range]
+private theorem rangeMap_getElem? {n : Nat} (f : Nat → UInt8) (i : Nat) (hi : i < n) :
+    (Array.mk ((List.range n).map f))[i]? = some (f i) := by
+  rw [Array.getElem?_eq_getElem (by change i < ((List.range n).map f).length; rw [List.length_map, List.length_range]; exact hi)]
+  change some (((List.range n).map f)[i]'(by rw [List.length_map, List.length_range]; exact hi)) = some (f i)
+  rw [List.getElem_map, List.getElem_range]
+def bufOfMem (mem : RV32Memory.Bytes) : Fast.Buf :=
+  ⟨⟨Array.mk ((List.range Fast.arena).map fun i => mem (0x40000 + UInt32.ofNat i))⟩, rangeMap_size _⟩
+private theorem bufOfMem_bufByte (mem : RV32Memory.Bytes) (p : Nat) (hp : p < Fast.arena) :
+    LeanKey.CheckedPermute.bufByte (bufOfMem mem) p hp = mem (0x40000 + UInt32.ofNat p) := by
+  unfold LeanKey.CheckedPermute.bufByte bufOfMem
+  rw [rangeMap_uget _ p.toUSize (by rw [LeanKey.CheckedPermute.toUSize_toNat_lt hp]; exact hp),
+      LeanKey.CheckedPermute.toUSize_toNat_lt hp]
+private theorem bufOfMem_arenaMatches (mem : RV32Memory.Bytes) :
+    LeanKey.CheckedPermute.ArenaMatchesBuf mem (bufOfMem mem) :=
+  fun p hp => (bufOfMem_bufByte mem p (by unfold Fast.arena; omega)).symm
+private theorem bufOfMem_represents (mem : RV32Memory.Bytes) :
+    Represents mem 0x40000 (bufOfMem mem).data := by
+  refine ⟨by rw [(bufOfMem mem).size_eq]; decide, fun pos hpos => ?_⟩
+  have hlt : pos < Fast.arena := by rwa [(bufOfMem mem).size_eq] at hpos
+  unfold bufOfMem; rw [rangeMap_getElem? _ pos hlt]; rfl
+private theorem laneIdx_eq (n : Nat) (hn : n < 25) (k : UInt32) (hk : k < 8) :
+    (8 * UInt32.ofNat n + k).toUSize = (8 * n + k.toNat).toUSize := by
+  have hkNat : k.toNat < 8 := UInt32.lt_iff_toNat_lt.mp hk
+  apply USize.toNat_inj.mp
+  rw [Fast.off (Spec.Fast.ofNat_lt50 n hn) hk,
+      LeanKey.CheckedPermute.toUSize_toNat_lt (by unfold Fast.arena; omega),
+      UInt32.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_trans hn (by decide))]
+private theorem ld_eq_of_bytes (s1 s2 : Fast.Buf) (n : Nat) (hn : n < 25)
+    (heq : ∀ k (hk : k < 8),
+      LeanKey.CheckedPermute.bufByte s1 (8 * n + k) (by unfold Fast.arena; omega) =
+      LeanKey.CheckedPermute.bufByte s2 (8 * n + k) (by unfold Fast.arena; omega)) :
+    Fast.ld s1 (UInt32.ofNat n) (Spec.Fast.ofNat_lt50 n hn) =
+    Fast.ld s2 (UInt32.ofNat n) (Spec.Fast.ofNat_lt50 n hn) := by
+  have hb (k : UInt32) (hk : k < 8) :
+      Fast.byte s1 (UInt32.ofNat n) k (Spec.Fast.ofNat_lt50 n hn) hk =
+      Fast.byte s2 (UInt32.ofNat n) k (Spec.Fast.ofNat_lt50 n hn) hk := by
+    have hbyte := heq k.toNat (UInt32.lt_iff_toNat_lt.mp hk)
+    unfold Fast.byte; unfold LeanKey.CheckedPermute.bufByte at hbyte
+    simp only [laneIdx_eq n hn k hk]
+    exact congrArg (fun b => b.toUInt64 <<< (8 * k.toUInt64)) hbyte
+  unfold Fast.ld
+  rw [hb 0 (by decide), hb 1 (by decide), hb 2 (by decide), hb 3 (by decide),
+      hb 4 (by decide), hb 5 (by decide), hb 6 (by decide), hb 7 (by decide)]
+private theorem view_eq_of_arenaMatches (mem : RV32Memory.Bytes) (s : Fast.Buf)
+    (hMatch : LeanKey.CheckedPermute.ArenaMatchesBuf mem s) :
+    Spec.Fast.view (bufOfMem mem) = Spec.Fast.view s := by
+  apply Spec.Fast.vec_ext; intro n hn
+  rw [Spec.Fast.lane_view' _ n hn, Spec.Fast.lane_view' _ n hn]
+  apply ld_eq_of_bytes _ _ n hn; intro k hk
+  rw [bufOfMem_bufByte mem (8 * n + k) (by unfold Fast.arena; omega)]
+  exact hMatch (8 * n + k) (by omega)
+private theorem bufOfMem_byte (mem : RV32Memory.Bytes) (n : Nat) (hn : n < 25)
+    (k : UInt32) (hk : k < 8) :
+    Fast.byte (bufOfMem mem) (UInt32.ofNat n) k (Spec.Fast.ofNat_lt50 n hn) hk =
+      (mem (addr 0x40000 (8 * n + k.toNat))).toUInt64 <<< (8 * k.toUInt64) := by
+  have hkNat : k.toNat < 8 := UInt32.lt_iff_toNat_lt.mp hk
+  have hb := bufOfMem_bufByte mem (8 * n + k.toNat) (by unfold Fast.arena; omega)
+  unfold Fast.byte; unfold LeanKey.CheckedPermute.bufByte at hb
+  simp only [laneIdx_eq n hn k hk]; rw [hb]; rfl
+private theorem rateState_getD {mem : RV32Memory.Bytes} {block : List UInt8}
+    (hRate : rateState mem = block) (pos : Nat) (hpos : pos < 136) :
+    block.getD pos 0 = mem (addr 0x40000 pos) := by
+  rw [← hRate, rateState, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hpos]; rfl
+private theorem lane_zero_replicate (n : Nat) (hn : n < 25) :
+    Keccak.lane (Vector.replicate 25 (0 : UInt64)) n = 0 := by
+  rw [Spec.Fast.lane_eq _ n hn, Vector.getElem_replicate]
+private theorem uint64_zero_or (x : UInt64) : (0 : UInt64) ||| x = x :=
+  UInt64.toBitVec_inj.mp BitVec.zero_or
+private theorem uint64_zero_xor (x : UInt64) : (0 : UInt64) ^^^ x = x :=
+  UInt64.toBitVec_inj.mp BitVec.zero_xor
+
+private theorem view_bufOfMem_eq_absorb (mem : RV32Memory.Bytes) (block : List UInt8)
+    (hRate : rateState mem = block)
+    (hZero : ∀ pos, 136 ≤ pos → pos < 200 → mem (addr 0x40000 pos) = 0) :
+    Keccak.keccakF1600 (Spec.Fast.view (bufOfMem mem)) =
+      Keccak.absorbBlock (Vector.replicate 25 0) block := by
+  unfold Keccak.absorbBlock; apply congrArg Keccak.keccakF1600
+  apply Spec.Fast.vec_ext; intro n hn
+  rw [Spec.Fast.lane_view' _ n hn, Keccak.lane, Spec.Fast.getD_ofFn _ _ hn, lane_zero_replicate n hn]
+  cases Nat.decLt n 17 with
+  | isTrue h17 =>
+    simp only [h17, ↓reduceIte, uint64_zero_xor]
+    unfold Fast.ld Keccak.littleEndianLane
+    rw [show List.range 8 = [0, 1, 2, 3, 4, 5, 6, 7] by decide]
+    simp only [List.foldl_cons, List.foldl_nil,
+      bufOfMem_byte mem n hn 0 (by decide), bufOfMem_byte mem n hn 1 (by decide),
+      bufOfMem_byte mem n hn 2 (by decide), bufOfMem_byte mem n hn 3 (by decide),
+      bufOfMem_byte mem n hn 4 (by decide), bufOfMem_byte mem n hn 5 (by decide),
+      bufOfMem_byte mem n hn 6 (by decide), bufOfMem_byte mem n hn 7 (by decide),
+      rateState_getD hRate (8 * n + 0) (by omega), rateState_getD hRate (8 * n + 1) (by omega),
+      rateState_getD hRate (8 * n + 2) (by omega), rateState_getD hRate (8 * n + 3) (by omega),
+      rateState_getD hRate (8 * n + 4) (by omega), rateState_getD hRate (8 * n + 5) (by omega),
+      rateState_getD hRate (8 * n + 6) (by omega), rateState_getD hRate (8 * n + 7) (by omega),
+      UInt32.reduceToNat, uint64_zero_or]; rfl
+  | isFalse h17 =>
+    simp only [h17, ↓reduceIte]; unfold Fast.ld
+    simp only [bufOfMem_byte mem n hn 0 (by decide), bufOfMem_byte mem n hn 1 (by decide),
+      bufOfMem_byte mem n hn 2 (by decide), bufOfMem_byte mem n hn 3 (by decide),
+      bufOfMem_byte mem n hn 4 (by decide), bufOfMem_byte mem n hn 5 (by decide),
+      bufOfMem_byte mem n hn 6 (by decide), bufOfMem_byte mem n hn 7 (by decide), UInt32.reduceToNat,
+      hZero (8 * n + 0) (by omega) (by omega), hZero (8 * n + 1) (by omega) (by omega),
+      hZero (8 * n + 2) (by omega) (by omega), hZero (8 * n + 3) (by omega) (by omega),
+      hZero (8 * n + 4) (by omega) (by omega), hZero (8 * n + 5) (by omega) (by omega),
+      hZero (8 * n + 6) (by omega) (by omega), hZero (8 * n + 7) (by omega) (by omega)]; decide
+
+private theorem permuteLayout_off_snapshot {pos : Nat} (hpos : pos < 72) :
+    LeanKey.CheckedPermute.permuteLayout.writable (addr 0x60000 pos) = false := by
+  have hnat := addr_nat (base := 0x60000) (offset := pos) (len := 72) (by decide) hpos
+  simp only [UInt32.reduceToNat] at hnat
+  simp only [RV32Anf.SymLayout.writable, LeanKey.CheckedPermute.permuteLayout]
+  rw [inRange_false_of_ge (by simp only [UInt32.reduceToNat, hnat]; omega),
+      inRange_false_of_ge (by simp only [UInt32.reduceToNat, hnat]; omega)]; rfl
+
+private theorem permuteLayout_off_flag :
+    LeanKey.CheckedPermute.permuteLayout.writable (0x40000 + 646) = false := by decide
+
+theorem randomizerKeccakE2ERun {fetch rom : Fetch}
+    (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (pair : Loaded fetch 0x156aa pairBytes)
+    (guard : Loaded fetch 0x1571c guardBytes) (init : Loaded fetch 0x1573c initBytes)
+    (loop : Loaded fetch 0x1574a loopBytes) (update : Loaded fetch 0x15768 updateBytes)
+    (setup : Loaded fetch 0x15784 gatherInitBytes) (copy : Loaded fetch 0x1579e gatherCopyBytes)
+    (select : Loaded fetch 0x157b2 gatherSelectBytes) (context : Loaded fetch 0x157d8 contextBytes)
+    (stage : Loaded fetch 0x158d4 stagingBytes) (payload : Loaded fetch 0x15a80 payloadBytes)
+    (call : Loaded fetch 0x15c48 clearCallBytes) (bounds : Loaded fetch 0x19530 fillGuardBytes)
+    (fill : Loaded fetch 0x1954c fillLoopBytes) (absorb : Loaded fetch 0x15c54 absorbBytes)
+    (permCode : Loaded fetch 0x1003a LeanKey.CheckedPermute.permuteCodeBytes)
+    (permRom : Loaded rom 0x1a59c LeanKey.CheckedPermute.permuteRomBytes)
+    (squeeze : Loaded fetch squeezePC squeezeBytes)
+    (romProt : ∀ p, rom p ≠ none → e2eWritable p = false)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (stack : regs 2 = 0x30000) (request : Fast.Buf) (scratch : Fast.PublicBuf)
+    (input : Represents data 0x40000 request.data)
+    (allowed : Spec.Fast.Journal.enters request (regs 12) (regs 13) (regs 14, regs 15) (regs 16, regs 17) = true) :
+    ∃ steps final,
+      mappedRun fetch rom e2eReadable e2eWritable (steps + 495390) ⟨⟨entryPC, regs⟩, data⟩ = some final ∧
+      final.cpu.pc = 0x15ef0 ∧ final.cpu.regs 2 = 0x2ff80 ∧
+      (List.range 18).map (fun j => final.data (addr 0x40000 (700 + j))) =
+        (LeanKey.keccak256 (Spec.Fast.bytesAt request 450 32 ++ Spec.Fast.bytesAt request 432 18 ++
+          LeanKey.FRAME ++ Spec.Fast.bytesAt request 500 36)).take 18 ∧
+      Represents final.data 0x60000 (Fast.capturePublic request scratch).data ∧
+      final.data (0x40000 + 646) = 0 ∧
+      (CodeBacked fetch e2eWritable data → CodeBacked fetch e2eWritable final.data) := by
+  obtain ⟨steps, result, post, preRun, r1, r2, r10, r18, _, rateEq, zeroTail, snapPost, _, flagPost, _, _⟩ :=
+    permuteCallRun entry body pair guard init loop update setup copy select context stage payload call
+      bounds fill absorb regs data roles stack request scratch input allowed
+  obtain ⟨mid, midRun, midPc, midCal, midArena, permView, midFrame⟩ :=
+    LeanKey.CheckedPermute.permuteRun permCode permRom (bufOfMem post) r2 r10 (bufOfMem_arenaMatches post)
+  have midPcEq : mid.cpu.pc = squeezePC := by rw [midPc, r1]; decide
+  have midSp : mid.cpu.regs 2 = 0x2ff80 := midCal.2.1
+  have midA0 : mid.cpu.regs 10 = 0x40000 := midCal.2.2.1
+  have midS2 : mid.cpu.regs 18 = 0x40000 := midCal.2.2.2.2.2.1.trans r18
+  have snapMid : Represents mid.data 0x60000 (Fast.capturePublic request scratch).data := by
+    refine ⟨snapPost.fits, fun pos hpos => ?_⟩
+    have hlt : pos < 72 := by rwa [(Fast.capturePublic request scratch).size_eq] at hpos
+    rw [midFrame (addr 0x60000 pos) (permuteLayout_off_snapshot hlt)]; exact snapPost.byte pos hpos
+  have flagMid : mid.data (0x40000 + 646) = 0 := by
+    rw [midFrame (0x40000 + 646) permuteLayout_off_flag]; exact flagPost
+  have keccakOk : Spec.Fast.view (bufOfMem mid.data) =
+      Keccak.absorbBlock (Vector.replicate 25 0)
+        (Spec.Fast.bytesAt request 450 32 ++ Spec.Fast.bytesAt request 432 18 ++ LeanKey.FRAME ++
+         Spec.Fast.bytesAt request 500 36 ++ [1, 0, 0, 0, 0, 0, 0, 128]) := by
+    rw [view_eq_of_arenaMatches mid.data (Fast.permute (bufOfMem post)) midArena,
+        permView, view_bufOfMem_eq_absorb post _ rateEq zeroTail]
+  obtain ⟨final, sqRun, sqPc, sqSp, sqOut, sqSnap, sqFlag, _⟩ :=
+    squeezeRandomizerRun squeeze mid.cpu.regs mid.data midA0 midS2 midSp request (bufOfMem mid.data)
+      (bufOfMem_represents mid.data) (Fast.capturePublic request scratch) snapMid flagMid keccakOk
+  have preMapped := mappedRun_widen (moreRead := e2eReadable) (moreWrite := e2eWritable)
+    (fun loc h => by simp only [e2eReadable, h, Bool.true_or])
+    (fun loc h => by simp only [e2eWritable, h, Bool.true_or]) romProt (lift_mapped preRun rom)
+  have midMapped := mappedRun_widen (moreRead := e2eReadable) (moreWrite := e2eWritable)
+    (fun loc h => by simp only [e2eReadable, h, Bool.or_true, Bool.true_or])
+    (fun loc h => by simp only [e2eWritable, h, Bool.or_true, Bool.true_or]) romProt midRun
+  have sqMapped := mappedRun_widen (moreRead := e2eReadable) (moreWrite := e2eWritable)
+    (fun loc h => by simp only [e2eReadable, h, Bool.or_true])
+    (fun loc h => by simp only [e2eWritable, h, Bool.or_true]) romProt (lift_mapped sqRun rom)
+  have midEq : (⟨⟨squeezePC, mid.cpu.regs⟩, mid.data⟩ : Machine) = mid := by
+    cases mid with | mk cpu mem => cases cpu with | mk pc regs =>
+      simp only [Machine.mk.injEq, State.mk.injEq, and_true] at midPcEq ⊢; exact midPcEq.symm
+  rw [midEq] at sqMapped
+  have fullRun : mappedRun fetch rom e2eReadable e2eWritable (steps + 495390) ⟨⟨entryPC, regs⟩, data⟩ = some final := by
+    rw [show steps + 495390 = (steps + 494488) + 902 from (Nat.add_assoc steps 494488 902).symm,
+        mapped_append (by rw [mapped_append preMapped]; exact midMapped)]
+    exact sqMapped
+  exact ⟨steps, final, fullRun, sqPc, sqSp, sqOut, sqSnap, sqFlag,
+    fun backed => code_preserved_mapped backed fullRun⟩
+
+def e2eCodeSlices : List (UInt32 × List UInt8) :=
+  [(entryPC, entryBytes), (0x1003a, LeanKey.CheckedPermute.permuteCodeBytes),
+   (targetPC, prologueBytes), (0x156aa, pairBytes), (0x1571c, guardBytes),
+   (0x1573c, initBytes), (0x1574a, loopBytes), (0x15768, updateBytes),
+   (0x15784, gatherInitBytes), (0x1579e, gatherCopyBytes), (0x157b2, gatherSelectBytes),
+   (0x157d8, contextBytes), (0x158d4, stagingBytes), (0x15a80, payloadBytes),
+   (0x15c48, clearCallBytes), (0x15c54, absorbBytes), (squeezePC, squeezeBytes),
+   (0x19530, fillGuardBytes), (0x1954c, fillLoopBytes)]
+
+def inSlice (pc : UInt32) (len : Nat) (p : UInt32) : Bool :=
+  decide (pc.toNat ≤ p.toNat) && decide (p.toNat < pc.toNat + len)
+def slicesFetch : List (UInt32 × List UInt8) → Fetch
+  | [], _ => none
+  | (pc, bs) :: rest, p =>
+    match inSlice pc bs.length p with
+    | true => bs[p.toNat - pc.toNat]?
+    | false => slicesFetch rest p
+def e2eCodeFetch : Fetch := slicesFetch e2eCodeSlices
+def slicesSorted (lo : Nat) : List (UInt32 × List UInt8) → Bool
+  | [] => true
+  | (pc, bs) :: rest =>
+    decide (lo ≤ pc.toNat ∧ pc.toNat + bs.length < 4294967296) &&
+    slicesSorted (pc.toNat + bs.length) rest
+def AllLoaded (fetch : Fetch) : List (UInt32 × List UInt8) → Prop
+  | [] => True
+  | (pc, bs) :: rest => Loaded fetch pc bs ∧ AllLoaded fetch rest
+private theorem loaded_of_lookup {fetch : Fetch} :
+    ∀ (pc : UInt32) (bs : List UInt8),
+      (∀ i (hi : i < bs.length), fetch (pc + UInt32.ofNat i) = some bs[i]) → Loaded fetch pc bs
+  | _, [], _ => trivial
+  | pc, _ :: rest, h =>
+    ⟨by have h0 := h 0 (Nat.zero_lt_succ _); rwa [show pc + UInt32.ofNat 0 = pc by exact UInt32.add_zero pc] at h0,
+     loaded_of_lookup (pc + 1) rest (fun i hi => by
+       have hnext := h (i + 1) (Nat.succ_lt_succ hi)
+       have heq : pc + 1 + UInt32.ofNat i = pc + UInt32.ofNat (i + 1) := by
+         rw [UInt32.add_assoc]; congr 1; rw [UInt32.add_comm]; exact (UInt32.ofNat_add i 1).symm
+       rwa [heq])⟩
+private theorem loaded_congr {f1 f2 : Fetch} {lo : Nat} :
+    ∀ (pc : UInt32) (bs : List UInt8), lo ≤ pc.toNat → pc.toNat + bs.length < 4294967296 →
+      (∀ p, lo ≤ p.toNat → f1 p = f2 p) → Loaded f2 pc bs → Loaded f1 pc bs
+  | _, [], _, _, _, _ => trivial
+  | pc, _ :: rest, hlo, hhi, hEq, ⟨hHead, hTail⟩ => by
+    simp only [List.length_cons] at hhi
+    have h1 : (pc + 1).toNat = pc.toNat + 1 := by
+      rw [UInt32.toNat_add]; simp only [UInt32.reduceToNat]; rw [Nat.mod_eq_of_lt (by omega)]
+    exact ⟨(hEq pc hlo).trans hHead, loaded_congr (pc + 1) rest (by omega) (by omega) hEq hTail⟩
+private theorem allLoaded_congr {f1 f2 : Fetch} :
+    ∀ (lo : Nat) (slices : List (UInt32 × List UInt8)), slicesSorted lo slices = true →
+      (∀ p, lo ≤ p.toNat → f1 p = f2 p) → AllLoaded f2 slices → AllLoaded f1 slices
+  | _, [], _, _, _ => trivial
+  | lo, (pc, bs) :: rest, hSort, hEq, ⟨hHead, hTail⟩ => by
+    simp only [slicesSorted, Bool.and_eq_true, decide_eq_true_eq] at hSort
+    exact ⟨loaded_congr pc bs hSort.1.1 hSort.1.2 hEq hHead,
+      allLoaded_congr (pc.toNat + bs.length) rest hSort.2 (fun p hp => hEq p (by omega)) hTail⟩
+private theorem slicesFetch_allLoaded :
+    ∀ (lo : Nat) (slices : List (UInt32 × List UInt8)), slicesSorted lo slices = true →
+      AllLoaded (slicesFetch slices) slices
+  | _, [], _ => trivial
+  | lo, (pc, bs) :: rest, hSort => by
+    simp only [slicesSorted, Bool.and_eq_true, decide_eq_true_eq] at hSort
+    refine ⟨loaded_of_lookup pc bs (fun i hi => ?_),
+      allLoaded_congr (pc.toNat + bs.length) rest hSort.2 (fun p hp => ?_)
+        (slicesFetch_allLoaded (pc.toNat + bs.length) rest hSort.2)⟩
+    · have hnat : (pc + UInt32.ofNat i).toNat = pc.toNat + i := by
+        rw [UInt32.toNat_add, UInt32.toNat_ofNat', Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+      have hin : inSlice pc bs.length (pc + UInt32.ofNat i) = true := by
+        simp only [inSlice, Bool.and_eq_true, decide_eq_true_eq, hnat]
+        exact ⟨Nat.le_add_right _ _, Nat.add_lt_add_left hi _⟩
+      simp only [slicesFetch, hin, hnat, Nat.add_sub_cancel_left, List.getElem?_eq_getElem hi]
+    · have hout : inSlice pc bs.length p = false := by
+        simp only [inSlice, Bool.and_eq_false_iff, decide_eq_false_iff_not]
+        exact Or.inr (Nat.not_lt_of_ge hp)
+      simp only [slicesFetch, hout]
+
+theorem e2eCodeSlicesWitness :
+    Loaded e2eCodeFetch entryPC entryBytes ∧
+    Loaded e2eCodeFetch targetPC prologueBytes ∧ Loaded e2eCodeFetch 0x156aa pairBytes ∧
+    Loaded e2eCodeFetch 0x1571c guardBytes ∧ Loaded e2eCodeFetch 0x1573c initBytes ∧
+    Loaded e2eCodeFetch 0x1574a loopBytes ∧ Loaded e2eCodeFetch 0x15768 updateBytes ∧
+    Loaded e2eCodeFetch 0x15784 gatherInitBytes ∧ Loaded e2eCodeFetch 0x1579e gatherCopyBytes ∧
+    Loaded e2eCodeFetch 0x157b2 gatherSelectBytes ∧ Loaded e2eCodeFetch 0x157d8 contextBytes ∧
+    Loaded e2eCodeFetch 0x158d4 stagingBytes ∧ Loaded e2eCodeFetch 0x15a80 payloadBytes ∧
+    Loaded e2eCodeFetch 0x15c48 clearCallBytes ∧ Loaded e2eCodeFetch 0x19530 fillGuardBytes ∧
+    Loaded e2eCodeFetch 0x1954c fillLoopBytes ∧ Loaded e2eCodeFetch 0x15c54 absorbBytes ∧
+    Loaded e2eCodeFetch 0x1003a LeanKey.CheckedPermute.permuteCodeBytes ∧
+    Loaded e2eCodeFetch squeezePC squeezeBytes := by
+  have h := slicesFetch_allLoaded 0 e2eCodeSlices (by decide +kernel)
+  rcases h with ⟨hEntry, hPerm, hProl, hPair, hGuard, hInit, hLoop, hUpd, hGInit, hGCopy,
+    hGSel, hCtx, hStg, hPay, hClr, hAbs, hSq, hFG, hFL, _⟩
+  exact ⟨hEntry, hProl, hPair, hGuard, hInit, hLoop, hUpd, hGInit, hGCopy, hGSel,
+    hCtx, hStg, hPay, hClr, hFG, hFL, hAbs, hPerm, hSq⟩

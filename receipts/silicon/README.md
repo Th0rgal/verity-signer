@@ -104,6 +104,60 @@ ttyACM0 Baochip-1x USB device 16 after 3.764s
 factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
 ```
 
+## Resident-state Combohash (`sce-fast-probe`), same public vector (2026-12-15)
+
+`bash plugins/bao1x/offline/sce_fast_probe.sh` redirects `sponge`, `chainF`, `forsLevel`,
+and `tryCounter` to the resident-state `combohash` HAL (`hal/sce_fast.c`, `hal/sce_fast_resident.c`,
+`hal/sce_fast_check.c`, `hal/sce_fast_bridge.c`), eliminating `64.83x` of emulated RV32 instructions
+(`1,256,594,661 -> 19,382,023`) and `6.19x` of combined SCE MMIO payload traffic (`32.87 MB -> 5.31 MB`).
+Lean proves 50-word `MSG` retention and 32-byte `counterSearch` equivalence in `verification/FastSceEquiv.lean`.
+On boot, `sce_fast_check` verifies both 200-byte single-permutation KATs and hardware `MSG[9..49]` retention
+across permutations against compiled Lean software `permute` before admitting `signF`, and faults zeroize all
+50 `MSG` words (`0` heap, `432 B <= 512 B` static stack).
+
+The resident-state ELF SHA-256 was `4b0913e08579e5c6fe957a3bbc22b67fa30f010ec5dcf12851d4f48d3f773e38`
+(`sign.bin` `4dfdf927a028e4a4a5f4d21ebea44bdb70dfecf5c817249bc415fd46ee7bf2fd`).
+`signF` at `0x60068772`, 108728 text, 0 data, 68568 BSS. One physical KAX62A run measured
+**5.838771 seconds** (**1.97x faster** than naive per-call SCE `11.528571 s` and **73.24x faster** than
+software RV32 `427.608172 s`), including final SCE zeroization (`sce_clear`), with byte-for-byte equality
+against `software.sig` (`94123052ba512f6c224157847ac57f8c1753fd8217ba516b825e35ad2aa94a33`):
+
+```bash
+python3 -Bu scripts/run_sign_probe.py --sce-fast --stage-sha256 4dfdf927a028e4a4a5f4d21ebea44bdb70dfecf5c817249bc415fd46ee7bf2fd
+```
+
+```text
+payload 4dfdf927a028e4a4a5f4d21ebea44bdb70dfecf5c817249bc415fd46ee7bf2fd UF2 990ef30e0fb77af3fcf684a01f6ebebb7298b0cbdce69e4efc95213ad228d454 blocks 428
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+confirmed blocks 428
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+boot command sent once
+ttyACM0 LeanKey PQ Wallet USB device 9 after 1.330s
+signF started
+signF marker interval 5.838771s
+PASS evm/sphincs.py 4571be3d2b62fbf6735d12ec6e947c108459a47b5e4af9fd322b944e6f1b9be80c262747 5646 94123052ba512f6c224157847ac57f8c1753fd8217ba516b825e35ad2aa94a33
+ttyACM0 Baochip-1x USB device 11 after 3.754s
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+```
+
+Staging the combined `live_fast.sh` wallet (`live.elf` `837a03862fcbd1d9703a978273fe83eda96b8b7df09a66e30d1fec4e345f2efe`,
+`live.bin` `b5ff8d1c82625f80a9f274ebe18537b4ba8202d75dac9e3082651f0030f48cb6`, `100642` text, `0` data, `68568` BSS)
+without reprovisioning reduced the read-only `V` ReRAM key restore and Keccak-256 check from `36.86 ms` to **`25.31 ms`**:
+
+```text
+payload b5ff8d1c82625f80a9f274ebe18537b4ba8202d75dac9e3082651f0030f48cb6 UF2 edfffee7ee86f84a85ac6ec2ca7f0bd3a6103dd8b1f13642d1706bf66a9d430e blocks 397
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+confirmed blocks 397
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+boot command sent once
+ttyACM0 LeanKey PQ Wallet USB device 12 after 1.299s
+V started
+56 after 0.025309s
+PASS pinned public key, digest and journal agreement 44912ee3d24337b15f6a4a72f5a7660a52498f47d487be44cb276ae40de787f98b48a2d3
+ttyACM0 Baochip-1x USB device 14 after 3.937s
+factory boot partitions match; Next stage: key 3/3 (dev ) -> 60060000
+```
+
 ## Dedicated ReRAM and public demo key
 
 `storage_probe.sh` built a read-only application (no linked commit or increment

@@ -1,0 +1,102 @@
+open LeanNative
+open LeanNative.RV32Leaf LeanNative.RV32Memory LeanNative.RV32Buffers
+open LeanKey.Fast Spec.Fast
+
+theorem checkedBody :
+    RV32Gather.checkImage bodyPC bodyBytes 10 11 Spec.Fast.publicOffset 72 = true := by
+  decide +kernel
+
+theorem rejectMutant :
+    RV32Gather.checkImage bodyPC (bodyBytes.modify (18 * 8 + 3) (· ^^^ 2))
+      10 11 Spec.Fast.publicOffset 72 = false := by
+  decide +kernel
+
+theorem captureBody (request : Buf) (scratch : PublicBuf) (start : Machine)
+    (fetch : Fetch) (readable writable : Writable) (mapped : Loaded fetch bodyPC bodyBytes)
+    (entry : start.cpu.pc = bodyPC)
+    (inputs : RV32Gather.Inputs start 10 11 publicOffset 72 request.data readable writable) :
+    ∃ final, RV32Permissions.run fetch readable writable 144 start = some final ∧
+      final.cpu.pc = 0x10e4e ∧ Represents final.data (final.cpu.read 11) (capturePublic request scratch).data ∧
+      Represents final.data (start.cpu.read 10) request.data ∧
+      (∀ address : UInt32, address.toNat < (start.cpu.read 11).toNat ∨
+        (start.cpu.read 11).toNat + 72 ≤ address.toNat → final.data address = start.data address) ∧
+      (∀ reg, RV32Scalar.temporary reg = false → final.cpu.read reg = start.cpu.read reg) ∧
+      (RV32CopyRange.CodeBacked fetch writable start.data → RV32CopyRange.CodeBacked fetch writable final.data) := by
+  obtain ⟨final, ran, pos, progress, source, code⟩ := RV32Gather.execute checkedBody mapped entry inputs
+  refine ⟨final, ran, pos.trans (by decide +kernel), progress.output inputs.fits (capturePublic request scratch).size_eq ?_,
+    source, progress.memory.frame, fun reg saved => progress.regs reg (.inl saved), code⟩
+  intro index inside
+  rw [capturePublic_exact]
+  simp [publicSnapshot, Array.getD, inside, at_]
+
+theorem captureWitness (request : Buf) :
+    ∃ (start : Machine) (fetch : Fetch) (readable writable : Writable),
+      Loaded fetch bodyPC bodyBytes ∧ start.cpu.pc = bodyPC ∧
+      RV32Gather.Inputs start 10 11 publicOffset 72 request.data readable writable ∧
+      RV32CopyRange.CodeBacked fetch writable start.data := by
+  let fetch := RV32Scalar.image bodyPC bodyBytes
+  let data := fun address : UInt32 => if address.toNat < 0x40000 then (fetch address).getD 0
+    else at_ request (address.toNat - 0x40000)
+  let start : Machine := ⟨⟨bodyPC, fun reg => if reg = 10 then 0x40000 else 0x60000⟩, data⟩
+  let readable := fun address : UInt32 => decide (0x40000 ≤ address.toNat ∧ address.toNat < 0x50000)
+  let writable := fun address : UInt32 => decide (0x60000 ≤ address.toNat ∧ address.toNat < 0x60048)
+  have src : (start.cpu.read 10).toNat = 0x40000 := rfl
+  have fits : (start.cpu.read 10).toNat + request.data.size ≤ 2^32 := by rw [src, request.size_eq]; decide
+  have dst : (start.cpu.read 11).toNat = 0x60000 := rfl
+  refine ⟨start, fetch, readable, writable, RV32Scalar.image_loaded (by decide +kernel), rfl,
+    ⟨⟨fits, ?_⟩, by rw [dst]; decide, .inl (by rw [src, dst, request.size_eq]; decide), ?_⟩, ?_⟩
+  · intro index inside
+    change request.data.data[index]? = some (data _)
+    have valid : index < request.data.data.size := inside
+    simp only [data, RV32CopyRange.addr_nat fits inside, src, at_, Nat.add_sub_cancel_left,
+      ite_eq_right (Nat.not_lt.mpr (Nat.le_add_right _ _)), Array.getD, dite_eq_left valid,
+      Array.getElem?_eq_getElem valid]
+    rfl
+  · intro index inside
+    have bound : publicOffset index < request.data.size := by
+      rw [request.size_eq]; unfold publicOffset arena; split <;> omega
+    refine ⟨bound, ?_, ?_⟩
+    · unfold readable
+      rw [RV32CopyRange.addr_nat fits bound, src, decide_eq_true_eq]
+      rw [request.size_eq] at bound; unfold arena at bound; constructor <;> omega
+    · unfold writable
+      rw [RV32CopyRange.addr_nat (by rw [dst]; decide) inside, dst, decide_eq_true_eq]; constructor <;> omega
+  · intro address byte found
+    have small : address.toNat < 0x40000 := by
+      obtain ⟨lt, _⟩ := List.getElem?_eq_some_iff.mp found
+      have size : bodyBytes.length = 576 := by decide +kernel
+      rw [size, UInt32.toNat_sub] at lt
+      have base : bodyPC.toNat = 0x10c0e := rfl
+      have := address.toNat_lt
+      omega
+    change writable address = false ∧ data address = byte
+    simp [writable, data, small, found, show ¬0x60000 ≤ address.toNat by omega]
+
+theorem captureDenied (request : Buf) (start : Machine) (fetch : Fetch) (readable writable : Writable)
+    (mapped : Loaded fetch bodyPC bodyBytes) (entry : start.cpu.pc = bodyPC)
+    (layout : RV32Gather.Layout start 10 11 publicOffset 72 request.data)
+    (denied : ∃ pos < 72, RV32Gather.Denied start 10 11 publicOffset readable writable pos) :
+    RV32Permissions.run fetch readable writable 144 start = none ∧
+    RV32Gather.FailureFrame fetch start 10 11 publicOffset 72 request.data readable writable :=
+  RV32Gather.first_denied checkedBody mapped entry layout (.inr denied)
+
+theorem deniedWitness (request : Buf) (cut : Nat) (inside : cut < 72) :
+    ∃ (start : Machine) (fetch : Fetch) (readable writable : Writable),
+      Loaded fetch bodyPC bodyBytes ∧ start.cpu.pc = bodyPC ∧
+      RV32CopyRange.CodeBacked fetch writable start.data ∧
+      (∀ pos < 72, RV32Gather.Denied start 10 11 publicOffset readable writable pos ↔ pos = cut) ∧
+      RV32Permissions.run fetch readable writable 144 start = none ∧
+      RV32Gather.FailureFrame fetch start 10 11 publicOffset 72 request.data readable writable := by
+  obtain ⟨start, fetch, readable, writable, mapped, entry, inputs, code⟩ := captureWitness request
+  let blocked : Writable := fun addr => writable addr && decide (addr.toNat ≠ (start.cpu.read 11).toNat + cut)
+  have denied (pos : Nat) (bound : pos < 72) :
+      RV32Gather.Denied start 10 11 publicOffset readable blocked pos ↔ pos = cut := by
+    obtain ⟨_, allowed, write⟩ := inputs.access pos bound
+    simp [RV32Gather.Denied, blocked, allowed, write, RV32CopyRange.addr_nat inputs.fits bound]
+  refine ⟨start, fetch, readable, blocked, mapped, entry, ?_, denied,
+    captureDenied request start fetch readable blocked mapped entry
+      ⟨inputs.mapped, inputs.fits, inputs.apart, fun pos bound => (inputs.access pos bound).1⟩
+      ⟨cut, inside, (denied cut inside).mpr rfl⟩⟩
+  intro address byte found
+  obtain ⟨readOnly, same⟩ := code address byte found
+  exact ⟨by simp [blocked, readOnly], same⟩

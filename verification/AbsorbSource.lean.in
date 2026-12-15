@@ -1,0 +1,47 @@
+section
+open Spec.Fast Keccak
+
+private theorem modifySuffix (prefixBytes suffix : List UInt8) (pos : Nat) (update : UInt8 → UInt8) :
+    (prefixBytes ++ suffix).modify (prefixBytes.length + pos) update =
+      prefixBytes ++ suffix.modify pos update := by
+  induction prefixBytes with
+  | nil => simp
+  | cons byte rest ih =>
+    rw [List.cons_append, List.length_cons, Nat.succ_add, List.modify_succ_cons, ih,
+      List.cons_append]
+
+theorem padBlock128 (input : List UInt8) (size : input.length = 128) :
+    padBlock padFirst input = input ++ [1, 0, 0, 0, 0, 0, 0, 128] := by
+  unfold padBlock
+  have first := modifySuffix input (List.replicate 8 0) 0 (· ^^^ padFirst)
+  rw [Nat.add_zero] at first
+  rw [show rate - input.length = 8 by rw [size]; rfl,
+      show rate - 1 = input.length + 7 by rw [size]; rfl,
+      first, modifySuffix input _ 7]
+  rfl
+
+theorem randomizerPadBlock (request : Fast.Buf) :
+    padBlock padFirst (bytesAt (randomizerInput request) 700 128) =
+      bytesAt request 450 32 ++ bytesAt request 432 18 ++ LeanKey.FRAME ++
+      bytesAt request 500 36 ++ [1, 0, 0, 0, 0, 0, 0, 128] := by
+  rw [padBlock128 _ (bytesAt_length _ _ _), randomizerSource]
+
+theorem randomizerAbsorb (request : Fast.Buf) (state : KeccakState) :
+    let input := bytesAt (randomizerInput request) 700 128
+    absorb padFirst (input.length / rate) state input =
+      absorbBlock state (bytesAt request 450 32 ++ bytesAt request 432 18 ++ LeanKey.FRAME ++
+        bytesAt request 500 36 ++ [1, 0, 0, 0, 0, 0, 0, 128]) := by
+  dsimp only
+  rw [bytesAt_length, show 128 / rate = 0 by decide]
+  exact congrArg (absorbBlock state) (randomizerPadBlock request)
+
+theorem randomizerKeccak (request : Fast.Buf) :
+    LeanKey.keccak256 (bytesAt (randomizerInput request) 700 128) =
+      let block := bytesAt request 450 32 ++ bytesAt request 432 18 ++ LeanKey.FRAME ++
+        bytesAt request 500 36 ++ [1, 0, 0, 0, 0, 0, 0, 128]
+      let state := absorbBlock (Vector.replicate 25 0) block
+      digestBytes #v[lane state 0, lane state 1, lane state 2, lane state 3] := by
+  exact congrArg (fun state => digestBytes #v[lane state 0, lane state 1, lane state 2, lane state 3])
+    (randomizerAbsorb request (Vector.replicate 25 0))
+
+end

@@ -1,0 +1,237 @@
+def permuteRead : Writable := fun loc => absorbRead loc || decide (0x40000 ≤ loc ∧ loc < 0x40088)
+
+def rateState (memory : RV32Memory.Bytes) : List UInt8 :=
+  (List.range 136).map fun pos => memory (addr 0x40000 pos)
+
+private theorem arena_addr_nat {pos : Nat} (bound : pos < 828) : (addr 0x40000 pos).toNat = 0x40000 + pos := by
+  simpa only [UInt32.reduceToNat] using addr_nat (base := 0x40000) (len := 828) (by decide) bound
+
+private theorem laneRead_to_permuteRead (index : Nat) (inside : index < 17) (loc : UInt32)
+    (ok : laneFullRead index loc = true) : permuteRead loc = true := by
+  unfold permuteRead
+  rcases Bool.or_eq_true_iff.mp ok with write | read
+  · apply Bool.or_eq_true_iff.mpr; right
+    simp only [laneStateWrite, decide_eq_true_eq, UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt,
+      arena_addr_nat (by omega : 8 * index < 828), arena_addr_nat (by omega : 8 * index + 8 < 828),
+      UInt32.reduceToNat] at write ⊢
+    exact ⟨Nat.le_trans (Nat.le_add_right _ _) write.1, Nat.lt_of_lt_of_le write.2 (by omega)⟩
+  · apply Bool.or_eq_true_iff.mpr; left
+    unfold absorbRead; exact Bool.or_eq_true_iff.mpr (.inr read)
+
+private theorem laneWrite_to_refusal (index : Nat) (inside : index < 17) (loc : UInt32)
+    (ok : laneStateWrite index loc = true) : refusalWritable loc = true := by
+  apply Bool.or_eq_true_iff.mpr; right
+  simp only [laneStateWrite, decide_eq_true_eq, UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt,
+    arena_addr_nat (by omega : 8 * index < 828), arena_addr_nat (by omega : 8 * index + 8 < 828),
+    UInt32.reduceToNat] at ok ⊢
+  exact ⟨Nat.le_trans (Nat.le_add_right _ _) ok.1, Nat.lt_of_lt_of_le ok.2 (by omega)⟩
+
+private theorem laneWrite_off_addr {index pos : Nat} (inside : index < 17) (bound : pos < 828)
+    (apart : pos < 8 * index ∨ 8 * index + 8 ≤ pos) :
+    laneStateWrite index (addr 0x40000 pos) = false := by
+  simp only [laneStateWrite, decide_eq_false_iff_not, UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt,
+    arena_addr_nat bound, arena_addr_nat (by omega : 8 * index < 828),
+    arena_addr_nat (by omega : 8 * index + 8 < 828)]
+  omega
+
+private theorem laneWrite_off_loc {index : Nat} (inside : index < 17) {loc : UInt32}
+    (apart : loc.toNat < 0x40000 + 8 * index ∨ 0x40000 + 8 * index + 8 ≤ loc.toNat) :
+    laneStateWrite index loc = false := by
+  simp only [laneStateWrite, decide_eq_false_iff_not, UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt,
+    arena_addr_nat (by omega : 8 * index < 828), arena_addr_nat (by omega : 8 * index + 8 < 828)]
+  omega
+
+private theorem absorbPrefix {fetch : Fetch} (absorb : Loaded fetch 0x15c54 absorbBytes)
+    (request : Fast.Buf) (header : Reg → UInt32) (final : RV32Memory.Bytes)
+    (sp : header 2 = 0x2ff80)
+    (live0 : ∀ item ∈ laneLive 0, header item.1 = item.2.getD (header item.1))
+    (cleared : ∀ pos, pos < 200 → final (addr 0x40000 pos) = 0)
+    (input : ∀ pos, pos < 128 →
+      final (addr 0x40000 (700 + pos)) = Spec.Fast.at_ (randomizerInput request) (700 + pos)) :
+    ∀ k, k ≤ 16 → ∃ steps regs mem,
+      RV32Permissions.run fetch permuteRead combinedWritable steps ⟨⟨0x15d1a, header⟩, final⟩ =
+        some ⟨⟨0x15d1a, regs⟩, mem⟩ ∧
+      regs 2 = 0x2ff80 ∧
+      (∀ item ∈ laneLive k, regs item.1 = item.2.getD (regs item.1)) ∧
+      (∀ pos, pos < 8 * k → mem (addr 0x40000 pos) = Spec.Fast.at_ (randomizerInput request) (700 + pos)) ∧
+      (∀ pos, 8 * k ≤ pos → pos < 200 → mem (addr 0x40000 pos) = 0) ∧
+      (∀ loc : UInt32, loc.toNat < 0x40000 ∨ 0x40000 + 8 * k ≤ loc.toNat → mem loc = final loc) ∧
+      (CodeBacked fetch refusalWritable final → CodeBacked fetch refusalWritable mem) := by
+  intro k bound
+  induction k with
+  | zero =>
+    refine ⟨0, header, final, rfl, sp, live0, fun _ h => False.elim (Nat.not_lt_zero _ h),
+      fun pos _ h => cleared pos h, fun _ _ => rfl, fun backed => backed⟩
+  | succ k ih =>
+    obtain ⟨steps, regs, mem, head, spk, livek, prefixk, zerok, outk, backingk⟩ := ih (Nat.le_of_succ_le bound)
+    have lt16 : k < 16 := Nat.lt_of_succ_le bound
+    have lt17 : k < 17 := Nat.lt_trans lt16 (by decide)
+    obtain ⟨regs', mem', tail, sp', live', wrote, keep⟩ := absorbLane absorb k lt17 regs mem livek
+      (fun j hj => zerok (8 * k + j) (Nat.le_add_right _ _) (by omega))
+    have tailRefusal := RV32Permissions.run_widen (moreRead := permuteRead) (moreWrite := refusalWritable)
+      (laneRead_to_permuteRead k lt17) (laneWrite_to_refusal k lt17) tail
+    have tailWide := RV32Permissions.run_widen (moreRead := permuteRead) (moreWrite := combinedWritable)
+      (fun _ ok => ok) (fun _ ok => Bool.or_eq_true_iff.mpr (.inr ok)) tailRefusal
+    rw [laneNextPC, ite_eq_left lt16] at tailWide
+    rw [ite_eq_left lt16] at live'
+    refine ⟨steps + laneTotalFuel k, regs', mem', chainRuns head tailWide, sp'.trans spk, live', ?_, ?_, ?_, ?_⟩
+    · intro pos small
+      by_cases old : pos < 8 * k
+      · rw [keep _ (laneWrite_off_addr lt17 (by omega) (.inl old))]
+        exact prefixk pos old
+      · have off : pos - 8 * k < 8 := by omega
+        have eqPos : pos = 8 * k + (pos - 8 * k) := by omega
+        have eqIn : 700 + (8 * k + (pos - 8 * k)) = 700 + pos := by omega
+        rw [eqPos, wrote (pos - 8 * k) off, ite_eq_left lt16, eqIn]
+        rw [outk _ (.inr (by rw [arena_addr_nat (by omega)]; omega))]
+        exact input pos (by omega)
+    · intro pos ge small
+      rw [keep _ (laneWrite_off_addr lt17 (by omega) (.inr ge))]
+      exact zerok pos (by omega) small
+    · intro loc apart
+      have stay : laneStateWrite k loc = false :=
+        laneWrite_off_loc lt17 (by rcases apart with h | h; exact .inl (by omega); exact .inr (by omega))
+      rw [keep loc stay]
+      exact outk loc (by rcases apart with h | h; exact .inl h; exact .inr (by omega))
+    · intro backed; exact RV32Permissions.code_preserved (backingk backed) tailRefusal
+
+private theorem hashBlock_at {memory : RV32Memory.Bytes} {request : Fast.Buf}
+    (eq : hashBlock memory = Spec.Fast.bytesAt (randomizerInput request) 700 128)
+    (pos : Nat) (inside : pos < 128) :
+    memory (addr 0x40000 (700 + pos)) = Spec.Fast.at_ (randomizerInput request) (700 + pos) := by
+  have step := congrArg (fun list => list[pos]?.getD 0) eq
+  have lhs : (hashBlock memory)[pos]? = some (memory (addr 0x40000 (700 + pos))) := by
+    rw [hashBlock, List.getElem?_map, List.getElem?_range inside]; rfl
+  have rhs : (Spec.Fast.bytesAt (randomizerInput request) 700 128)[pos]? =
+      some (Spec.Fast.at_ (randomizerInput request) (700 + pos)) := by
+    rw [Spec.Fast.bytesAt, List.getElem?_map, List.getElem?_range inside]; rfl
+  rw [lhs, rhs] at step
+  exact step
+
+theorem permuteCallRun {fetch : Fetch} (entry : Loaded fetch entryPC entryBytes)
+    (body : Loaded fetch targetPC prologueBytes) (pair : Loaded fetch 0x156aa pairBytes)
+    (guard : Loaded fetch 0x1571c guardBytes) (init : Loaded fetch 0x1573c initBytes)
+    (loop : Loaded fetch 0x1574a loopBytes) (update : Loaded fetch 0x15768 updateBytes)
+    (setup : Loaded fetch 0x15784 gatherInitBytes) (copy : Loaded fetch 0x1579e gatherCopyBytes)
+    (select : Loaded fetch 0x157b2 gatherSelectBytes) (context : Loaded fetch 0x157d8 contextBytes)
+    (stage : Loaded fetch 0x158d4 stagingBytes) (payload : Loaded fetch 0x15a80 payloadBytes)
+    (call : Loaded fetch 0x15c48 clearCallBytes) (bounds : Loaded fetch 0x19530 fillGuardBytes)
+    (fill : Loaded fetch 0x1954c fillLoopBytes) (absorb : Loaded fetch 0x15c54 absorbBytes)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
+    (stack : regs 2 = 0x30000) (request : Fast.Buf) (scratch : Fast.PublicBuf)
+    (input : Represents data 0x40000 request.data)
+    (allowed : enters request (regs 12) (regs 13) (regs 14, regs 15) (regs 16, regs 17) = true) :
+    ∃ steps result post,
+      RV32Permissions.run fetch permuteRead combinedWritable steps ⟨⟨entryPC, regs⟩, data⟩ =
+        some ⟨⟨0x1003a, result⟩, post⟩ ∧
+      result 1 = 0x15dd0 ∧ result 2 = 0x2ff80 ∧ result 10 = 0x40000 ∧ result 18 = 0x40000 ∧
+      rateState post = Keccak.padBlock Keccak.padFirst (Spec.Fast.bytesAt (randomizerInput request) 700 128) ∧
+      rateState post = Spec.Fast.bytesAt request 450 32 ++ Spec.Fast.bytesAt request 432 18 ++
+        LeanKey.FRAME ++ Spec.Fast.bytesAt request 500 36 ++ [1, 0, 0, 0, 0, 0, 0, 128] ∧
+      (∀ pos, 136 ≤ pos → pos < 200 → post (addr 0x40000 pos) = 0) ∧
+      Represents post 0x60000 (Fast.capturePublic request scratch).data ∧
+      hashBlock post = Spec.Fast.bytesAt (randomizerInput request) 700 128 ∧
+      post (0x40000 + 646) = 0 ∧
+      (∀ loc, untouched loc → payloadWrite loc = false → loc.toNat < 0x40000 ∨ 0x400c8 ≤ loc.toNat →
+        post loc = slots.foldl (save (frameRegs regs)) data loc) ∧
+      (CodeBacked fetch captureWritable data → CodeBacked fetch refusalWritable data →
+        CodeBacked fetch refusalWritable post) := by
+  obtain ⟨steps, start, final, head, sp, _, base, snapshot, cleared, bytes, _, flag, exterior, backing⟩ :=
+    clearRun entry body pair guard init loop update setup copy select context stage payload call bounds fill
+      regs data roles stack request scratch input allowed
+  have valid := validAbsorb.1
+  unfold initCheck at valid
+  split at valid
+  · exact False.elim (Bool.false_ne_true valid)
+  rename_i pc out scanned
+  rw [Bool.and_eq_true_iff, decide_eq_true_eq] at valid
+  obtain ⟨⟨rfl, stackOut⟩, carried⟩ := valid
+  have seed : absorbSeed.state 0x15c54 start final = ⟨⟨0x15c54, start⟩, final⟩ := by
+    apply seedFrom_live (prior := start)
+    intro item member
+    obtain rfl := List.mem_singleton.mp member
+    exact base
+  have ran := RV32BytePath.loaded_run start final absorb scanned
+  rw [seed] at ran
+  let header := (out.state 0x15d1a start final).cpu.regs
+  have setupRun : RV32Permissions.run fetch noWrite noWrite 6 ⟨⟨0x15c54, start⟩, final⟩ =
+      some ⟨⟨0x15d1a, header⟩, final⟩ := ran.trans
+    (congrArg (fun memory => some (Machine.mk ⟨0x15d1a, header⟩ memory))
+      (funext fun loc => RV32Permissions.run_frame ran loc rfl))
+  have live0 : ∀ item ∈ laneLive 0, header item.1 = item.2.getD (header item.1) := by
+    intro item member
+    have hit := of_decide_eq_true (List.all_eq_true.mp carried item member)
+    simp only [header, Trace.state, hit]; cases item.2 <;> rfl
+  have spHeader : header 2 = 0x2ff80 := by simp [header, Trace.state, stackOut, sp]
+  have input128 := hashBlock_at (bytes.trans (randomizerSource request).symm)
+  obtain ⟨midSteps, regs16, mem16, loopRun, sp16, live16, prefix128, zeroTail, outside16, backing16⟩ :=
+    absorbPrefix absorb request header final spHeader live0 cleared input128 16 (by decide)
+  obtain ⟨result, post, tail16, spPost, callRegs, wrote16, keep16⟩ :=
+    absorbLane absorb 16 (by decide) regs16 mem16 live16
+      (fun j hj => zeroTail (128 + j) (Nat.le_add_right _ _) (by omega))
+  rw [laneNextPC, ite_eq_right (by decide : ¬16 < 16)] at tail16
+  rw [ite_eq_right (by decide : ¬16 < 16)] at callRegs
+  have tailRefusal := RV32Permissions.run_widen (moreRead := permuteRead) (moreWrite := refusalWritable)
+    (laneRead_to_permuteRead 16 (by decide)) (laneWrite_to_refusal 16 (by decide)) tail16
+  have tailWide := RV32Permissions.run_widen (moreRead := permuteRead) (moreWrite := combinedWritable)
+    (fun _ ok => ok) (fun _ ok => Bool.or_eq_true_iff.mpr (.inr ok)) tailRefusal
+  have headWide := RV32Permissions.run_widen (moreRead := permuteRead) (moreWrite := combinedWritable)
+    (fun _ ok => Bool.or_eq_true_iff.mpr (.inl (Bool.or_eq_true_iff.mpr (.inl ok)))) (fun _ ok => ok) head
+  have setupWide := RV32Permissions.run_widen (moreRead := permuteRead) (moreWrite := combinedWritable)
+    (fun _ ok => False.elim (Bool.false_ne_true ok)) (fun _ ok => False.elim (Bool.false_ne_true ok)) setupRun
+  have fullRun := chainRuns (chainRuns (chainRuns headWide setupWide) loopRun) tailWide
+  have keepFrom16 : ∀ loc : UInt32, loc.toNat < 0x40000 ∨ 0x40000 + 136 ≤ loc.toNat → post loc = final loc := by
+    intro loc apart
+    rw [keep16 loc (laneWrite_off_loc (by decide) (by rcases apart with h | h; exact .inl (by omega); exact .inr (by omega)))]
+    exact outside16 loc (by rcases apart with h | h; exact .inl h; exact .inr (by omega))
+  have rate136 : rateState post =
+      Keccak.padBlock Keccak.padFirst (Spec.Fast.bytesAt (randomizerInput request) 700 128) := by
+    rw [padBlock128 _ (Spec.Fast.bytesAt_length _ _ _)]
+    have split : (List.range 136).map (fun pos => post (addr 0x40000 pos)) =
+        (List.range 128).map (fun pos => post (addr 0x40000 pos)) ++
+        (List.range 8).map (fun pos => post (addr 0x40000 (128 + pos))) := by
+      rw [show 136 = 128 + 8 by rfl, List.range_add, List.map_append, List.map_map]; rfl
+    change (List.range 136).map (fun pos => post (addr 0x40000 pos)) = _
+    rw [split]
+    congr 1
+    · apply List.map_congr_left
+      intro pos member
+      have small := List.mem_range.mp member
+      rw [keep16 _ (laneWrite_off_addr (by decide) (by omega) (.inl (by omega)))]
+      exact prefix128 pos small
+    · have byte16 (j : Nat) (hj : j < 8) :
+          post (addr 0x40000 (128 + j)) = if j = 0 then 1 else if j = 7 then 0x80 else 0 := by
+        simpa [show 8 * 16 + j = 128 + j by omega] using wrote16 j hj
+      have h0 : post (addr 0x40000 128) = 1 := byte16 0 (by decide)
+      have h1 : post (addr 0x40000 129) = 0 := byte16 1 (by decide)
+      have h2 : post (addr 0x40000 130) = 0 := byte16 2 (by decide)
+      have h3 : post (addr 0x40000 131) = 0 := byte16 3 (by decide)
+      have h4 : post (addr 0x40000 132) = 0 := byte16 4 (by decide)
+      have h5 : post (addr 0x40000 133) = 0 := byte16 5 (by decide)
+      have h6 : post (addr 0x40000 134) = 0 := byte16 6 (by decide)
+      have h7 : post (addr 0x40000 135) = 0x80 := byte16 7 (by decide)
+      rw [show List.range 8 = [0, 1, 2, 3, 4, 5, 6, 7] by decide]
+      change [post (addr 0x40000 128), post (addr 0x40000 129), post (addr 0x40000 130),
+        post (addr 0x40000 131), post (addr 0x40000 132), post (addr 0x40000 133),
+        post (addr 0x40000 134), post (addr 0x40000 135)] = [1, 0, 0, 0, 0, 0, 0, 128]
+      rw [h0, h1, h2, h3, h4, h5, h6, h7]
+  refine ⟨_, result, post, fullRun, callRegs.1, spPost.trans sp16, callRegs.2.1, callRegs.2.2,
+    rate136, rate136.trans (randomizerPadBlock request), ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro pos ge small
+    rw [keep16 _ (laneWrite_off_addr (by decide) (by omega) (.inr (by omega)))]
+    exact zeroTail pos (by omega) small
+  · refine ⟨snapshot.fits, ?_⟩
+    intro pos inside
+    have small : pos < 72 := by rwa [(Fast.capturePublic request scratch).size_eq] at inside
+    rw [keepFrom16 _ (.inr (by rw [addr_nat (base := 0x60000) (len := 72) (by decide) small]; simp only [UInt32.reduceToNat]; omega))]
+    exact snapshot.byte pos inside
+  · apply List.map_congr_left
+    intro pos member
+    have small := List.mem_range.mp member
+    rw [keepFrom16 _ (.inr (by rw [arena_addr_nat (by omega)]; omega))]
+    exact input128 pos small
+  · rw [keepFrom16 _ (.inr (by decide))]; exact flag
+  · intro loc stable denied apart
+    rw [keepFrom16 loc (by rcases apart with h | h; exact .inl h; exact .inr (by omega))]
+    exact exterior loc stable denied apart
+  · intro cap ref; exact RV32Permissions.code_preserved (backing16 (backing cap ref)) tailRefusal

@@ -39,11 +39,14 @@ SOURCES = [
     "Tests/Mutants.lean",
     "Tests/MutantsWallet.lean",
     "Tests/MutantsEmission.lean",
+    "Tests/MutantsReply.lean",
     "Tests/SelfTest.lean",
     "LeanKey/Fast/Lanes.lean",
+    "LeanKey/Fast/Verify.lean",
     "LeanKey/Fast/Permute.lean",
     "Spec/Fast/Linear.lean",
     "Spec/Fast/Loops.lean",
+    "Spec/Fast/WordLanes.lean",
     "Spec/Fast/Permute.lean",
     "LeanKey/Fast/Sponge.lean",
     "Spec/Fast/Frame.lean",
@@ -69,6 +72,19 @@ SOURCES = [
     "Spec/Fast/Opening.lean",
     "Spec/Fast/Layers.lean",
     "Spec/Fast/Sign.lean",
+    "Spec/Fast/Provision.lean",
+    "Spec/Fast/Reply.lean",
+    "Spec/Fast/Verify.lean",
+    "Spec/Fast/VerifyDigest.lean",
+    "Spec/Fast/VerifyForsIndex.lean",
+    "Spec/Fast/VerifyFors.lean",
+    "Spec/Fast/VerifyDigits.lean",
+    "Spec/Fast/VerifyWots.lean",
+    "Spec/Fast/VerifyPath.lean",
+    "Spec/Fast/VerifyLayers.lean",
+    "Spec/Fast/VerifySeal.lean",
+    "Spec/Fast/FixedRelease.lean",
+    "Spec/Fast/CheckedCleanup.lean",
     "Spec/Fast/Inputs.lean",
     "Spec/Fast/Journal.lean",
     "Spec/Fast/Device.lean",
@@ -95,11 +111,14 @@ IMPORTS = [
     "Tests.Mutants",
     "Tests.MutantsWallet",
     "Tests.MutantsEmission",
+    "Tests.MutantsReply",
     "Tests.SelfTest",
     "LeanKey.Fast.Lanes",
+    "LeanKey.Fast.Verify",
     "LeanKey.Fast.Permute",
     "Spec.Fast.Linear",
     "Spec.Fast.Loops",
+    "Spec.Fast.WordLanes",
     "Spec.Fast.Permute",
     "LeanKey.Fast.Sponge",
     "Spec.Fast.Frame",
@@ -125,12 +144,28 @@ IMPORTS = [
     "Spec.Fast.Opening",
     "Spec.Fast.Layers",
     "Spec.Fast.Sign",
+    "Spec.Fast.Provision",
+    "Spec.Fast.Reply",
+    "Spec.Fast.Verify",
+    "Spec.Fast.VerifyDigest",
+    "Spec.Fast.VerifyForsIndex",
+    "Spec.Fast.VerifyFors",
+    "Spec.Fast.VerifyDigits",
+    "Spec.Fast.VerifyWots",
+    "Spec.Fast.VerifyPath",
+    "Spec.Fast.VerifyLayers",
+    "Spec.Fast.VerifySeal",
+    "Spec.Fast.FixedRelease",
+    "Spec.Fast.CheckedCleanup",
     "Spec.Fast.Inputs",
     "Spec.Fast.Journal",
     "Spec.Fast.Device",
     "Spec.Fast.Dispatch",
     "Tests.Journal",
     "LeanKey.Fast.Signer",
+]
+STANDALONE_SOURCES = [
+    "verification/FastSceEquiv.lean",
 ]
 OUT = "Tests/AxiomAudit.lean"
 ALLOWED = {"propext", "Quot.sound"}
@@ -172,9 +207,43 @@ def render() -> tuple[str, list[str]]:
     names: list[str] = []
     for source in SOURCES:
         names.extend(theorems(source))
-    names.extend(['LeanKey.Fast.keygenF', 'LeanKey.Fast.signF', 'LeanKey.Fast.sealReply'])
+    names.extend(['LeanKey.Fast.keygenF', 'LeanKey.Fast.signF', 'LeanKey.Fast.sealReply',
+                  'LeanKey.Fast.capturePublic', 'LeanKey.Fast.prepareFixed', 'LeanKey.Fast.verifyDigestF',
+                  'LeanKey.Fast.verifyForsColumn', 'LeanKey.Fast.verifyForsF', 'LeanKey.Fast.verifyWotsF',
+                  'LeanKey.Fast.verifyPathF', 'LeanKey.Fast.verifyLayersF', 'LeanKey.Fast.verifyFullF',
+                  'LeanKey.Fast.verifyArenaF', 'LeanKey.Fast.verifySealF', 'LeanKey.Fast.completeCheckedF'])
     body = "".join(f"#print axioms {name}\n" for name in names)
     return HEADER + "".join(f"import {name}\n" for name in IMPORTS) + "\n" + body, names
+
+
+def audit_output(output: str, names: list[str]) -> tuple[set[str], list[str], list[str]]:
+    seen: set[str] = set()
+    bad: list[str] = []
+    for line in output.splitlines():
+        match = re.match(r"'(.+?)' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)", line)
+        if not match:
+            continue
+        seen.add(match.group(1))
+        axioms = {a.strip() for a in (match.group(2) or "").split(",") if a.strip()}
+        extra = axioms - ALLOWED
+        if extra:
+            bad.append(f"{match.group(1)}: {', '.join(sorted(extra))}")
+    missing = sorted(set(names) - seen)
+    return seen, bad, missing
+
+
+def check_standalone(src: str) -> tuple[set[str], list[str], list[str], int, str]:
+    names = theorems(src)
+    with open(os.path.join(ROOT, src), encoding="utf-8") as handle:
+        body = handle.read()
+    script = body + "\n" + "".join(f"#print axioms {name}\n" for name in names)
+    result = subprocess.run(
+        ["lake", "env", "lean", "-DwarningAsError=true", "--stdin"],
+        cwd=ROOT, input=script, capture_output=True, text=True, check=False,
+    )
+    output = result.stdout + result.stderr
+    seen, bad, missing = audit_output(output, names)
+    return seen, bad, missing, result.returncode, output
 
 
 def main() -> int:
@@ -197,18 +266,7 @@ def main() -> int:
         ["lake", "env", "lean", OUT], cwd=ROOT, capture_output=True, text=True, check=False
     )
     output = result.stdout + result.stderr
-    seen: set[str] = set()
-    bad: list[str] = []
-    for line in output.splitlines():
-        match = re.match(r"'(.+?)' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)", line)
-        if not match:
-            continue
-        seen.add(match.group(1))
-        axioms = {a.strip() for a in (match.group(2) or "").split(",") if a.strip()}
-        extra = axioms - ALLOWED
-        if extra:
-            bad.append(f"{match.group(1)}: {', '.join(sorted(extra))}")
-    missing = sorted(set(names) - seen)
+    seen, bad, missing = audit_output(output, names)
     if result.returncode != 0 or "error:" in output or bad or missing:
         print(output, file=sys.stderr)
         for line in bad:
@@ -216,7 +274,24 @@ def main() -> int:
         for name in missing:
             print(f"not audited: {name}", file=sys.stderr)
         return 1
-    print(f"axiom audit: {len(seen)} declarations, axioms within {{{', '.join(sorted(ALLOWED))}}}")
+
+    standalone_count = 0
+    for src in STANDALONE_SOURCES:
+        s_seen, s_bad, s_missing, s_rc, s_out = check_standalone(src)
+        if s_rc != 0 or "error:" in s_out or s_bad or s_missing:
+            print(s_out, file=sys.stderr)
+            for line in s_bad:
+                print(f"unexpected axiom ({src}): {line}", file=sys.stderr)
+            for name in s_missing:
+                print(f"not audited ({src}): {name}", file=sys.stderr)
+            return 1
+        seen |= s_seen
+        standalone_count += len(s_seen)
+
+    print(
+        f"axiom audit: {len(seen)} declarations ({standalone_count} standalone from "
+        f"{', '.join(STANDALONE_SOURCES)}), axioms within {{{', '.join(sorted(ALLOWED))}}}"
+    )
     return 0
 
 

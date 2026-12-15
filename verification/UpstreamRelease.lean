@@ -1,4 +1,5 @@
 import verification.UpstreamDevice
+import Spec.Fast.VerifyDigest
 
 set_option autoImplicit false
 
@@ -37,6 +38,27 @@ theorem simulate_verify (pk message sig : Bytes) :
         generalize verifyLayer _ _ 2 _ _ = third
         cases third <;> rfl
 
+theorem verifyFull_upstream (arena : Buf) :
+    verifyFullF arena = if at_ arena 646 = 0 then
+      simulateQ oracle (leanSphincs.Spec.verify (bytesAt arena 432 18 ++ bytesAt arena 482 18)
+        (bytesAt arena 500 36) (bytesAt arena 23000 5646)) else false := by
+  rw [simulate_verify oracle forward, verifyFull_exact]
+
+open _root_.Spec.Fast.Journal in
+theorem checked_release_upstream (request : Buf) (scratch : PublicBuf) (length pressed : UInt32)
+    (before after : Slots) (wire : Bytes)
+    (sent : signedBytes (completeCheckedF request scratch length pressed before.1 before.2 after.1 after.2) =
+      some wire) :
+    enters request length pressed before after = true ∧
+      simulateQ oracle (leanSphincs.Spec.verify (bytesAt request 432 18 ++ bytesAt request 482 18)
+        (bytesAt request 500 36) wire) = true := by
+  rw [completeChecked_refines, finishFixed] at sent
+  split at sent
+  · rw [releaseFixed_iff, checkFixedReply_iff, releaseCandidate_iff] at sent
+    rw [simulate_verify oracle forward]
+    exact ⟨sent.2.1, sent.2.2.2⟩
+  · simp [signedBytes, refuse_at request 646 (by decide)] at sent
+
 open _root_.Spec.Fast.Journal in
 theorem release_verified {arena : Buf} {length pressed : UInt32} {before after : Slots}
     (sent : Released arena length pressed before after) :
@@ -53,4 +75,6 @@ end LeanKey.Upstream
 
 #print axioms leanSphincs.Spec.verify
 #print axioms LeanKey.Upstream.simulate_verify
+#print axioms LeanKey.Upstream.verifyFull_upstream
+#print axioms LeanKey.Upstream.checked_release_upstream
 #print axioms LeanKey.Upstream.release_verified
