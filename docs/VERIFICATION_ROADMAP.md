@@ -58,7 +58,10 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
   measured **5.838771 s** (`1.97x` faster than `11.528571 s` naive SCE, `73.24x` faster
   than `427.608172 s` software RV32) with byte-for-byte equality against `software.sig`,
   and `live_fast.sh` (`live.bin` `b5ff8d1c82625f80a9f274ebe18537b4ba8202d75dac9e3082651f0030f48cb6`)
-  measured **0.025309 s** on read-only `V` ReRAM key restore and journal agreement.
+  measured **0.025309 s** on pre-sign read-only `V`, captured a single-process physical
+  `SW2`-authorized signature (`receipts/silicon/live-sw2-fast.sig`, `c4695ca3...`,
+  `ttyACM0` USB `24` -> `ttyACM1` USB `25`, `0.104 s` reconnect-to-verified), and
+  passed post-sign `V` counter/journal agreement in **0.025919 s** before `boot1` recovery.
 - Independent read-only dual-family review ([quorum receipt](../receipts/quorum/wave-sail-keccak-sce-quorum.md)):
   Gemini 4 Carbon (`eaeb8e64-61d0-429f-aa89-b76cf3eb6a72`) and MiniMax-M4 (`1a6344fe-9208-4135-b04d-9d42519973f2`) audited `276c54c1e0768f3ad75548c9d7e18c5feb4dd4ff`
   and `55411f678828cf130237302612e5cee7056c45d3`, confirming all six Round 1 findings (`[F1]` through `[F6]`) closed.
