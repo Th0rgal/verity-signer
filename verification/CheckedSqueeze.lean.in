@@ -8,18 +8,14 @@ def squeezeAdvance (code : Fetch) (readable writable : Writable) (pc : UInt32) (
   | some (.signedBranch onLess left right offset) => do
     let first ← trace.constant left; let second ← trace.constant right
     return (pc + (if decide (first.toInt32 < second.toInt32) == onLess then offset else 4), trace)
-  | some (.addi dst imm) => do
-    let word ← trace.constant dst
-    return (pc + 2, trace.assign dst (.literal (word + imm)))
+  | some (.addi dst imm) => do let word ← trace.constant dst; return (pc + 2, trace.assign dst (.literal (word + imm)))
   | _ => RV32BytePath.advance code readable writable pc trace
 
 private theorem squeezeAssignState (trace : Trace) (pc finish : UInt32) (initial : Reg → UInt32)
     (data : RV32Memory.Bytes) (dst : Reg) (value : Value) :
     (trace.assign dst value).state finish initial data =
-      ⟨{ (trace.state pc initial data).cpu.write dst (eval data value) with pc := finish },
-        (trace.state pc initial data).data⟩ := by
-  simp only [Trace.state, Trace.assign, State.write, Machine.mk.injEq, State.mk.injEq, true_and, and_true]
-  funext index; split <;> rfl
+      ⟨{ (trace.state pc initial data).cpu.write dst (eval data value) with pc := finish }, (trace.state pc initial data).data⟩ := by
+  simp only [Trace.state, Trace.assign, State.write, Machine.mk.injEq, State.mk.injEq, true_and, and_true]; funext _; split <;> rfl
 
 theorem squeezeAdvance_sound {code : Fetch} {readable writable : Writable} {pc finish : UInt32}
     {trace next : Trace} (initial : Reg → UInt32) (data : RV32Memory.Bytes)

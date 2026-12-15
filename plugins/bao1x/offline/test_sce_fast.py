@@ -390,6 +390,24 @@ class FastSceTests(unittest.TestCase):
         self.assertEqual(sig, self.expected_sig)
         self.assertEqual(metrics["starts"], 82164)
 
+    def test_session_locking_and_bridge_bounds(self):
+        # 1. Double sce_init() while SESSION_READY fails closed and latches SESSION_FAILED.
+        r_lock = UnicornRunner(self.fast_elf, retain_msg=True)
+        self.assertEqual(r_lock.call("sce_check"), 1)
+        self.assertEqual(r_lock.call("sce_init"), 1)
+        self.assertEqual(r_lock.call("sce_init"), 0)
+        self.assertEqual(bytes(r_lock.sim.msg), bytes(200))
+        self.assertEqual(r_lock.call("sce_fast_retained"), 0)
+        self.assertEqual(r_lock.call("sce_clear"), 0)
+        self.assertEqual(r_lock.call("sce_init"), 0)
+
+        # 2. leankey_sce_chainF 32-bit len underflow (off=65530, len=0xffff0010) traps fail-closed.
+        r_oob = UnicornRunner(self.fast_elf, retain_msg=True)
+        arena = r_oob.symbols["arena"]
+        self.assertEqual(r_oob.call("sce_init"), 1)
+        with self.assertRaises(Exception):
+            r_oob.call("leankey_sce_chainF", 65530, 0xFFFF0010, arena, 0, 1)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

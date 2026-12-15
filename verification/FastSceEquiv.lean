@@ -1,29 +1,16 @@
 import Init
-
+import Lean
 namespace LeanKey.FastSceEquiv
-
 abbrev Block := Fin 200 → UInt8
 abbrev Words (count : Nat) := Fin count → Fin 4 → UInt8
-
 def be32Byte (val index : Nat) : UInt8 := UInt8.ofNat (val >>> (8 * (3 - index)))
-
-def pack (block : Block) : Words 50 := fun word byte =>
-  block ⟨4 * word.val + byte.val, by omega⟩
-
-def unpack (words : Words 50) : Block := fun index =>
-  words ⟨index.val / 4, by omega⟩ ⟨index.val % 4, by omega⟩
-
+def pack (block : Block) : Words 50 := fun word byte => block ⟨4 * word.val + byte.val, by omega⟩
+def unpack (words : Words 50) : Block := fun index => words ⟨index.val / 4, by omega⟩ ⟨index.val % 4, by omega⟩
 theorem unpack_pack (block : Block) : unpack (pack block) = block := by
   funext index; exact congrArg block (Fin.ext (Nat.div_add_mod index.val 4))
-
-def readFive (output : Block) : Words 5 := fun word byte =>
-  output ⟨4 * word.val + byte.val, by omega⟩
-
-def trim (words : Words 5) : Fin 18 → UInt8 := fun index =>
-  words ⟨index.val / 4, by omega⟩ ⟨index.val % 4, by omega⟩
-
+def readFive (output : Block) : Words 5 := fun word byte => output ⟨4 * word.val + byte.val, by omega⟩
+def trim (words : Words 5) : Fin 18 → UInt8 := fun index => words ⟨index.val / 4, by omega⟩ ⟨index.val % 4, by omega⟩
 def first18 (output : Block) : Fin 18 → UInt8 := fun index => output ⟨index.val, by omega⟩
-
 theorem trim_readFive (output : Block) : trim (readFive output) = first18 output := by
   funext index; exact congrArg output (Fin.ext (Nat.div_add_mod index.val 4))
 
@@ -235,8 +222,11 @@ theorem katVec_diff (word : Fin 50) : katVec 0 word ≠ katVec 0x80 word := by
 
 def katPatch : Words 50 := fun word byte => UInt8.ofNat (4 * word.val + byte.val + 97)
 
-def HwDistinguishes (readout : Words 50 → Fin 18 → UInt8) (ref : Words 50) : Prop :=
-  ∀ alt : Words 50, readout alt = readout ref → alt = ref
+def NoBootCollision (readout : Words 50 → Fin 18 → UInt8) (lo hi : Nat)
+    (hw : HwModel) (base : Words 50) : Prop :=
+  let actual := patchRange lo hi (hw.between 0 base) katPatch
+  let expected := patchRange lo hi base katPatch
+  readout actual = readout expected → actual = expected
 
 def eq18Loop (a b : Fin 18 → UInt8) : (i : Nat) → i ≤ 18 → Bool
   | 0, _ => true
@@ -266,16 +256,16 @@ def bootRetentionCheck (readout : Words 50 → Fin 18 → UInt8) (hw : HwModel) 
   bootCheckRun readout 14 16 hw (katVec 0) && bootCheckRun readout 14 16 hw (katVec 0x80)
 
 theorem bootCheck_sound (readout : Words 50 → Fin 18 → UInt8) (hw : HwModel)
-    (dA6 : HwDistinguishes readout (patchRange 9 15 (katVec 0) katPatch))
-    (dB6 : HwDistinguishes readout (patchRange 9 15 (katVec 0x80) katPatch))
-    (dA2 : HwDistinguishes readout (patchRange 14 16 (katVec 0) katPatch))
-    (dB2 : HwDistinguishes readout (patchRange 14 16 (katVec 0x80) katPatch))
+    (dA6 : NoBootCollision readout 9 15 hw (katVec 0))
+    (dB6 : NoBootCollision readout 9 15 hw (katVec 0x80))
+    (dA2 : NoBootCollision readout 14 16 hw (katVec 0))
+    (dB2 : NoBootCollision readout 14 16 hw (katVec 0x80))
     (ok : bootRetentionCheck readout hw = true) :
     Retains6 hw.between ∧ Retains10 hw.between ∧ Retains2 hw.between := by
   simp only [bootRetentionCheck, bootCheckRun, Bool.and_eq_true] at ok
   rcases ok with ⟨⟨⟨hA6, hB6⟩, hA2⟩, hB2⟩
-  have eA6 := dA6 _ (eq18_true hA6); have eB6 := dB6 _ (eq18_true hB6)
-  have eA2 := dA2 _ (eq18_true hA2); have eB2 := dB2 _ (eq18_true hB2)
+  have eA6 := dA6 (eq18_true hA6); have eB6 := dB6 (eq18_true hB6)
+  have eA2 := dA2 (eq18_true hA2); have eB2 := dB2 (eq18_true hB2)
   have retainsOut : ∀ {lo hi : Nat}
       (eA : patchRange lo hi (hw.between 0 (katVec 0)) katPatch = patchRange lo hi (katVec 0) katPatch)
       (eB : patchRange lo hi (hw.between 0 (katVec 0x80)) katPatch = patchRange lo hi (katVec 0x80) katPatch)
@@ -299,6 +289,18 @@ def xorDigest (words : Words 50) : Fin 18 → UInt8 := fun i =>
   let b := fun w : Fin 50 => words w ⟨i.val % 4, by omega⟩
   (List.finRange 50).foldl (fun acc w => acc ^^^ (b w * UInt8.ofNat (w.val + 1)))
     (words ⟨i.val, by omega⟩ ⟨0, by decide⟩)
+
+def fullRetainHw : HwModel where
+  retains _ := true
+  resetWord _ _ := 0
+
+theorem bootCheck_sound_nonvacuous :
+    bootRetentionCheck xorDigest fullRetainHw = true ∧
+    (Retains6 fullRetainHw.between ∧ Retains10 fullRetainHw.between ∧ Retains2 fullRetainHw.between) := by
+  have ok : bootRetentionCheck xorDigest fullRetainHw = true := by decide +kernel
+  have same : ∀ base : Words 50, fullRetainHw.between 0 base = base := fun _ => rfl
+  exact ⟨ok, bootCheck_sound xorDigest fullRetainHw
+    (fun _ => by rw [same]) (fun _ => by rw [same]) (fun _ => by rw [same]) (fun _ => by rw [same]) ok⟩
 
 def clobberPad33 : HwModel where
   retains word := word.val ≠ 33
@@ -330,16 +332,16 @@ theorem forsParent_offByOne_ne :
   apply mt (congrArg (fun blocks : List Block => (blocks[1]?.getD (fun _ => 0)) 72))
   decide +kernel
 
-#print axioms unpack_pack
-#print axioms trim_readFive
-#print axioms retains6_implies_10
-#print axioms restageRange
-#print axioms forsLeaf_all_steps
-#print axioms forsParent_all_steps
-#print axioms counterSearch_all_steps
-#print axioms bootCheck_sound
-#print axioms bootRetentionCheck_clobberPad33_false
-#print axioms forsParent_clobber19_ne
-#print axioms forsParent_offByOne_ne
+open Lean Elab Command in
+run_cmd do
+  for root in [``unpack_pack, ``trim_readFive, ``retains6_implies_10, ``restageRange,
+      ``forsLeaf_all_steps, ``forsParent_all_steps, ``counterSearch_all_steps,
+      ``bootCheck_sound, ``bootCheck_sound_nonvacuous,
+      ``bootRetentionCheck_clobberPad33_false, ``forsParent_clobber19_ne, ``forsParent_offByOne_ne] do
+    let deps ← liftCoreM <| Lean.collectAxioms root
+    for dep in deps do
+      unless [``propext, ``Quot.sound].contains dep do
+        throwError "unexpected axiom {dep} in {root}"
+    logInfo m!"{root}: {deps}"
 
 end LeanKey.FastSceEquiv

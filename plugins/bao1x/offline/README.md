@@ -44,11 +44,14 @@ combining resident WOTS+ chain, FORS leaf, FORS parent, and counter-search
 templates with word-aligned multi-block sponge staging and explicit boot-KAT
 retention plus zeroization failure latching (`sce_fast_poison`).
 
-`verification/FastSceEquiv.lean` checks unconditional word-level equivalence
-between the resident FORS leaf, FORS parent, and counter-search templates and
-freshly staged 200-byte permutations, discharges boot retention checks
-(`bootCheck_sound`), and refutes three clobber/off-by-one mutants under
-`{propext, Quot.sound}` only. On the pinned `00..1f` / `a0..c3` vector
+`verification/FastSceEquiv.lean` checks word-level equivalence between the
+resident FORS leaf, FORS parent, and counter-search templates and freshly
+staged 200-byte permutations under `Retains6`, `Retains10`, and `Retains2`,
+proves that passing `bootRetentionCheck` establishes those retention predicates
+modulo per-trace 18-byte readout collision-freeness (`NoBootCollision` in
+`bootCheck_sound`, witnessed non-vacuously on a compressing 200-to-18-byte
+readout by `bootCheck_sound_nonvacuous`), and refutes three clobber/off-by-one
+mutants under `{propext, Quot.sound}` only. On the pinned `00..1f` / `a0..c3` vector
 (`82,164` permutations), `bench_sce_fast.py` verifies exact 5,646-byte parity
 with `software.sig` and reduces emulated RV32 instructions from `1,256,594,661`
 to `15,372,462` (`81.74x`) and combined `MSG`/`HOUT` MMIO payload transfers

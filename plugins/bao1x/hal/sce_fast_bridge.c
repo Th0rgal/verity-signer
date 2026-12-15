@@ -31,7 +31,7 @@ uint8_t *leankey_sce_chainF(uint64_t r_packed, uint8_t *state, uint32_t j, uint3
 {
     uint32_t off = (uint32_t)r_packed;
     uint32_t len = (uint32_t)(r_packed >> 32);
-    if (state != arena || off < 400u || len < 58u || off > 65536u - len)
+    if (state != arena || off < 400u || len < 58u || len > 65536u || off > 65536u - len)
         __builtin_trap();
     if (j >= stop)
         return state;

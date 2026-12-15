@@ -10,7 +10,7 @@
 enum { SUBEN = 1, BUS_OPTIONS = 2, BUSY = 4, ERRORS = 6, ACCESS_ERRORS = 24 };
 enum { FUNC, START, FSM, FLAGS, COUNT, OPTIONS, SWAP, MSG_PTR = 12, HOUT2_PTR = 15 };
 enum { MFSM_DONE = 1u, TRANSFER_FLAGS = 15u };
-enum { CLOSED, READY, FAILED };
+enum { SESSION_CLOSED, SESSION_READY, SESSION_BUSY, SESSION_FAILED };
 
 static unsigned session;
 static int retention_ok;
@@ -73,15 +73,31 @@ static void zero_msg(void)
 
 static int fail(void)
 {
-    session = FAILED;
+    session = SESSION_FAILED;
     retention_ok = 0;
     zero_msg();
     return 0;
 }
 
+static int enter_op(void)
+{
+    if (session != SESSION_READY || !idle())
+        return fail();
+    session = SESSION_BUSY;
+    return 1;
+}
+
+static int leave_op(void)
+{
+    if (session != SESSION_BUSY || !idle())
+        return fail();
+    session = SESSION_READY;
+    return 1;
+}
+
 static int pre_run(void)
 {
-    if (session != READY || !idle())
+    if (session != SESSION_BUSY || !idle())
         return fail();
     if (HASH[FUNC] != 6u || (HASH[FLAGS] & MFSM_DONE))
         return fail();
@@ -105,7 +121,7 @@ static int trigger_and_wait(void)
 
 int sce_init(void)
 {
-    if (session == FAILED || !idle())
+    if (session != SESSION_CLOSED || !idle())
         return fail();
     HASH[FUNC] = 6;
     HASH[COUNT] = 0;
@@ -118,46 +134,44 @@ int sce_init(void)
     if (HASH[FUNC] != 6 || HASH[COUNT] || HASH[OPTIONS] || HASH[SWAP] ||
         HASH[MSG_PTR] || HASH[HOUT2_PTR] || (HASH[FLAGS] & MFSM_DONE))
         return fail();
-    session = READY;
+    session = SESSION_READY;
     return 1;
 }
 
 int sce_fast_retained(void)
 {
-    return session == READY && retention_ok == 1;
+    return session == SESSION_READY && retention_ok == 1;
 }
 
 void sce_fast_set_retained(int retained)
 {
-    retention_ok = (session != FAILED && retained) ? 1 : 0;
+    retention_ok = (session != SESSION_FAILED && retained) ? 1 : 0;
 }
 
 void sce_fast_poison(void)
 {
-    session = FAILED;
+    session = SESSION_FAILED;
     retention_ok = 0;
     zero_msg();
 }
 
 int sce_clear(void)
 {
-    int was_ready = (session == READY);
-    zero_msg();
-    if (!was_ready || !pre_run()) {
-        session = FAILED;
-        retention_ok = 0;
+    if (!enter_op()) {
+        zero_msg();
         return 0;
     }
-    if (!trigger_and_wait())
+    zero_msg();
+    if (!pre_run() || !trigger_and_wait())
         return 0;
     zero_msg();
-    session = CLOSED;
+    session = SESSION_CLOSED;
     return 1;
 }
 
 int sce_fast_run_raw(const uint32_t *words50, unsigned lo, unsigned hi, uint32_t out5[5])
 {
-    if (!words50 || !out5 || lo > hi || hi > 50u || !pre_run())
+    if (!words50 || !out5 || lo > hi || hi > 50u || !enter_op() || !pre_run())
         return 0;
     for (unsigned w = lo; w < hi; ++w)
         write_msg(w, words50[w]);
@@ -165,13 +179,13 @@ int sce_fast_run_raw(const uint32_t *words50, unsigned lo, unsigned hi, uint32_t
         return 0;
     for (unsigned w = 0; w < 5u; ++w)
         out5[w] = read_hout(w);
-    return idle() ? 1 : fail();
+    return leave_op();
 }
 
 int sce_permute(uint8_t *state)
 {
     uint32_t result[50];
-    if (!state || !pre_run())
+    if (!state || !enter_op() || !pre_run())
         return 0;
     for (unsigned w = 0; w < 50u; ++w)
         write_msg(w, read_u32(state + 4u * w));
@@ -179,8 +193,8 @@ int sce_permute(uint8_t *state)
         return 0;
     for (unsigned w = 0; w < 50u; ++w)
         result[w] = read_hout(w);
-    if (!idle())
-        return fail();
+    if (!leave_op())
+        return 0;
     for (unsigned w = 0; w < 50u; ++w)
         write_u32(state + 4u * w, result[w]);
     return 1;
@@ -189,7 +203,10 @@ int sce_permute(uint8_t *state)
 int sce_fast_sponge(uint8_t dom, uint32_t src_off, uint32_t src_len,
                     uint32_t dst_off, uint32_t dst_len, uint8_t *arena_ptr)
 {
-    if (!arena_ptr || session != READY)
+    if (!arena_ptr ||
+        src_off < 400u || src_off > 65536u || src_len > 65536u - src_off ||
+        dst_off < 400u || dst_off > 65536u || dst_len > 65536u - dst_off ||
+        !enter_op())
         return 0;
     const uint8_t *src = arena_ptr + src_off;
     uint32_t rem = src_len;
@@ -264,15 +281,17 @@ int sce_fast_sponge(uint8_t dom, uint32_t src_off, uint32_t src_len,
                 return 0;
         }
     }
-    return idle() ? 1 : fail();
+    return leave_op();
 }
 
 int sce_fast_chain(uint32_t off, uint8_t *arena_ptr, uint32_t j, uint32_t stop)
 {
-    if (!arena_ptr || session != READY)
-        return 0;
+    if (!arena_ptr || off < 400u || off > 65536u - 58u)
+        return fail();
     if (j >= stop)
-        return 1;
+        return session == SESSION_READY ? 1 : fail();
+    if (!enter_op())
+        return 0;
     uint8_t *reg = arena_ptr + off;
     int retained = retention_ok;
     uint32_t h0 = 0, h1 = 0, h2 = 0, h3 = 0, h4 = 0;
@@ -316,8 +335,8 @@ int sce_fast_chain(uint32_t off, uint8_t *arena_ptr, uint32_t j, uint32_t stop)
         h3 = read_hout(3u);
         h4 = read_hout(4u);
     }
-    if (!idle())
-        return fail();
+    if (!leave_op())
+        return 0;
     write_u32(reg + 36u, __builtin_bswap32(stop - 1u));
     write_u32(reg + 40u, h0);
     write_u32(reg + 44u, h1);
@@ -331,10 +350,14 @@ int sce_fast_chain(uint32_t off, uint8_t *arena_ptr, uint32_t j, uint32_t stop)
 int sce_fast_fors_level(uint8_t *arena_ptr, uint32_t base, uint32_t width,
                         uint32_t stride, uint32_t pos)
 {
-    if (!arena_ptr || session != READY)
-        return 0;
+    if (!arena_ptr || (stride != 18u && stride != 36u) ||
+        (uint64_t)width * stride > 65536u - 4096u ||
+        (uint64_t)width * 18u > 65536u - 4096u)
+        return fail();
     if (pos >= width)
-        return 1;
+        return session == SESSION_READY ? 1 : fail();
+    if (!enter_op())
+        return 0;
     int retained = retention_ok;
     const uint8_t *pfx = arena_ptr + 700u;
 
@@ -393,7 +416,7 @@ int sce_fast_fors_level(uint8_t *arena_ptr, uint32_t base, uint32_t width,
         out[16] = (uint8_t)h4;
         out[17] = (uint8_t)(h4 >> 8);
     }
-    return idle() ? 1 : fail();
+    return leave_op();
 }
 
 static inline uint32_t nibble_sum4(uint32_t x)
@@ -404,7 +427,7 @@ static inline uint32_t nibble_sum4(uint32_t x)
 
 int sce_fast_try_counter(uint8_t *arena_ptr, uint32_t start_counter, uint32_t *out_counter)
 {
-    if (!arena_ptr || !out_counter || session != READY)
+    if (!arena_ptr || !out_counter || !enter_op())
         return -1;
     int retained = retention_ok;
     const uint8_t *pfx = arena_ptr + 700u;
@@ -450,10 +473,8 @@ int sce_fast_try_counter(uint8_t *arena_ptr, uint32_t start_counter, uint32_t *o
             write_u32(arena_ptr + 3120u, read_hout(5u));
             write_u32(arena_ptr + 3124u, read_hout(6u));
             write_u32(arena_ptr + 3128u, read_hout(7u));
-            if (!idle()) {
-                fail();
+            if (!leave_op())
                 return -1;
-            }
             if (sum == 340u) {
                 *out_counter = c;
                 return 1;
