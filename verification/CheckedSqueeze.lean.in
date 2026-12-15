@@ -1,0 +1,351 @@
+open LeanNative RV32Leaf RV32Memory RV32Scalar RV32ByteStream RV32BytePath RV32Buffers RV32CopyRange
+
+def squeezeAdvance (code : Fetch) (readable writable : Writable) (pc : UInt32) (trace : Trace) : Option Point :=
+  match fetchInst code pc with
+  | some (.equality compressed onEqual left right offset) => do
+    let first ← trace.constant left; let second ← trace.constant right
+    return (pc + (if decide (first = second) == onEqual then offset else if compressed then 2 else 4), trace)
+  | some (.signedBranch onLess left right offset) => do
+    let first ← trace.constant left; let second ← trace.constant right
+    return (pc + (if decide (first.toInt32 < second.toInt32) == onLess then offset else 4), trace)
+  | some (.addi dst imm) => do
+    let word ← trace.constant dst
+    return (pc + 2, trace.assign dst (.literal (word + imm)))
+  | _ => RV32BytePath.advance code readable writable pc trace
+
+private theorem squeezeAssignState (trace : Trace) (pc finish : UInt32) (initial : Reg → UInt32)
+    (data : RV32Memory.Bytes) (dst : Reg) (value : Value) :
+    (trace.assign dst value).state finish initial data =
+      ⟨{ (trace.state pc initial data).cpu.write dst (eval data value) with pc := finish },
+        (trace.state pc initial data).data⟩ := by
+  simp only [Trace.state, Trace.assign, State.write, Machine.mk.injEq, State.mk.injEq, true_and, and_true]
+  funext index; split <;> rfl
+
+theorem squeezeAdvance_sound {code : Fetch} {readable writable : Writable} {pc finish : UInt32}
+    {trace next : Trace} (initial : Reg → UInt32) (data : RV32Memory.Bytes)
+    (ok : squeezeAdvance code readable writable pc trace = some (finish, next)) :
+    RV32Permissions.step code readable writable (trace.state pc initial data) =
+      some (next.state finish initial data) := by
+  have here : (trace.state pc initial data).cpu.pc = pc := rfl
+  unfold squeezeAdvance at ok; split at ok
+  · rename_i compressed onEqual left right offset decoded
+    obtain ⟨first, lhs, rest⟩ := Option.bind_eq_some_iff.mp ok
+    obtain ⟨second, rhs, eq⟩ := Option.bind_eq_some_iff.mp rest; cases eq
+    simp [RV32Permissions.step, RV32Leaf.step, here, decoded, execute,
+      constant_sound initial data lhs, constant_sound initial data rhs]; rfl
+  · rename_i onLess left right offset decoded
+    obtain ⟨first, lhs, rest⟩ := Option.bind_eq_some_iff.mp ok
+    obtain ⟨second, rhs, eq⟩ := Option.bind_eq_some_iff.mp rest; cases eq
+    simp [RV32Permissions.step, RV32Leaf.step, here, decoded, execute,
+      constant_sound initial data lhs, constant_sound initial data rhs]; rfl
+  · rename_i dst imm decoded
+    obtain ⟨word, hit, eq⟩ := Option.bind_eq_some_iff.mp ok; cases eq
+    rw [squeezeAssignState (pc := pc)]
+    simp [RV32Permissions.step, RV32Leaf.step, here, decoded, execute, constant_sound initial data hit, eval]
+  · exact RV32BytePath.advance_sound initial data ok
+
+def squeezeScan (code : Fetch) (readable writable : Writable) : Nat → Point → Option Point
+  | 0, point => some point
+  | fuel + 1, point => do
+    let out ← squeezeAdvance code readable writable point.1 point.2
+    squeezeScan code readable writable fuel out
+
+theorem squeezeScan_sound {code : Fetch} {readable writable : Writable} {pc finish : UInt32}
+    {trace next : Trace} (initial : Reg → UInt32) (data : RV32Memory.Bytes) {fuel : Nat}
+    (ok : squeezeScan code readable writable fuel (pc, trace) = some (finish, next)) :
+    RV32Permissions.run code readable writable fuel (trace.state pc initial data) =
+      some (next.state finish initial data) := by
+  induction fuel generalizing pc trace with
+  | zero => cases ok; rfl
+  | succ fuel ih =>
+    unfold squeezeScan at ok
+    obtain ⟨⟨mid, state⟩, step, tail⟩ := Option.bind_eq_some_iff.mp ok
+    rw [RV32Permissions.run, squeezeAdvance_sound initial data step, Option.bind_some]; exact ih tail
+
+theorem squeezeLoaded_run {code : Fetch} {readable writable : Writable} {pc finish : UInt32}
+    {trace next : Trace} (initial : Reg → UInt32) (data : RV32Memory.Bytes) {fuel : Nat}
+    {base : UInt32} {bytes : List UInt8} (loaded : Loaded code base bytes)
+    (ok : squeezeScan (RV32Scalar.image base bytes) readable writable fuel (pc, trace) = some (finish, next)) :
+    RV32Permissions.run code readable writable fuel (trace.state pc initial data) =
+      some (next.state finish initial data) :=
+  (RV32Permissions.run_loaded loaded (squeezeScan_sound initial data ok)).1
+
+def squeezeSeedFrom (items : List (Reg × Option UInt32)) : Trace :=
+  ⟨fun reg => (items.find? (fun item => decide (item.1 = reg))).bind fun item =>
+    item.2.map Value.literal, fun _ => none⟩
+
+private theorem squeezeSeedFrom_live {items : List (Reg × Option UInt32)} {start prior : Reg → UInt32}
+    (live : ∀ item ∈ items, start item.1 = item.2.getD (prior item.1)) (pc : UInt32) (data : RV32Memory.Bytes) :
+    (squeezeSeedFrom items).state pc start data = ⟨⟨pc, start⟩, data⟩ := by
+  simp only [Trace.state, squeezeSeedFrom, Machine.mk.injEq, State.mk.injEq, true_and, Option.map_none,
+    Option.getD_none, and_true]
+  funext reg
+  cases found : items.find? (fun item => decide (item.1 = reg)) with
+  | none => rfl
+  | some item =>
+    have same : item.1 = reg := of_decide_eq_true
+      (List.find?_some (p := fun (item : Reg × Option UInt32) => decide (item.1 = reg)) found)
+    have hit := live item (List.mem_of_find?_eq_some found)
+    subst reg; simp only [Option.bind_some]
+    cases word : item.2 with
+    | none => rfl
+    | some value => rw [word] at hit; exact hit.symm
+
+def squeezeRead : Writable := fun loc => decide (0x40000 ≤ loc ∧ loc < 0x40018)
+def squeezeWrite : Writable := fun loc => decide (0x402bc ≤ loc ∧ loc < 0x402ce)
+def iterWrite (index : Nat) : Writable := fun loc => decide (loc = addr 0x40000 (700 + index))
+def noSqueezeAccess : Writable := fun _ => false
+def squeezeInitLive : List (Reg × Option UInt32) := [(2, none), (10, some 0x40000), (18, some 0x40000)]
+
+def squeezeLoopLive (index : Nat) : List (Reg × Option UInt32) :=
+  [(2, none), (10, some 0x40000), (18, some 0x40000), (13, some 0x60000), (17, some 0x47),
+   (16, some 18), (29, some 0x7ffffff8), (12, some (UInt32.ofNat index)), (28, some (UInt32.ofNat (8 * index)))]
+
+def squeezeIterFuel (index : Nat) : Nat := if index % 8 < 4 then 58 else 39
+
+def expectedSqueezeVal (index : Nat) : Value :=
+  let b := fun k => Value.byte (addr 0x40000 (8 * (index / 8) + k))
+  let hi := Value.binary .or (Value.binary .or (Value.shift true (b 5) 8) (b 4))
+    (Value.binary .or (Value.shift true (b 7) 24) (Value.shift true (b 6) 16))
+  let shift := UInt32.ofNat (8 * (index % 8))
+  if index % 8 < 4 then
+    let lo := Value.binary .or (Value.binary .or (Value.shift true (b 3) 24) (Value.shift true (b 2) 16))
+      (Value.binary .or (Value.shift true (b 1) 8) (b 0))
+    Value.binary .or (Value.binary .srl lo (.literal shift))
+      (Value.binary .sll (Value.shift true hi 1) (.literal (shift ^^^ 0xffffffff)))
+  else Value.binary .srl hi (.literal shift)
+
+def squeezeInitCheck (bytes : List UInt8) : Bool :=
+  match squeezeScan (RV32Scalar.image squeezePC bytes) noSqueezeAccess noSqueezeAccess 10
+      (squeezePC, squeezeSeedFrom squeezeInitLive) with
+  | none => false
+  | some (pc, out) => decide (pc = 0x15e08 ∧ out.regs 2 = none) &&
+    (squeezeLoopLive 0).all (fun item => decide (out.regs item.1 = item.2.map Value.literal))
+
+def squeezeGuardFailCheck (bytes : List UInt8) : Bool :=
+  match squeezeScan (RV32Scalar.image squeezePC bytes) noSqueezeAccess noSqueezeAccess 1
+      (squeezePC, squeezeSeedFrom [(10, some 0x40000), (18, some 0x40004)]) with
+  | none => false
+  | some (pc, _) => decide (pc = 0x15dd4) &&
+    decide (fetchInst (RV32Scalar.image squeezePC bytes) 0x15dd4 = some (.jal 0 0x3752))
+
+def squeezeIterCheck (bytes : List UInt8) (index : Nat) : Bool :=
+  match squeezeScan (RV32Scalar.image squeezePC bytes) squeezeRead (iterWrite index)
+      (squeezeIterFuel index) (0x15e08, squeezeSeedFrom (squeezeLoopLive index)) with
+  | none => false
+  | some (pc, out) =>
+    decide (pc = (if index = 17 then 0x15ef0 else 0x15e08) ∧ out.regs 2 = none ∧
+      out.regs 10 = some (Value.literal 0x40000) ∧ out.regs 18 = some (Value.literal 0x40000) ∧
+      out.mem (addr 0x40000 (700 + index)) = some (expectedSqueezeVal index)) &&
+    (if index < 17 then
+      (squeezeLoopLive (index + 1)).all (fun item => decide (out.regs item.1 = item.2.map Value.literal))
+    else true)
+
+theorem validSqueeze : squeezeInitCheck squeezeBytes = true ∧ squeezeGuardFailCheck squeezeBytes = true ∧
+    (List.range 18).all (squeezeIterCheck squeezeBytes) = true := by decide +kernel
+
+theorem rejectSqueeze :
+    squeezeInitCheck (squeezeBytes.modify 0 (· ^^^ 4)) = false ∧
+    squeezeInitCheck (squeezeBytes.modify 1 (· ^^^ 0x10)) = false ∧
+    squeezeGuardFailCheck (squeezeBytes.modify 2 (· ^^^ 8)) = false ∧
+    squeezeGuardFailCheck (squeezeBytes.modify 5 (· ^^^ 4)) = false ∧
+    squeezeInitCheck (squeezeBytes.modify 32 (· ^^^ 4)) = false ∧
+    squeezeIterCheck (squeezeBytes.modify 55 (· ^^^ 0x10)) 17 = false ∧
+    [56, 218, 270, 280].all (fun idx => !squeezeIterCheck (squeezeBytes.modify idx (· ^^^ 4)) 0) = true ∧
+    squeezeIterCheck (squeezeBytes.modify 36 (· ^^^ 4)) 4 = false ∧
+    squeezeIterCheck (squeezeBytes.modify 44 (· ^^^ 4)) 0 = false ∧
+    squeezeIterCheck (squeezeBytes.modify 45 (· ^^^ 1)) 0 = false := by decide +kernel
+
+private theorem expectedSqueezeVal_eq (data : RV32Memory.Bytes) (index : Nat) (inside : index < 18) :
+    (eval data (expectedSqueezeVal index)).toUInt8 = data (addr 0x40000 index) := by
+  have f24 : ((24 : Fin 32).val) = 24 := rfl
+  have f16 : ((16 : Fin 32).val) = 16 := rfl
+  have f8 : ((8 : Fin 32).val) = 8 := rfl
+  have f1 : ((1 : Fin 32).val) = 1 := rfl
+  rcases (by omega : index = 0 ∨ index = 1 ∨ index = 2 ∨ index = 3 ∨ index = 4 ∨ index = 5 ∨
+      index = 6 ∨ index = 7 ∨ index = 8 ∨ index = 9 ∨ index = 10 ∨ index = 11 ∨ index = 12 ∨
+      index = 13 ∨ index = 14 ∨ index = 15 ∨ index = 16 ∨ index = 17) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  · dsimp [expectedSqueezeVal, eval, Op.eval]
+    simp only [f24, f16, f8]
+    try simp only [f1]
+    apply UInt8.toBitVec_inj.mp; apply BitVec.eq_of_getLsbD_eq; intro bit bound
+    rcases (by omega : bit = 0 ∨ bit = 1 ∨ bit = 2 ∨ bit = 3 ∨ bit = 4 ∨ bit = 5 ∨ bit = 6 ∨ bit = 7) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [-BitVec.setWidth_ofNat_of_le]
+
+private theorem all_mem {α : Type} {p : α → Bool} :
+    ∀ {xs : List α}, xs.all p = true → ∀ x ∈ xs, p x = true
+  | [], _, _, h => nomatch h
+  | _ :: _, h, _, .head _ => (Bool.and_eq_true_iff.mp h).1
+  | _ :: _, h, x, .tail _ m => all_mem (Bool.and_eq_true_iff.mp h).2 x m
+
+private theorem squeezeIterRun {fetch : Fetch} (loaded : Loaded fetch squeezePC squeezeBytes)
+    (index : Nat) (inside : index < 18) (regs : Reg → UInt32) (data : RV32Memory.Bytes)
+    (live : ∀ item ∈ squeezeLoopLive index, regs item.1 = item.2.getD (regs item.1)) :
+    ∃ result final, RV32Permissions.run fetch squeezeRead (iterWrite index) (squeezeIterFuel index)
+        ⟨⟨0x15e08, regs⟩, data⟩ = some ⟨⟨if index = 17 then 0x15ef0 else 0x15e08, result⟩, final⟩ ∧
+      result 2 = regs 2 ∧ result 10 = 0x40000 ∧ result 18 = 0x40000 ∧
+      (index < 17 → ∀ item ∈ squeezeLoopLive (index + 1), result item.1 = item.2.getD (result item.1)) ∧
+      final (addr 0x40000 (700 + index)) = data (addr 0x40000 index) ∧
+      (∀ loc, loc ≠ addr 0x40000 (700 + index) → final loc = data loc) := by
+  have valid := all_mem validSqueeze.2.2 index (List.mem_range.mpr inside)
+  unfold squeezeIterCheck at valid; split at valid; · exact False.elim (Bool.false_ne_true valid)
+  rename_i pc out scanned; rw [Bool.and_eq_true_iff, decide_eq_true_eq] at valid
+  obtain ⟨⟨rfl, sp, a0, s2, memVal⟩, nextLive⟩ := valid
+  have ran := squeezeLoaded_run regs data loaded scanned; rw [squeezeSeedFrom_live live] at ran
+  refine ⟨_, _, ran, by simp [sp], by simp [a0, eval], by simp [s2, eval],
+    fun lt17 (item : Reg × Option UInt32) member => by
+      rw [ite_eq_left lt17] at nextLive
+      have hit := of_decide_eq_true (all_mem nextLive item member)
+      simp only [hit]; cases item.2 <;> rfl,
+    by simp [memVal, expectedSqueezeVal_eq data index inside],
+    fun loc neq => RV32Permissions.run_frame ran loc (by simp [iterWrite, neq])⟩
+
+def squeezeStepsFrom (index : Nat) : Nat :=
+  ((List.range 18).drop index).foldl (fun acc i => acc + squeezeIterFuel i) 0
+
+private theorem squeezeLoopRun {fetch : Fetch} (loaded : Loaded fetch squeezePC squeezeBytes) (rem : Nat) :
+    ∀ (index : Nat), rem = 18 - index → index < 18 → ∀ (regs : Reg → UInt32) (data : RV32Memory.Bytes),
+      (∀ item ∈ squeezeLoopLive index, regs item.1 = item.2.getD (regs item.1)) →
+      ∃ result final, RV32Permissions.run fetch squeezeRead squeezeWrite (squeezeStepsFrom index)
+          ⟨⟨0x15e08, regs⟩, data⟩ = some ⟨⟨0x15ef0, result⟩, final⟩ ∧
+        result 2 = regs 2 ∧ result 10 = 0x40000 ∧ result 18 = 0x40000 ∧
+        (∀ j, index ≤ j → j < 18 → final (addr 0x40000 (700 + j)) = data (addr 0x40000 j)) ∧
+        (∀ loc, loc.toNat < 0x40000 + 700 + index ∨ 0x40000 + 718 ≤ loc.toNat → final loc = data loc) := by
+  induction rem with
+  | zero => intro index hrem inside _ _ _; exact False.elim (by omega)
+  | succ rem ih =>
+    intro index hrem inside regs data live
+    obtain ⟨midRegs, midData, stepRun, sp, a0, s2, nextLive, written, frame⟩ :=
+      squeezeIterRun loaded index inside regs data live
+    have wideStep := RV32Permissions.run_widen (moreRead := squeezeRead) (moreWrite := squeezeWrite)
+      (fun _ ok => ok) (fun loc ok => by
+        obtain rfl := of_decide_eq_true ok
+        have natEq := addr_nat (base := 0x40000) (offset := 700 + index) (len := 718) (by decide) (by omega)
+        simp only [squeezeWrite, decide_eq_true_eq, UInt32.le_iff_toNat_le, UInt32.lt_iff_toNat_lt,
+          UInt32.reduceToNat, natEq]; exact ⟨by omega, by omega⟩) stepRun
+    have stepsEq : squeezeStepsFrom index = squeezeIterFuel index + squeezeStepsFrom (index + 1) := by
+      match index, inside with
+      | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _
+      | 9, _ | 10, _ | 11, _ | 12, _ | 13, _ | 14, _ | 15, _ | 16, _ | 17, _ => decide +kernel
+      | _ + 18, h => exact False.elim (by omega)
+    cases Nat.decEq index 17 with
+    | isTrue last =>
+      subst last
+      simp only [↓reduceIte] at wideStep
+      have steps17 : squeezeStepsFrom 17 = squeezeIterFuel 17 := rfl
+      rw [steps17]
+      refine ⟨midRegs, midData, wideStep, sp, a0, s2, ?_, ?_⟩
+      · intro j ge17 lt18
+        obtain rfl : j = 17 := by omega
+        exact written
+      · intro loc outside
+        apply frame
+        intro eq
+        have natEq : (addr 0x40000 (700 + 17)).toNat = 0x40000 + 717 := by decide
+        rw [eq, natEq] at outside
+        rcases outside with h | h <;> omega
+    | isFalse last =>
+      have lt17 : index < 17 := by omega
+      have ne17 : (if index = 17 then (0x15ef0 : UInt32) else 0x15e08) = 0x15e08 := by
+        match index, lt17 with
+        | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _
+        | 9, _ | 10, _ | 11, _ | 12, _ | 13, _ | 14, _ | 15, _ | 16, _ => rfl
+        | _ + 17, h => exact False.elim (by omega)
+      rw [ne17] at wideStep
+      rw [stepsEq, RV32Permissions.run_append wideStep]
+      have remEq : rem = 18 - (index + 1) := Nat.add_right_cancel (hrem.trans (by
+        match index, lt17 with
+        | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _
+        | 9, _ | 10, _ | 11, _ | 12, _ | 13, _ | 14, _ | 15, _ | 16, _ => rfl
+        | _ + 17, _ => exact False.elim (by omega)))
+      obtain ⟨endRegs, endData, tailRun, spEnd, a0End, s2End, tailWritten, tailFrame⟩ :=
+        ih (index + 1) remEq (Nat.succ_lt_succ lt17) midRegs midData (nextLive lt17)
+      refine ⟨endRegs, endData, tailRun, spEnd.trans sp, a0End, s2End, ?_, ?_⟩
+      · intro j geIdx lt18
+        cases Nat.decEq j index with
+        | isTrue here =>
+          subst here; rw [tailFrame (addr 0x40000 (700 + j)) (.inl (by
+            have natEq := addr_nat (base := 0x40000) (offset := 700 + j) (len := 718) (by decide) (by omega)
+            simp only [UInt32.reduceToNat] at natEq; rw [natEq]; omega)), written]
+        | isFalse here =>
+          rw [tailWritten j (by omega) lt18]; apply frame; intro eq
+          have l := addr_nat (base := 0x40000) (offset := j) (len := 18) (by decide) lt18
+          have r := addr_nat (base := 0x40000) (offset := 700 + index) (len := 718) (by decide) (by omega)
+          simp only [UInt32.reduceToNat] at l r
+          have := congrArg UInt32.toNat eq; rw [l, r] at this; omega
+      · intro loc outside
+        rw [tailFrame loc (by rcases outside with h | h; exact .inl (by omega); exact .inr h)]; apply frame; intro eq
+        have natEq := addr_nat (base := 0x40000) (offset := 700 + index) (len := 718) (by decide) (by omega)
+        simp only [UInt32.reduceToNat] at natEq; rw [eq, natEq] at outside
+        rcases outside with h | h <;> omega
+
+theorem squeezeRun {fetch : Fetch} (loaded : Loaded fetch squeezePC squeezeBytes)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (a0Ok : regs 10 = 0x40000) (s2Ok : regs 18 = 0x40000)
+    (spOk : regs 2 = 0x2ff80) :
+    ∃ final, RV32Permissions.run fetch squeezeRead squeezeWrite 902 ⟨⟨squeezePC, regs⟩, data⟩ = some final ∧
+      final.cpu.pc = 0x15ef0 ∧ final.cpu.regs 2 = 0x2ff80 ∧ final.cpu.regs 10 = 0x40000 ∧
+      final.cpu.regs 18 = 0x40000 ∧ (∀ j, j < 18 → final.data (addr 0x40000 (700 + j)) = data (addr 0x40000 j)) ∧
+      (∀ loc, loc.toNat < 0x402bc ∨ 0x402ce ≤ loc.toNat → final.data loc = data loc) ∧
+      (CodeBacked fetch squeezeWrite data → CodeBacked fetch squeezeWrite final.data) := by
+  have valid := validSqueeze.1; unfold squeezeInitCheck at valid
+  split at valid; · exact False.elim (Bool.false_ne_true valid)
+  rename_i pc out scanned; rw [Bool.and_eq_true_iff, decide_eq_true_eq] at valid
+  obtain ⟨⟨rfl, spInit⟩, live0⟩ := valid
+  have ranInit := squeezeLoaded_run regs data loaded scanned
+  rw [squeezeSeedFrom_live (prior := regs) (fun (item : Reg × Option UInt32) member => by
+    simp only [squeezeInitLive, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl <;> simp [a0Ok, s2Ok])] at ranInit
+  have sameInit : (out.state 0x15e08 regs data).data = data :=
+    funext fun loc => RV32Permissions.run_frame ranInit loc rfl
+  have ranInitClean : RV32Permissions.run fetch noSqueezeAccess noSqueezeAccess 10 ⟨⟨squeezePC, regs⟩, data⟩ =
+      some ⟨⟨0x15e08, (out.state 0x15e08 regs data).cpu.regs⟩, data⟩ :=
+    ranInit.trans (congrArg (fun m => some (Machine.mk ⟨0x15e08, (out.state 0x15e08 regs data).cpu.regs⟩ m)) sameInit)
+  have wideInit := RV32Permissions.run_widen (moreRead := squeezeRead) (moreWrite := squeezeWrite)
+    (fun _ ok => False.elim (Bool.false_ne_true ok)) (fun _ ok => False.elim (Bool.false_ne_true ok)) ranInitClean
+  obtain ⟨endRegs, endData, loopRun, spEnd, a0End, s2End, written, frame⟩ :=
+    squeezeLoopRun loaded 18 0 rfl (by decide) ((out.state 0x15e08 regs data).cpu.regs) data
+      (fun (item : Reg × Option UInt32) member => by
+        have hit := of_decide_eq_true (all_mem live0 item member)
+        simp only [Trace.state, hit]; cases item.2 <;> rfl)
+  have fullRun : RV32Permissions.run fetch squeezeRead squeezeWrite 902 ⟨⟨squeezePC, regs⟩, data⟩ =
+      some ⟨⟨0x15ef0, endRegs⟩, endData⟩ := by
+    rw [show (902 : Nat) = 10 + squeezeStepsFrom 0 by decide +kernel, RV32Permissions.run_append wideInit]
+    exact loopRun
+  exact ⟨⟨⟨0x15ef0, endRegs⟩, endData⟩, fullRun, rfl,
+    spEnd.trans (by simp [Trace.state, spInit, Option.map_none, Option.getD_none, spOk]),
+    a0End, s2End, fun j small => written j (Nat.zero_le _) small,
+    fun loc outside => frame loc (by simpa using outside),
+    fun backed => RV32Permissions.code_preserved backed fullRun⟩
+
+theorem squeezeRandomizerRun {fetch : Fetch} (loaded : Loaded fetch squeezePC squeezeBytes)
+    (regs : Reg → UInt32) (data : RV32Memory.Bytes) (a0Ok : regs 10 = 0x40000) (s2Ok : regs 18 = 0x40000)
+    (spOk : regs 2 = 0x2ff80) (request permuted : Fast.Buf) (permutedRep : Represents data 0x40000 permuted.data)
+    (snapshot : Fast.PublicBuf) (snapRep : Represents data 0x60000 snapshot.data)
+    (statusZero : data (0x40000 + 646) = 0)
+    (keccakOk : Spec.Fast.view permuted = Keccak.absorbBlock (Vector.replicate 25 0)
+      (Spec.Fast.bytesAt request 450 32 ++ Spec.Fast.bytesAt request 432 18 ++ LeanKey.FRAME ++
+       Spec.Fast.bytesAt request 500 36 ++ [1, 0, 0, 0, 0, 0, 0, 128])) :
+    ∃ final, RV32Permissions.run fetch squeezeRead squeezeWrite 902 ⟨⟨squeezePC, regs⟩, data⟩ = some final ∧
+      final.cpu.pc = 0x15ef0 ∧ final.cpu.regs 2 = 0x2ff80 ∧
+      (List.range 18).map (fun j => final.data (addr 0x40000 (700 + j))) =
+        (LeanKey.keccak256 (Spec.Fast.bytesAt request 450 32 ++ Spec.Fast.bytesAt request 432 18 ++
+          LeanKey.FRAME ++ Spec.Fast.bytesAt request 500 36)).take 18 ∧
+      Represents final.data 0x60000 snapshot.data ∧ final.data (0x40000 + 646) = 0 ∧
+      (∀ loc, loc.toNat < 0x402bc ∨ 0x402ce ≤ loc.toNat → final.data loc = data loc) := by
+  obtain ⟨final, ran, pcEnd, spEnd, _, _, written, frame, _⟩ := squeezeRun loaded regs data a0Ok s2Ok spOk
+  refine ⟨final, ran, pcEnd, spEnd, ?_, ⟨snapRep.fits, fun pos inside => ?_⟩, ?_, frame⟩
+  · rw [← (randomizerPermutedMatches request permuted keccakOk).2]
+    apply List.map_congr_left; intro j member; have small := List.mem_range.mp member
+    rw [written j small, Nat.zero_add]
+    have fit : j < permuted.data.data.size := by
+      change j < permuted.data.size; rw [permuted.size_eq]; exact Nat.lt_trans small (by decide)
+    have byte := permutedRep.byte j (by rw [permuted.size_eq]; exact Nat.lt_trans small (by decide))
+    rw [Array.getElem?_eq_getElem fit, Option.some.injEq] at byte
+    rw [Spec.Fast.at_, Array.getD, dite_eq_left fit]; exact byte.symm
+  · rw [frame (addr 0x60000 pos) (.inr (by
+      have small : pos < 72 := by rwa [snapshot.size_eq] at inside
+      have natEq := addr_nat (base := 0x60000) (offset := pos) (len := 72) (by decide) small
+      simp only [UInt32.reduceToNat] at natEq; rw [natEq]; omega))]
+    exact snapRep.byte pos inside
+  · rw [frame (0x40000 + 646) (.inl (by decide))]; exact statusZero
