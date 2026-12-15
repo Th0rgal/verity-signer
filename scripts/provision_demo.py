@@ -27,11 +27,13 @@ def recovery(app):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--stage-sha256')
+    parser.add_argument('--live-fast', action='store_true')
     parser.add_argument('--initialize-public-vector', action='store_true')
     args = parser.parse_args()
     if args.initialize_public_vector and not args.stage_sha256:
         parser.error('initialization requires explicitly staging the reviewed image')
-    app, fd = stage_boot(records(LIVE, args.stage_sha256) if args.stage_sha256 else None)
+    image = Path(__file__).resolve().parents[1] / 'plugins/bao1x/build' / ('live-fast' if args.live_fast else 'live') / 'live.bin'
+    app, fd = stage_boot(records(image, args.stage_sha256) if args.stage_sha256 else None)
     try:
         command = b'P' if args.initialize_public_vector else b'V'
         if os.write(fd, command) != 1 or receive(fd, 1, 5) != b'A':

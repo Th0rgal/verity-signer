@@ -30,9 +30,12 @@ def receive(fd, count, timeout):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--stage-sha256', required=True)
-    parser.add_argument('--sce', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--sce', action='store_true')
+    mode.add_argument('--sce-fast', action='store_true')
     args = parser.parse_args()
-    directory = Path(__file__).resolve().parents[1] / 'plugins/bao1x/build' / ('sce-probe' if args.sce else 'sign-probe')
+    subdir = 'sce-fast-probe' if args.sce_fast else ('sce-probe' if args.sce else 'sign-probe')
+    directory = Path(__file__).resolve().parents[1] / 'plugins/bao1x/build' / subdir
     tree = (directory / 'tree.bin').read_bytes()
     if len(tree) != 37090 or tree[:32] != bytes(range(32)) or tree not in (directory / 'sign.bin').read_bytes():
         raise ValueError('wrong public benchmark tree')

@@ -53,8 +53,12 @@ the default `475ccac` fetch replay. Subsequent isolated default replays
   verifies exact `software.sig` (`94123052...`) parity + 64 KB wipe while cutting
   emulated RV32 instructions from `1,256,594,661` to `19,382,023` (`64.83x`) and
   combined `MSG`+`HOUT` MMIO payload from `32,865,600` B to `5,313,184` B (`6.19x`).
-  Physical board timing remains at the 11.528571 s baseline pending explicit hardware
-  benchmark authorization.
+  Authorized physical KAX62A benchmarking (`run_sign_probe.py --sce-fast`, `sign.bin`
+  `4dfdf927a028e4a4a5f4d21ebea44bdb70dfecf5c817249bc415fd46ee7bf2fd`, UF2 `990ef30e...`)
+  measured **5.838771 s** (`1.97x` faster than `11.528571 s` naive SCE, `73.24x` faster
+  than `427.608172 s` software RV32) with byte-for-byte equality against `software.sig`,
+  and `live_fast.sh` (`live.bin` `b5ff8d1c82625f80a9f274ebe18537b4ba8202d75dac9e3082651f0030f48cb6`)
+  measured **0.025309 s** on read-only `V` ReRAM key restore and journal agreement.
 - Independent read-only dual-family review ([quorum receipt](../receipts/quorum/wave-sail-keccak-sce-quorum.md)):
   Gemini 4 Carbon (`eaeb8e64-61d0-429f-aa89-b76cf3eb6a72`) and MiniMax-M4 (`1a6344fe-9208-4135-b04d-9d42519973f2`) audited `276c54c1e0768f3ad75548c9d7e18c5feb4dd4ff`
   and `55411f678828cf130237302612e5cee7056c45d3`, confirming all six Round 1 findings (`[F1]` through `[F6]`) closed.

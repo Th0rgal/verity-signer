@@ -32,9 +32,11 @@ constructive degree-2 GF(2) ANF validation of the 24-round linked
 `l_LeanKey_Fast_permute` (`1,244` instruction boundaries, `494,488` steps), continuous end-to-end randomizer
 Keccak-256 execution and Sail lift (`randomizerKeccakE2ERun` and
 `randomizerKeccakE2ERun_sail`, `0x10010 -> 0x15ef0`, `steps + 495,390` steps),
-and the offline fast-SCE resident-state candidate (`64.83x` RV32 instruction
+and the fast-SCE resident-state implementation (`64.83x` RV32 instruction
 reduction, `6.19x` MMIO payload reduction, `FastSceEquiv.lean` 50-word/32-byte
-equivalence, fail-closed fault zeroization, `0` heap, `432 B` max stack frame).
+equivalence, fail-closed fault zeroization, `0` heap, `432 B` max stack frame,
+measured at **5.838771 s** on physical KAX62A silicon vs `11.528571 s` naive SCE
+and **25.31 ms** for `live_fast.sh` ReRAM restore).
 Replay with `bash ../lean-native/scripts/check_rv32_sail_unified.sh "$RV32D_MODEL" -- python3 -B scripts/check_signer_sail.py /path/to/chain.elf`,
 `python3 -B scripts/check_randomizer_keccak_e2e.py /path/to/chain.elf`, and
 `bash plugins/bao1x/offline/sce_fast_probe.sh && python3 -B plugins/bao1x/offline/test_sce_fast.py -v`.

@@ -38,9 +38,13 @@ and `verification/FastSceEquiv.lean`) proves 50-word `MSG` retention and 32-byte
 `432 B <= 512 B` static stack, exact `software.sig` `94123052...` parity), and
 reduced emulated `signF` RV32 instructions by `64.83x` (`1,256,594,661 ->
 19,382,023`) and combined SCE MMIO payload traffic by `6.19x` (`32.87 MB ->
-5.31 MB`), ready for an authorized board benchmark. Dual-family read-only review
+5.31 MB`). An authorized physical KAX62A `sce-fast-probe` benchmark measured
+**5.838771 s** (`1.97x` faster than `11.528571 s` naive SCE and `73.24x` faster
+than `427.608172 s` software RV32, byte-identical to `software.sig`), and staging
+`live_fast.sh` (`b5ff8d1c...`) measured **25.31 ms** for read-only `V` ReRAM key
+restore + Keccak-256 verification. Dual-family read-only review
 (Gemini 4 Carbon + MiniMax-M4, [quorum receipt](../receipts/quorum/wave-sail-keccak-sce-quorum.md))
-verified the exact heads.
+verified the exact proof heads.
 
 ## Human Spec Card
 
@@ -57,7 +61,9 @@ verified the exact heads.
 - **Silicon-checked:** signed merge `b7dd5d2d8db4fff9f80414437c9335ba01b33751`
   records SW2 confirmation, retrieval and boot recovery. The 5,646-byte
   signature verifies for `a0..c3` and fails for 36 zero bytes. The separate
-  benchmark measured 427.608172 s in software and 11.528571 s with SCE.
+  public-vector `signF` benchmark measured 427.608172 s in software,
+  11.528571 s with naive per-call SCE, and **5.838771 s** with resident-state
+  `sce_fast` (`25.31 ms` ReRAM restore + Keccak check on `live_fast.sh`).
 - **Trust boundary:** the public message is not a transaction integration
   test. The capture did not measure continuous end-to-end latency or an
   exact counter delta. It does not establish endurance or power-cut safety.
