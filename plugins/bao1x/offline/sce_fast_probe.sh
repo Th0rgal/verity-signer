@@ -51,8 +51,8 @@ printf '%s\n' '.section .rodata' '.global public_tree' 'public_tree:' '.incbin "
     clang-18 "${flags[@]}" -x assembler-with-cpp - -o tree.o
 
 bash ../../offline/sce_fast_link.sh
-objects=(selected.o sce_fast.o sce_fast_check.o sce_fast_bridge.o)
-reports=(selected.su sce_fast.su sce_fast_check.su sce_fast_bridge.su)
+objects=(selected.o sce_fast.o sce_fast_resident.o sce_fast_check.o sce_fast_bridge.o)
+reports=(selected.su sce_fast.su sce_fast_resident.su sce_fast_check.su sce_fast_bridge.su)
 flags+=(-DLEANKEY_SCE)
 
 for name in sign_probe usb_cdc; do

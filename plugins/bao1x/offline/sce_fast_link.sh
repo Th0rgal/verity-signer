@@ -2,7 +2,7 @@
 set -euo pipefail
 flags=(--target=riscv32-unknown-none-elf -march=rv32imac -mabi=ilp32 -ffreestanding -c
        -Wall -Wextra -Werror -fno-stack-protector -ffunction-sections -fdata-sections)
-for name in sce_fast sce_fast_bridge sce_fast_check; do
+for name in sce_fast sce_fast_resident sce_fast_bridge sce_fast_check; do
     clang-18 "${flags[@]}" -O2 -std=c99 -fstack-usage "../../hal/$name.c" -o "$name.o"
 done
 

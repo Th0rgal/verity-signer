@@ -66,13 +66,13 @@ int sce_check(void)
             difference |= hardware[index] ^ arena[index];
     }
 
-    /* Hardware MSG-retention boot KAT: check 6-word (9..14) and 2-word (14..15) ranges
-     * with two distinct non-zero canary patterns so zero/reset clobbers cannot mask faults. */
+    /* Hardware MSG-retention boot KAT: check disjoint ranges [9, 15) and [15, 16)
+     * with two distinct non-zero canary patterns covering all 50 MSG words 0..49. */
     int retained = (difference == 0u) &&
                    check_retention_range(0x00u, 9u, 15u) &&
                    check_retention_range(0x80u, 9u, 15u) &&
-                   check_retention_range(0x00u, 14u, 16u) &&
-                   check_retention_range(0x80u, 14u, 16u);
+                   check_retention_range(0x00u, 15u, 16u) &&
+                   check_retention_range(0x80u, 15u, 16u);
     if (retained) {
         /* Also cross-check software l_LeanKey_Fast_permute against one patched run. */
         uint32_t out_sw[5];

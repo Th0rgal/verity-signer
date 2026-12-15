@@ -164,6 +164,9 @@ IMPORTS = [
     "Tests.Journal",
     "LeanKey.Fast.Signer",
 ]
+STANDALONE_SOURCES = [
+    "verification/FastSceEquiv.lean",
+]
 OUT = "Tests/AxiomAudit.lean"
 ALLOWED = {"propext", "Quot.sound"}
 
@@ -213,6 +216,36 @@ def render() -> tuple[str, list[str]]:
     return HEADER + "".join(f"import {name}\n" for name in IMPORTS) + "\n" + body, names
 
 
+def audit_output(output: str, names: list[str]) -> tuple[set[str], list[str], list[str]]:
+    seen: set[str] = set()
+    bad: list[str] = []
+    for line in output.splitlines():
+        match = re.match(r"'(.+?)' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)", line)
+        if not match:
+            continue
+        seen.add(match.group(1))
+        axioms = {a.strip() for a in (match.group(2) or "").split(",") if a.strip()}
+        extra = axioms - ALLOWED
+        if extra:
+            bad.append(f"{match.group(1)}: {', '.join(sorted(extra))}")
+    missing = sorted(set(names) - seen)
+    return seen, bad, missing
+
+
+def check_standalone(src: str) -> tuple[set[str], list[str], list[str], int, str]:
+    names = theorems(src)
+    with open(os.path.join(ROOT, src), encoding="utf-8") as handle:
+        body = handle.read()
+    script = body + "\n" + "".join(f"#print axioms {name}\n" for name in names)
+    result = subprocess.run(
+        ["lake", "env", "lean", "-DwarningAsError=true", "--stdin"],
+        cwd=ROOT, input=script, capture_output=True, text=True, check=False,
+    )
+    output = result.stdout + result.stderr
+    seen, bad, missing = audit_output(output, names)
+    return seen, bad, missing, result.returncode, output
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true", help="fail when the checked-in file is stale")
@@ -233,18 +266,7 @@ def main() -> int:
         ["lake", "env", "lean", OUT], cwd=ROOT, capture_output=True, text=True, check=False
     )
     output = result.stdout + result.stderr
-    seen: set[str] = set()
-    bad: list[str] = []
-    for line in output.splitlines():
-        match = re.match(r"'(.+?)' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)", line)
-        if not match:
-            continue
-        seen.add(match.group(1))
-        axioms = {a.strip() for a in (match.group(2) or "").split(",") if a.strip()}
-        extra = axioms - ALLOWED
-        if extra:
-            bad.append(f"{match.group(1)}: {', '.join(sorted(extra))}")
-    missing = sorted(set(names) - seen)
+    seen, bad, missing = audit_output(output, names)
     if result.returncode != 0 or "error:" in output or bad or missing:
         print(output, file=sys.stderr)
         for line in bad:
@@ -252,7 +274,24 @@ def main() -> int:
         for name in missing:
             print(f"not audited: {name}", file=sys.stderr)
         return 1
-    print(f"axiom audit: {len(seen)} declarations, axioms within {{{', '.join(sorted(ALLOWED))}}}")
+
+    standalone_count = 0
+    for src in STANDALONE_SOURCES:
+        s_seen, s_bad, s_missing, s_rc, s_out = check_standalone(src)
+        if s_rc != 0 or "error:" in s_out or s_bad or s_missing:
+            print(s_out, file=sys.stderr)
+            for line in s_bad:
+                print(f"unexpected axiom ({src}): {line}", file=sys.stderr)
+            for name in s_missing:
+                print(f"not audited ({src}): {name}", file=sys.stderr)
+            return 1
+        seen |= s_seen
+        standalone_count += len(s_seen)
+
+    print(
+        f"axiom audit: {len(seen)} declarations ({standalone_count} standalone from "
+        f"{', '.join(STANDALONE_SOURCES)}), axioms within {{{', '.join(sorted(ALLOWED))}}}"
+    )
     return 0
 
 

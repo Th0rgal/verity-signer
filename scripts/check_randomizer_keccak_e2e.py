@@ -47,7 +47,11 @@ ENTRY_FILES = ('CheckedEntry.lean.in', 'CheckedMessage.lean.in', 'CheckedReadbac
                'SqueezeSource.lean.in', 'CheckedSqueeze.lean.in')
 PERMUTE_FILES = ('CheckedPermuteRounds.lean.in', 'CheckedPermuteTrp.lean.in',
                  'CheckedPermuteChiIota.lean.in', 'CheckedPermute.lean.in')
-ROOTS = ('LeanKey.CheckedEntry.randomizerKeccakE2ERun', 'LeanKey.CheckedEntry.romProtectedWitness')
+ROOTS = (
+    'LeanKey.CheckedEntry.randomizerKeccakE2ERun',
+    'LeanKey.CheckedEntry.romProtectedWitness',
+    'LeanKey.CheckedEntry.e2eCodeSlicesWitness',
+)
 
 
 def extract(image):

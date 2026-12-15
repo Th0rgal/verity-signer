@@ -13,18 +13,19 @@ def trim (words : Words 5) : Fin 18 → UInt8 := fun index => words ⟨index.val
 def first18 (output : Block) : Fin 18 → UInt8 := fun index => output ⟨index.val, by omega⟩
 theorem trim_readFive (output : Block) : trim (readFive output) = first18 output := by
   funext index; exact congrArg output (Fin.ext (Nat.div_add_mod index.val 4))
-
+def first32 (block : Block) : Fin 32 → UInt8 := fun idx => block ⟨idx.val, Nat.lt_trans idx.isLt (by decide)⟩
+def readEight (block : Block) : Words 8 := fun word byte => block ⟨4 * word.val + byte.val, by omega⟩
+def trim32 (words : Words 8) : Fin 32 → UInt8 := fun idx => words ⟨idx.val / 4, by omega⟩ ⟨idx.val % 4, by omega⟩
+theorem trim32_readEight (block : Block) : trim32 (readEight block) = first32 block := by
+  funext idx; exact congrArg block (Fin.ext (Nat.div_add_mod idx.val 4))
 def RetainsRange (lo hi : Nat) (between : Nat → Words 50 → Words 50) : Prop :=
   ∀ step words (word : Fin 50), ¬(lo ≤ word.val ∧ word.val < hi) → between step words word = words word
-
 abbrev Retains6 := RetainsRange 9 15
 abbrev Retains10 := RetainsRange 9 19
 abbrev Retains2 := RetainsRange 14 16
-
 theorem retains6_implies_10 {between : Nat → Words 50 → Words 50}
     (h : Retains6 between) : Retains10 between := fun step words word out =>
   h step words word (fun inside => out ⟨inside.1, Nat.lt_trans inside.2 (by decide)⟩)
-
 theorem outside_bounds {lo hi : Nat} (word : Fin 50) (byte : Fin 4)
     (out : ¬(lo ≤ word.val ∧ word.val < hi)) :
     4 * word.val + byte.val < 4 * lo ∨ 4 * hi ≤ 4 * word.val + byte.val := by
@@ -33,10 +34,8 @@ theorem outside_bounds {lo hi : Nat} (word : Fin 50) (byte : Fin 4)
   | inr h =>
     have hhi : hi ≤ word.val := Nat.le_of_not_lt (fun lt => out ⟨h, lt⟩)
     exact Or.inr (by omega)
-
 def patchRange (lo hi : Nat) (old fresh : Words 50) : Words 50 := fun word byte =>
   if lo ≤ word.val ∧ word.val < hi then fresh word byte else old word byte
-
 theorem restageRange (lo hi : Nat) (between : Nat → Words 50 → Words 50)
     (kept : RetainsRange lo hi between) (step : Nat) (prev next : Block)
     (agree : ∀ (word : Fin 50) (byte : Fin 4),
@@ -153,7 +152,7 @@ theorem forsParent_all_steps (permute : Block → Block) (between : Nat → Word
     simp only [forsParentRes, forsParentRef, unpack_pack, trim_readFive,
       restageRange 9 19 between kept pos _ _ agree, ih]
 
--- Layer C2: Counter search (62 bytes: 58-byte prefix, 4-byte counter @ 58..61, 0x01 @ 62, 0x80 @ 135)
+-- Layer C2: Counter search (62 bytes: 58-byte prefix, 4-byte counter @ 58..61, 0x01 @ 62, 0x80 @ 135; 32-byte HOUT[0..7])
 def counterFull (pfx : Fin 58 → UInt8) (counter : Nat) : Block := fun index =>
   if h58 : index.val < 58 then pfx ⟨index.val, h58⟩
   else if index.val < 62 then be32Byte counter (index.val - 58)
@@ -172,23 +171,26 @@ theorem counter_agree (pfx : Fin 58 → UInt8) (c1 c2 : Nat)
     have n62 : ¬4 * word.val + byte.val < 62 := Nat.not_lt_of_le (Nat.le_trans (by decide) high)
     simp [n58, n62]
 
-def nibbleSum18 (digest : Fin 18 → UInt8) : Nat :=
-  (List.finRange 18).foldl (fun acc i => acc + (digest i).toNat / 16 + (digest i).toNat % 16) 0
+def nibbleSum18 (digest : Fin 32 → UInt8) : Nat :=
+  (List.finRange 18).foldl
+    (fun acc i =>
+      let b := (digest ⟨i.val, Nat.lt_trans i.isLt (by decide)⟩).toNat
+      acc + b / 16 + b % 16) 0
 
 def counterSearchRef (permute : Block → Block) (pfx : Fin 58 → UInt8) :
-    Nat → Nat → Option (Nat × (Fin 18 → UInt8))
+    Nat → Nat → Option (Nat × (Fin 32 → UInt8))
   | _, 0 => none
   | counter, fuel + 1 =>
-    let digest := first18 (permute (counterFull pfx counter))
+    let digest := first32 (permute (counterFull pfx counter))
     if nibbleSum18 digest = 340 then some (counter, digest)
     else counterSearchRef permute pfx (counter + 1) fuel
 
 def counterSearchRes (permute : Block → Block) (between : Nat → Words 50 → Words 50)
     (pfx : Fin 58 → UInt8) (staged : Words 50) :
-    Nat → Nat → Option (Nat × (Fin 18 → UInt8))
+    Nat → Nat → Option (Nat × (Fin 32 → UInt8))
   | _, 0 => none
   | counter, fuel + 1 =>
-    let digest := trim (readFive (permute (unpack staged)))
+    let digest := trim32 (readEight (permute (unpack staged)))
     if nibbleSum18 digest = 340 then some (counter, digest)
     else
       let next := patchRange 14 16 (between counter staged) (pack (counterFull pfx (counter + 1)))
@@ -202,38 +204,30 @@ theorem counterSearch_all_steps (permute : Block → Block) (between : Nat → W
   | zero => rfl
   | succ fuel ih =>
     have agree := counter_agree pfx counter (counter + 1)
-    simp only [counterSearchRes, counterSearchRef, unpack_pack, trim_readFive,
+    simp only [counterSearchRes, counterSearchRef, unpack_pack, trim32_readEight,
       restageRange 14 16 between kept counter _ _ agree, ih]
 
 -- Hardware MSG SRAM retention state-machine model & boot check soundness + mutant refutations
 structure HwModel where
   retains : Fin 50 → Bool
   resetWord : Fin 50 → Fin 4 → UInt8
-
 def HwModel.between (hw : HwModel) (_step : Nat) (words : Words 50) : Words 50 :=
   fun word => if hw.retains word then words word else hw.resetWord word
-
 def katVec (salt : UInt8) : Words 50 := fun word byte =>
   salt + UInt8.ofNat (4 * word.val + byte.val + 1)
-
 theorem katVec_diff (word : Fin 50) : katVec 0 word ≠ katVec 0x80 word := by
   intro h; have h0 : katVec 0 word 0 = katVec 0x80 word 0 := congrArg (fun f => f 0) h
   clear h; revert word h0; decide +kernel
-
 def katPatch : Words 50 := fun word byte => UInt8.ofNat (4 * word.val + byte.val + 97)
-
 def NoBootCollision (readout : Words 50 → Fin 18 → UInt8) (lo hi : Nat)
     (hw : HwModel) (base : Words 50) : Prop :=
   let actual := patchRange lo hi (hw.between 0 base) katPatch
   let expected := patchRange lo hi base katPatch
   readout actual = readout expected → actual = expected
-
 def eq18Loop (a b : Fin 18 → UInt8) : (i : Nat) → i ≤ 18 → Bool
   | 0, _ => true
   | i + 1, h => decide (a ⟨i, h⟩ = b ⟨i, h⟩) && eq18Loop a b i (Nat.le_of_lt h)
-
 def eq18 (a b : Fin 18 → UInt8) : Bool := eq18Loop a b 18 (Nat.le_refl 18)
-
 theorem eq18Loop_true {a b : Fin 18 → UInt8} :
     ∀ n (hn : n ≤ 18), eq18Loop a b n hn = true → ∀ (i : Fin 18), i.val < n → a i = b i
   | 0, _, _, _, hi => absurd hi (Nat.not_lt_zero _)
@@ -242,30 +236,28 @@ theorem eq18Loop_true {a b : Fin 18 → UInt8} :
     cases Nat.eq_or_lt_of_le (Nat.le_of_lt_succ hi) with
     | inl eq => subst eq; exact h.1
     | inr lt => exact eq18Loop_true n (Nat.le_of_lt hn) h.2 i lt
-
 theorem eq18_true {a b : Fin 18 → UInt8} (h : eq18 a b = true) : a = b :=
   funext fun i => eq18Loop_true 18 (Nat.le_refl 18) h i i.isLt
-
 def bootCheckRun (readout : Words 50 → Fin 18 → UInt8) (lo hi : Nat)
     (hw : HwModel) (base : Words 50) : Bool :=
   eq18 (readout (patchRange lo hi (hw.between 0 base) katPatch))
     (readout (patchRange lo hi base katPatch))
-
 def bootRetentionCheck (readout : Words 50 → Fin 18 → UInt8) (hw : HwModel) : Bool :=
   bootCheckRun readout 9 15 hw (katVec 0) && bootCheckRun readout 9 15 hw (katVec 0x80) &&
-  bootCheckRun readout 14 16 hw (katVec 0) && bootCheckRun readout 14 16 hw (katVec 0x80)
+  bootCheckRun readout 15 16 hw (katVec 0) && bootCheckRun readout 15 16 hw (katVec 0x80)
 
 theorem bootCheck_sound (readout : Words 50 → Fin 18 → UInt8) (hw : HwModel)
     (dA6 : NoBootCollision readout 9 15 hw (katVec 0))
     (dB6 : NoBootCollision readout 9 15 hw (katVec 0x80))
-    (dA2 : NoBootCollision readout 14 16 hw (katVec 0))
-    (dB2 : NoBootCollision readout 14 16 hw (katVec 0x80))
+    (dA1 : NoBootCollision readout 15 16 hw (katVec 0))
+    (dB1 : NoBootCollision readout 15 16 hw (katVec 0x80))
     (ok : bootRetentionCheck readout hw = true) :
-    Retains6 hw.between ∧ Retains10 hw.between ∧ Retains2 hw.between := by
+    (∀ w : Fin 50, hw.retains w = true) ∧
+      Retains6 hw.between ∧ Retains10 hw.between ∧ Retains2 hw.between := by
   simp only [bootRetentionCheck, bootCheckRun, Bool.and_eq_true] at ok
-  rcases ok with ⟨⟨⟨hA6, hB6⟩, hA2⟩, hB2⟩
+  rcases ok with ⟨⟨⟨hA6, hB6⟩, hA1⟩, hB1⟩
   have eA6 := dA6 (eq18_true hA6); have eB6 := dB6 (eq18_true hB6)
-  have eA2 := dA2 (eq18_true hA2); have eB2 := dB2 (eq18_true hB2)
+  have eA1 := dA1 (eq18_true hA1); have eB1 := dB1 (eq18_true hB1)
   have retainsOut : ∀ {lo hi : Nat}
       (eA : patchRange lo hi (hw.between 0 (katVec 0)) katPatch = patchRange lo hi (katVec 0) katPatch)
       (eB : patchRange lo hi (hw.between 0 (katVec 0x80)) katPatch = patchRange lo hi (katVec 0x80) katPatch)
@@ -281,33 +273,37 @@ theorem bootCheck_sound (readout : Words 50 → Fin 18 → UInt8) (hw : HwModel)
         simp only [patchRange, out, ↓reduceIte, HwModel.between, hr] at bA bB
         exact bA.symm.trans bB
       exact False.elim (katVec_diff word eqW)
-  have r6 : Retains6 hw.between := fun _ _ word out => by simp [HwModel.between, retainsOut eA6 eB6 word out]
-  have r2 : Retains2 hw.between := fun _ _ word out => by simp [HwModel.between, retainsOut eA2 eB2 word out]
-  exact ⟨r6, retains6_implies_10 r6, r2⟩
+  have hAll : ∀ w : Fin 50, hw.retains w = true := fun w =>
+    if h6 : 9 ≤ w.val ∧ w.val < 15 then retainsOut eA1 eB1 w (by omega)
+    else retainsOut eA6 eB6 w h6
+  have rAll : ∀ {lo hi}, RetainsRange lo hi hw.between :=
+    fun _ _ word _ => by simp [HwModel.between, hAll word]
+  exact ⟨hAll, rAll, rAll, rAll⟩
 
 def xorDigest (words : Words 50) : Fin 18 → UInt8 := fun i =>
   let b := fun w : Fin 50 => words w ⟨i.val % 4, by omega⟩
   (List.finRange 50).foldl (fun acc w => acc ^^^ (b w * UInt8.ofNat (w.val + 1)))
     (words ⟨i.val, by omega⟩ ⟨0, by decide⟩)
 
-def fullRetainHw : HwModel where
-  retains _ := true
-  resetWord _ _ := 0
+def fullRetainHw : HwModel := ⟨fun _ => true, fun _ _ => 0⟩
 
 theorem bootCheck_sound_nonvacuous :
     bootRetentionCheck xorDigest fullRetainHw = true ∧
-    (Retains6 fullRetainHw.between ∧ Retains10 fullRetainHw.between ∧ Retains2 fullRetainHw.between) := by
+    ((∀ w : Fin 50, fullRetainHw.retains w = true) ∧
+      Retains6 fullRetainHw.between ∧ Retains10 fullRetainHw.between ∧ Retains2 fullRetainHw.between) := by
   have ok : bootRetentionCheck xorDigest fullRetainHw = true := by decide +kernel
   have same : ∀ base : Words 50, fullRetainHw.between 0 base = base := fun _ => rfl
   exact ⟨ok, bootCheck_sound xorDigest fullRetainHw
     (fun _ => by rw [same]) (fun _ => by rw [same]) (fun _ => by rw [same]) (fun _ => by rw [same]) ok⟩
 
-def clobberPad33 : HwModel where
-  retains word := word.val ≠ 33
-  resetWord _ _ := 0
+def clobberPad33 : HwModel := ⟨fun word => word.val ≠ 33, fun _ _ => 0⟩
+def clobberWord14 : HwModel := ⟨fun word => word.val ≠ 14, fun _ _ => 0⟩
 
 theorem bootRetentionCheck_clobberPad33_false :
     bootRetentionCheck xorDigest clobberPad33 = false := by decide +kernel
+
+theorem bootCheck_rejects_partial_wipe :
+    bootRetentionCheck xorDigest clobberWord14 = false := by decide +kernel
 
 theorem forsParent_clobber19_ne :
     let pfx : Fin 36 → UInt8 := fun _ => 0
@@ -334,14 +330,13 @@ theorem forsParent_offByOne_ne :
 
 open Lean Elab Command in
 run_cmd do
-  for root in [``unpack_pack, ``trim_readFive, ``retains6_implies_10, ``restageRange,
-      ``forsLeaf_all_steps, ``forsParent_all_steps, ``counterSearch_all_steps,
-      ``bootCheck_sound, ``bootCheck_sound_nonvacuous,
-      ``bootRetentionCheck_clobberPad33_false, ``forsParent_clobber19_ne, ``forsParent_offByOne_ne] do
+  for root in [``unpack_pack, ``trim_readFive, ``trim32_readEight, ``retains6_implies_10,
+      ``restageRange, ``forsLeaf_all_steps, ``forsParent_all_steps, ``counterSearch_all_steps,
+      ``bootCheck_sound, ``bootCheck_sound_nonvacuous, ``bootRetentionCheck_clobberPad33_false,
+      ``bootCheck_rejects_partial_wipe, ``forsParent_clobber19_ne, ``forsParent_offByOne_ne] do
     let deps ← liftCoreM <| Lean.collectAxioms root
     for dep in deps do
       unless [``propext, ``Quot.sound].contains dep do
         throwError "unexpected axiom {dep} in {root}"
     logInfo m!"{root}: {deps}"
-
 end LeanKey.FastSceEquiv

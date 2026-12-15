@@ -15,6 +15,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
+OFFLINE = Path(__file__).resolve().parent
 VENV_SITE = ROOT.parent / "leankey/plugins/bao1x/build/venv/lib/python3.12/site-packages"
 if VENV_SITE.is_dir() and str(VENV_SITE) not in sys.path:
     sys.path.append(str(VENV_SITE))
@@ -34,155 +35,6 @@ GLOBAL_ADDR = 0x40028000
 HASH_ADDR = 0x4002b000
 HCLKGR_ADDR = 0x40040064
 
-HOOK_C = r"""
-#include <stdint.h>
-#include <stddef.h>
-#include <string.h>
-
-typedef int (*uc_mem_fn)(void *, uint64_t, void *, size_t);
-typedef int (*uc_mem_wfn)(void *, uint64_t, const void *, size_t);
-
-typedef struct {
-    void *uch;
-    uc_mem_fn mem_read;
-    uc_mem_wfn mem_write;
-    uint64_t insn_count;
-    uint64_t msg_words_written;
-    uint64_t hout_words_read;
-    uint64_t csr_writes;
-    uint64_t csr_reads;
-    uint64_t starts;
-    uint32_t flags;
-    uint32_t clobber_msg33;
-    uint32_t inject_error;
-    uint32_t retain_msg;
-    uint32_t count_insns;
-    uint32_t msg[50];
-    uint32_t hout[50];
-} SceSim;
-
-static inline uint64_t rotl64(uint64_t x, unsigned n) {
-    return n ? ((x << n) | (x >> (64 - n))) : x;
-}
-
-static void keccak_f1600(uint64_t s[25]) {
-    static const uint64_t rc[24] = {
-        0x0000000000000001ULL, 0x0000000000008082ULL, 0x800000000000808aULL, 0x8000000080008000ULL,
-        0x000000000000808bULL, 0x0000000080000001ULL, 0x8000000080008081ULL, 0x8000000000008009ULL,
-        0x000000000000008aULL, 0x0000000000000088ULL, 0x0000000080008009ULL, 0x000000008000000aULL,
-        0x000000008000808bULL, 0x800000000000008bULL, 0x8000000000008089ULL, 0x8000000000008003ULL,
-        0x8000000000008002ULL, 0x8000000000000080ULL, 0x000000000000800aULL, 0x800000008000000aULL,
-        0x8000000080008081ULL, 0x8000000000008080ULL, 0x0000000080000001ULL, 0x8000000080008008ULL,
-    };
-    static const unsigned rho[24] = {
-        1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 2, 14, 27, 41, 56, 8, 25, 43, 62, 18, 39, 61, 20, 44
-    };
-    static const unsigned pi[24] = {
-        10, 7, 11, 17, 18, 3, 5, 16, 8, 21, 24, 4, 15, 23, 19, 13, 12, 2, 20, 14, 22, 9, 6, 1
-    };
-    for (unsigned r = 0; r < 24; ++r) {
-        uint64_t c[5], d[5], t;
-        for (unsigned x = 0; x < 5; ++x)
-            c[x] = s[x] ^ s[x + 5] ^ s[x + 10] ^ s[x + 15] ^ s[x + 20];
-        for (unsigned x = 0; x < 5; ++x) {
-            d[x] = c[(x + 4) % 5] ^ rotl64(c[(x + 1) % 5], 1);
-            for (unsigned y = 0; y < 25; y += 5)
-                s[y + x] ^= d[x];
-        }
-        t = s[1];
-        for (unsigned i = 0; i < 24; ++i) {
-            unsigned j = pi[i];
-            uint64_t tmp = s[j];
-            s[j] = rotl64(t, rho[i]);
-            t = tmp;
-        }
-        for (unsigned y = 0; y < 25; y += 5) {
-            uint64_t b0 = s[y], b1 = s[y + 1], b2 = s[y + 2], b3 = s[y + 3], b4 = s[y + 4];
-            s[y + 0] = b0 ^ ((~b1) & b2);
-            s[y + 1] = b1 ^ ((~b2) & b3);
-            s[y + 2] = b2 ^ ((~b3) & b4);
-            s[y + 3] = b3 ^ ((~b4) & b0);
-            s[y + 4] = b4 ^ ((~b0) & b1);
-        }
-        s[0] ^= rc[r];
-    }
-}
-
-void on_code(void *uc, uint64_t address, uint32_t size, void *user) {
-    (void)uc; (void)address; (void)size;
-    SceSim *sim = (SceSim *)user;
-    if (sim->count_insns)
-        sim->insn_count++;
-}
-
-void on_msg_write(void *uc, int type, uint64_t addr, int size, int64_t value, void *user) {
-    (void)uc; (void)type; (void)size;
-    SceSim *sim = (SceSim *)user;
-    unsigned idx = (unsigned)((addr - 0x40020400ULL) >> 2);
-    if (idx < 50u) {
-        sim->msg[idx] = (uint32_t)value;
-        sim->msg_words_written++;
-    }
-}
-
-void on_hout_read(void *uc, int type, uint64_t addr, int size, int64_t value, void *user) {
-    (void)type; (void)size; (void)value;
-    SceSim *sim = (SceSim *)user;
-    sim->hout_words_read++;
-    if (sim->inject_error == 2u) {
-        uint32_t err = 1u;
-        sim->mem_write(uc, 0x40028018ULL, &err, 4);
-    }
-}
-
-void on_hash_write(void *uc, int type, uint64_t addr, int size, int64_t value, void *user) {
-    (void)type; (void)size;
-    SceSim *sim = (SceSim *)user;
-    sim->csr_writes++;
-    uint32_t val = (uint32_t)value;
-    if (addr == 0x4002b00cULL) {
-        sim->flags &= ~val;
-    } else if (addr == 0x4002b004ULL && val == 0x5au) {
-        uint64_t lanes[25];
-        sim->starts++;
-        for (unsigned i = 0; i < 25u; ++i)
-            lanes[i] = ((uint64_t)sim->msg[2u * i] << 32) | (uint64_t)sim->msg[2u * i + 1u];
-        keccak_f1600(lanes);
-        for (unsigned i = 0; i < 25u; ++i) {
-            sim->hout[2u * i] = (uint32_t)(lanes[i] >> 32);
-            sim->hout[2u * i + 1u] = (uint32_t)lanes[i];
-        }
-        sim->mem_write(uc, 0x40020600ULL, sim->hout, 200);
-        if (sim->clobber_msg33) {
-            sim->msg[33u ^ 1u] ^= 1u;
-            sim->mem_write(uc, 0x40020400ULL + 4ULL * (33u ^ 1u), &sim->msg[33u ^ 1u], 4);
-        }
-        if (!sim->retain_msg) {
-            memset(sim->msg, 0, sizeof sim->msg);
-            sim->mem_write(uc, 0x40020400ULL, sim->msg, 200);
-        }
-        if (sim->inject_error == 1u) {
-            uint32_t err = 1u;
-            sim->mem_write(uc, 0x40028018ULL, &err, 4);
-        }
-        sim->flags = 1u;
-        sim->mem_write(uc, 0x4002b00cULL, &sim->flags, 4);
-    }
-}
-
-void on_csr_read(void *uc, int type, uint64_t addr, int size, int64_t value, void *user) {
-    (void)type; (void)size; (void)value;
-    SceSim *sim = (SceSim *)user;
-    if (addr == 0x4002b00cULL)
-        sim->mem_write(uc, 0x4002b00cULL, &sim->flags, 4);
-    if ((addr >= 0x4002b000ULL && addr <= 0x4002b03fULL) ||
-        (addr >= 0x40028000ULL && addr <= 0x4002807fULL) ||
-        addr == 0x40040064ULL) {
-        sim->csr_reads++;
-    }
-}
-"""
-
 
 class SceSim(ct.Structure):
     _fields_ = [
@@ -195,6 +47,7 @@ class SceSim(ct.Structure):
         ("csr_writes", ct.c_uint64),
         ("csr_reads", ct.c_uint64),
         ("starts", ct.c_uint64),
+        ("inject_after_starts", ct.c_uint64),
         ("flags", ct.c_uint32),
         ("clobber_msg33", ct.c_uint32),
         ("inject_error", ct.c_uint32),
@@ -213,9 +66,8 @@ def get_hook_lib():
     global _HOOK_LIB, _HOOK_TMP
     if _HOOK_LIB is None:
         _HOOK_TMP = tempfile.TemporaryDirectory()
-        src = Path(_HOOK_TMP.name) / "hook.c"
+        src = OFFLINE / "sce_sim_hook.c"
         so = Path(_HOOK_TMP.name) / "hook.so"
-        src.write_text(HOOK_C)
         subprocess.run(["cc", "-O3", "-std=c99", "-shared", "-fPIC", str(src), "-o", str(so)], check=True)
         _HOOK_LIB = ct.CDLL(str(so))
     return _HOOK_LIB
@@ -284,12 +136,8 @@ class UnicornRunner:
             self._handles.append(h)
 
     def reset_counters(self, count_insns: bool = True):
-        self.sim.insn_count = 0
-        self.sim.msg_words_written = 0
-        self.sim.hout_words_read = 0
-        self.sim.csr_writes = 0
-        self.sim.csr_reads = 0
-        self.sim.starts = 0
+        for field in ("insn_count", "msg_words_written", "hout_words_read", "csr_writes", "csr_reads", "starts"):
+            setattr(self.sim, field, 0)
         self.sim.count_insns = 1 if count_insns else 0
 
     def call(self, symbol: str, *args: int) -> int:
@@ -352,26 +200,22 @@ class FastSceTests(unittest.TestCase):
         assert sha256(cls.expected_sig).hexdigest() == SIG_SHA256
 
     def test_boot_kat_pass_and_fail_closed(self):
-        # 1. Retained MSG hardware passes
         r_ok = UnicornRunner(self.fast_elf, retain_msg=True)
         self.assertEqual(r_ok.call("sce_check"), 1)
-        self.assertEqual(r_ok.call("sce_fast_retained"), 0)  # closed until sce_init
+        self.assertEqual(r_ok.call("sce_fast_retained"), 0)
         self.assertEqual(r_ok.call("sce_init"), 1)
         self.assertEqual(r_ok.call("sce_fast_retained"), 1)
 
-        # 2. MSG[33] clobber fails closed (0 start / refusal) and zeroes MSG
         r_clob = UnicornRunner(self.fast_elf, retain_msg=True)
         r_clob.sim.clobber_msg33 = 1
         self.assertEqual(r_clob.call("sce_check"), 0)
         self.assertEqual(bytes(r_clob.sim.msg), bytes(200))
         self.assertEqual(r_clob.call("sce_init"), 0)
 
-        # 3. Non-retaining MSG hardware fails closed in sce_check
         r_noret = UnicornRunner(self.fast_elf, retain_msg=False)
         self.assertEqual(r_noret.call("sce_check"), 0)
         self.assertEqual(bytes(r_noret.sim.msg), bytes(200))
 
-        # 4. HOUT error bit injection fails closed
         r_err = UnicornRunner(self.fast_elf, retain_msg=True)
         r_err.sim.inject_error = 2
         self.assertEqual(r_err.call("sce_check"), 0)
@@ -385,13 +229,11 @@ class FastSceTests(unittest.TestCase):
         self.assertLess(metrics["hout_bytes_read"], 2_600_000)
 
     def test_full_sign_82164_non_retained_fallback(self):
-        # If sce_init() is entered without retention_ok, non-retained 50-word staging still matches.
         sig, metrics = run_full_sign(self.fast_elf, self.tree, retain_msg=False, check_boot=False)
         self.assertEqual(sig, self.expected_sig)
         self.assertEqual(metrics["starts"], 82164)
 
     def test_session_locking_and_bridge_bounds(self):
-        # 1. Double sce_init() while SESSION_READY fails closed and latches SESSION_FAILED.
         r_lock = UnicornRunner(self.fast_elf, retain_msg=True)
         self.assertEqual(r_lock.call("sce_check"), 1)
         self.assertEqual(r_lock.call("sce_init"), 1)
@@ -401,12 +243,78 @@ class FastSceTests(unittest.TestCase):
         self.assertEqual(r_lock.call("sce_clear"), 0)
         self.assertEqual(r_lock.call("sce_init"), 0)
 
-        # 2. leankey_sce_chainF 32-bit len underflow (off=65530, len=0xffff0010) traps fail-closed.
         r_oob = UnicornRunner(self.fast_elf, retain_msg=True)
         arena = r_oob.symbols["arena"]
         self.assertEqual(r_oob.call("sce_init"), 1)
         with self.assertRaises(Exception):
             r_oob.call("leankey_sce_chainF", 65530, 0xFFFF0010, arena, 0, 1)
+
+    def test_hout_fault_arena_protection_and_arg_fail_closed(self):
+        def clear_err(r):
+            r.sim.inject_error = 0
+            r.cpu.mem_write(GLOBAL_ADDR + 0x60, struct.pack("<I", 0))
+
+        # 1. sce_fast_sponge multi-block 300-byte squeeze: fault on block 2 zeroizes all 300 dst bytes.
+        r_sp = UnicornRunner(self.fast_elf, retain_msg=True)
+        arena = r_sp.symbols["arena"]
+        self.assertEqual(r_sp.call("sce_init"), 1)
+        r_sp.cpu.mem_write(arena + 500, bytes(range(64)))
+        r_sp.cpu.mem_write(arena + 1000, b"\xa5" * 300)
+        r_sp.sim.starts, r_sp.sim.inject_error, r_sp.sim.inject_after_starts = 0, 2, 2
+        self.assertEqual(r_sp.call("sce_fast_sponge", 0x1f, 500, 64, 1000, 300, arena), 0)
+        self.assertEqual(bytes(r_sp.cpu.mem_read(arena + 1000, 300)), bytes(300))
+        self.assertEqual(bytes(r_sp.sim.msg), bytes(200))
+        clear_err(r_sp)
+        self.assertEqual(r_sp.call("sce_fast_sponge", 0x1f, 500, 64, 1000, 32, arena), 0)
+
+        # 2. sce_fast_fors_level: fault on iteration 1 zeroizes entire 18*width destination slice.
+        r_fl = UnicornRunner(self.fast_elf, retain_msg=True)
+        arena = r_fl.symbols["arena"]
+        self.assertEqual(r_fl.call("sce_init"), 1)
+        r_fl.cpu.mem_write(arena + 700, b"\x33" * 36)
+        r_fl.cpu.mem_write(arena + 4096, b"\xa5" * 72)
+        r_fl.sim.starts, r_fl.sim.inject_error, r_fl.sim.inject_after_starts = 0, 2, 2
+        self.assertEqual(r_fl.call("sce_fast_fors_level", arena, 0, 4, 18, 0), 0)
+        self.assertEqual(bytes(r_fl.cpu.mem_read(arena + 4096, 72)), bytes(72))
+        self.assertEqual(bytes(r_fl.sim.msg), bytes(200))
+        clear_err(r_fl)
+        self.assertEqual(r_fl.call("sce_fast_fors_level", arena, 0, 1, 18, 0), 0)
+
+        # 3. sce_fast_try_counter: fault on HOUT read zeroizes arena[3100..3132) and latches SESSION_FAILED.
+        r_tc = UnicornRunner(self.fast_elf, retain_msg=True)
+        arena, out_ptr = r_tc.symbols["arena"], SRAM + 0x100000
+        self.assertEqual(r_tc.call("sce_init"), 1)
+        r_tc.cpu.mem_write(arena + 700, b"\x55" * 58)
+        r_tc.cpu.mem_write(arena + 3100, b"\xa5" * 32)
+        r_tc.sim.inject_error, r_tc.sim.inject_after_starts = 2, 1
+        self.assertEqual(r_tc.call("sce_fast_try_counter", arena, 0xffffffff, out_ptr), 0xffffffff)
+        self.assertEqual(bytes(r_tc.cpu.mem_read(arena + 3100, 32)), bytes(32))
+        self.assertEqual(bytes(r_tc.sim.msg), bytes(200))
+        clear_err(r_tc)
+        self.assertEqual(r_tc.call("sce_fast_try_counter", arena, 0xffffffff, out_ptr), 0xffffffff)
+
+        # 4. Invalid arguments latch SESSION_FAILED, zero MSG[0..49], and reject subsequent valid calls.
+        for label, call_args in [
+            ("perm_null", ("sce_permute", 0)),
+            ("sponge_oob", ("sce_fast_sponge", 0x01, 500, 32, 100, 32, None)),
+            ("try_null_arena", ("sce_fast_try_counter", 0, 0, SRAM + 0x100000)),
+            ("try_null_out", ("sce_fast_try_counter", None, 0, 0)),
+            ("fors_oob", ("sce_fast_fors_level", None, 0, 5000, 18, 0)),
+        ]:
+            with self.subTest(case=label):
+                r = UnicornRunner(self.fast_elf, retain_msg=True)
+                arena = r.symbols["arena"]
+                self.assertEqual(r.call("sce_init"), 1)
+                r.cpu.mem_write(arena, bytes(range(1, 201)))
+                self.assertEqual(r.call("sce_permute", arena), 1)
+                self.assertNotEqual(bytes(r.sim.msg), bytes(200))
+                sym, *raw = call_args
+                args = [arena if a is None else a for a in raw]
+                ret = r.call(sym, *args)
+                expected = 0xffffffff if sym == "sce_fast_try_counter" else 0
+                self.assertEqual(ret, expected)
+                self.assertEqual(bytes(r.sim.msg), bytes(200))
+                self.assertEqual(r.call("sce_permute", arena), 0)
 
 
 if __name__ == "__main__":
