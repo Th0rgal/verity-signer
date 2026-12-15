@@ -1,4 +1,4 @@
-private theorem chiInitRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+theorem chiInitRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
     (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} {m : Machine} {s : Buf}
     {r : UInt32} (hpc : m.cpu.pc = 0x10c0a) (hbr : BaseRegsInv m.cpu)
     (hsf : StackFrameInv caller m.data (some r)) (har : ArenaMatchesBuf m.data s) :
@@ -45,7 +45,7 @@ private theorem chiInitRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a per
             have hme := hmat1.arenaEq p hp; simp only [permuteLayout] at hme
             rw [hme, ha, chiInitState, symArena, Tree.get_ofFn 9 _ p (by omega), ite_eq_left hp, symByte_var_eval_buf s p (by unfold arena; omega)]⟩
 
-private theorem chiLaneRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+theorem chiLaneRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
     (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} {m : Machine} {s : Buf}
     {r : UInt32} {i : Nat} (hi : i < 25) (hpc : m.cpu.pc = 0x10c18) (hregs : ChiRegsInv i m.cpu)
     (hsf : StackFrameInv caller m.data (some r)) (har : ArenaMatchesBuf m.data s) :
@@ -123,7 +123,7 @@ private theorem chiLaneRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a per
     · rw [ite_eq_right hwin] at ha ⊢
       rw [of_decide_eq_true ha, chiEntryState, symArena, Tree.get_ofFn 9 _ p (by omega), ite_eq_left hp, symByte_var_eval_buf s p (by unfold arena; omega)]
 
-private theorem chiLoopRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+theorem chiLoopRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
     (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} {r : UInt32} :
     ∀ (n : Nat), n ≤ 25 → ∀ (m : Machine) (s : Buf),
       m.cpu.pc = (if n = 0 then 0x10d60 else 0x10c18) →
@@ -163,7 +163,7 @@ private theorem chiLoopRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a per
     refine ⟨m2, ?_, hpc2, hreg2, hsf2, by rw [hstep_eq]; exact har2⟩
     rw [show 106 * (n + 1) = 106 + 106 * n by omega, mapped_append hr1]; exact hr2
 
-private theorem iotaRoundRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+theorem iotaRoundRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
     (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} {m : Machine} {s : Buf}
     {r : Nat} (hr : r < 24) (hpc : m.cpu.pc = 0x10d60) (hbr : BaseRegsInv m.cpu)
     (hsf : StackFrameInv caller m.data (some (UInt32.ofNat r))) (har : ArenaMatchesBuf m.data s) :

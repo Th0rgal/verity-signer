@@ -228,7 +228,7 @@ private theorem savedSlotReg_lt {slot r : Nat} (hr : savedSlotReg slot = some r)
   unfold savedSlotReg at hr; split at hr <;> (try cases hr); all_goals omega
 
 private theorem symStack_full (slot4 : SymWord) : (symStack slot4).Full 6 := Tree.full_ofFn 6 _
-private theorem symArena_full : symArena.Full 9 := Tree.full_ofFn 9 _
+theorem symArena_full : symArena.Full 9 := Tree.full_ofFn 9 _
 
 def StackFrameInv (caller : Reg → UInt32) (data : Bytes) (slot4Val : Option UInt32) : Prop :=
   (∀ slot v, constSlotVal slot = some v → LeanNative.RV32Word.load data (0x2fe90 + UInt32.ofNat (4 * slot)) = v) ∧
@@ -239,13 +239,13 @@ def StackFrameInv (caller : Reg → UInt32) (data : Bytes) (slot4Val : Option UI
 def BaseRegsInv (cpu : State) : Prop :=
   cpu.read 2 = 0x2fe90 ∧ cpu.read 20 = 0x40000 ∧ cpu.read 22 = 0x40000 ∧ cpu.read 23 = 0xcccccccd
 
-private def mkSav (caller : Reg → UInt32) (m : Machine) : Nat → UInt32 := fun id =>
+def mkSav (caller : Reg → UInt32) (m : Machine) : Nat → UInt32 := fun id =>
   if h : id < 32 then caller ⟨id, h⟩
   else if id < 160 then LeanNative.RV32Word.load m.data (0x2fe90 + UInt32.ofNat (4 * (id - 100)))
   else if h2 : id - 200 < 32 then m.cpu.read ⟨id - 200, h2⟩
   else 0
 
-private theorem mk_sym_matches {slot4Val : Option UInt32} (caller : Reg → UInt32) (m : Machine) (s : Buf)
+theorem mk_sym_matches {slot4Val : Option UInt32} (caller : Reg → UInt32) (m : Machine) (s : Buf)
     (harena : ArenaMatchesBuf m.data s) (hsf : StackFrameInv caller m.data slot4Val)
     (regFn : Nat → SymWord)
     (hregs : ∀ r : Reg, m.cpu.read r = (if r = 0 then SymWord.const 0 else (Tree.ofFn 5 regFn).get 5 r.val).eval (bufEnv s) (mkSav caller m))

@@ -59,7 +59,7 @@ def CalleeSavedRestored (caller final : Reg → UInt32) : Prop :=
   final 22 = caller 22 ∧ final 23 = caller 23 ∧ final 24 = caller 24 ∧ final 25 = caller 25 ∧
   final 26 = caller 26 ∧ final 27 = caller 27
 
-private theorem prologueRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+theorem prologueRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
     (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} {data : Bytes} {s : Buf}
     (hsp : caller 2 = 0x2ff80) (ha0 : caller 10 = 0x40000) (har : ArenaMatchesBuf data s) :
     ∃ m1, mappedRun fetch rom permuteLayout.writable permuteLayout.writable 66 ⟨⟨0x1003a, caller⟩, data⟩ = some m1 ∧
@@ -122,7 +122,7 @@ private theorem prologueRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a pe
     rw [hme, ha, symArena, Tree.get_ofFn 9 _ p (by omega), ite_eq_left hp,
         symByte_var_eval_buf s p (by unfold arena; omega)]
 
-private theorem roundsLoopRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+theorem roundsLoopRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
     (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} :
     ∀ (n : Nat), n ≤ 24 → ∀ (m : Machine) (s : Buf),
       m.cpu.pc = (if n = 0 then 0x10e9a else 0x10120) →
@@ -156,7 +156,7 @@ private theorem roundsLoopRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a 
     refine ⟨m2, ?_, hpc2, hbr2, hsf2, by rw [hstep_eq]; exact har2⟩
     rw [roundsStepsFrom, mapped_append hr1]; exact hr2
 
-private theorem epilogueRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+theorem epilogueRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
     (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} {m : Machine} {s : Buf}
     (hpc : m.cpu.pc = 0x10e9a) (hbr : BaseRegsInv m.cpu)
     (hsf : StackFrameInv caller m.data none) (har : ArenaMatchesBuf m.data s) :

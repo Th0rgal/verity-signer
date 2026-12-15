@@ -16,7 +16,7 @@ def trpStepsFrom : Nat → Nat
 
 theorem trpStepsFrom_25 : trpStepsFrom 25 = 17903 := by decide
 
-private theorem mkSav_reg (caller : Reg → UInt32) (m : Machine) (s : Buf) (r : Reg) :
+theorem mkSav_reg (caller : Reg → UInt32) (m : Machine) (s : Buf) (r : Reg) :
     (SymWord.saved (200 + r.val)).eval (bufEnv s) (mkSav caller m) = m.cpu.read r := by
   unfold SymWord.eval mkSav
   have h1 : ¬(200 + r.val < 32) := by omega
@@ -25,7 +25,7 @@ private theorem mkSav_reg (caller : Reg → UInt32) (m : Machine) (s : Buf) (r :
   simp only [h1, h2, h3, dite_false, ite_false, dite_true]
   exact congrArg m.cpu.read (Fin.ext (show 200 + r.val - 200 = r.val by omega))
 
-private theorem trpInitRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+theorem trpInitRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
     (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} {m : Machine} {s : Buf}
     {r : Nat} (hr : r < 24) (hpc : m.cpu.pc = 0x10120) (hr15 : m.cpu.read 15 = UInt32.ofNat r)
     (hbr : BaseRegsInv m.cpu) (hsf : StackFrameInv caller m.data none) (har : ArenaMatchesBuf m.data s) :
@@ -99,7 +99,7 @@ private theorem trpInitRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a per
     rw [hme, ha, trpInitState, symArena, Tree.get_ofFn 9 _ p (by omega),
         ite_eq_left hp, symByte_var_eval_buf s p (by unfold arena; omega)]
 
-private theorem trpLaneRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+theorem trpLaneRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
     (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} {m : Machine} {s : Buf}
     {r : UInt32} {i : Nat} (hi : i < 25) (hpc : m.cpu.pc = 0x1012c) (hregs : TrpRegsInv i m.cpu)
     (hsf : StackFrameInv caller m.data (some r)) (har : ArenaMatchesBuf m.data s) :
@@ -175,7 +175,7 @@ private theorem trpLaneRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a per
     · rw [ite_eq_right hwin] at ha ⊢
       rw [of_decide_eq_true ha, trpEntryState, symArena, Tree.get_ofFn 9 _ p (by omega), ite_eq_left hp, symByte_var_eval_buf s p (by unfold arena; omega)]
 
-private theorem trpLoopRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+theorem trpLoopRun {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
     (hrom : Loaded rom 0x1a59c permuteRomBytes) {caller : Reg → UInt32} {r : UInt32} :
     ∀ (n : Nat), n ≤ 25 → ∀ (m : Machine) (s : Buf),
       m.cpu.pc = (if n = 0 then 0x10c0a else 0x1012c) →

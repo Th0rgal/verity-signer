@@ -66,14 +66,14 @@ theorem backedWitness (data : RV32Memory.Bytes) :
     exact ⟨(off loc bound).2, by rw [loadMapped, hit]; rfl⟩
   · intro loc high; simp [loadMapped, mapped, high]
 
-private theorem chainRuns {fetch : Fetch} {readable writable : Writable} {first second : Nat}
+theorem chainRuns {fetch : Fetch} {readable writable : Writable} {first second : Nat}
     {start mid final : Machine}
     (head : RV32Permissions.run fetch readable writable first start = some mid)
     (tail : RV32Permissions.run fetch readable writable second mid = some final) :
     RV32Permissions.run fetch readable writable (first + second) start = some final :=
   (RV32Permissions.run_append head second).trans tail
 
-private theorem wipeRun {fetch : Fetch} (loaded : Loaded fetch 0x1954c fillLoopBytes)
+theorem wipeRun {fetch : Fetch} (loaded : Loaded fetch 0x1954c fillLoopBytes)
     (ready : Reg → UInt32) (saved : RV32Memory.Bytes) (readable writable : Writable)
     (base : ready 13 = 0x40000) (size : ready 12 = 65536) (zero : ready 11 = 0)
     (resume : ready 1 &&& 0xfffffffe = 0x156ec)

@@ -2,31 +2,31 @@ theorem checkedEntry_sail {fetch : Fetch} (sub : SubFetch sailMainFetch fetch)
     (handlers : Bare.Handlers) (hooks : DataMem.BusHooks)
     (tail : BitVec 32 → SailM LeanRV32D.instruction) (cTail : BitVec 16 → SailM LeanRV32D.instruction)
     (regs : Reg → UInt32) (data : RV32Memory.Bytes) (readable writable : Writable)
-    (bounds : DataBounds readable writable 0x2f000#64 0x41000#64) (pending : UInt32) :
+    (bounds : DataBounds readable writable 0x2f000#64 0x41000#64 0x2f000#64 0x41000#64) (pending : UInt32) :
     let guarded := RV32RoleGuard.after regs 0x40000 0x60000
     if regs 10 = 0x40000 ∧ regs 11 = 0x60000 then
       let out : RV32Leaf.State := ⟨targetPC, RV32ShiftTail.after guarded⟩
-      SignerRetires fetch handlers hooks tail cTail 13
+      SignerCaptureRetires fetch handlers hooks tail cTail 13
         (⟨⟨entryPC, regs⟩, pending⟩, data) (⟨out, targetPC⟩, data)
     else
       let steps := if regs 10 = 0x40000 then 6 else 3
       let failed : RV32Leaf.State := ⟨0x10038, guarded⟩
-      SignerRetires fetch handlers hooks tail cTail steps
+      SignerCaptureRetires fetch handlers hooks tail cTail steps
         (⟨⟨entryPC, regs⟩, pending⟩, data) (⟨failed, 0x10038⟩, data) := by
   have ran := checkedRun sailEntryLoaded regs data readable writable
-  dsimp only at ran ⊢
+  dsimp (config := { zetaDelta := false }) only at ran ⊢
   cases hRoles : decide (regs 10 = 0x40000 ∧ regs 11 = 0x60000) with
   | true =>
     have ok := of_decide_eq_true hRoles
     rw [ite_eq_left ok] at ran ⊢
-    exact closed_refine_run Bare.signerCodeConfig Bare.signerCompressedOn handlers
-      signerDataWindow signerDataWritable hooks tail cTail sailMainClosed sub bounds
+    exact closed_refine_run signerCaptureConfig signerCapture_profile handlers
+      (captureReadCover bounds.readIn) capture_dataRegion bounds.writeIn hooks tail cTail sailMainClosed sub
       (.inl entryInMain) ran pending
   | false =>
     have bad := of_decide_eq_false hRoles
     rw [ite_eq_right bad] at ran ⊢
-    have hstep := closed_refine_run Bare.signerCodeConfig Bare.signerCompressedOn handlers
-      signerDataWindow signerDataWritable hooks tail cTail sailMainClosed sub bounds
+    have hstep := closed_refine_run signerCaptureConfig signerCapture_profile handlers
+      (captureReadCover bounds.readIn) capture_dataRegion bounds.writeIn hooks tail cTail sailMainClosed sub
       (.inl entryInMain) ran.1 pending
     cases h10 : decide (regs 10 = 0x40000) with
     | true => rw [ite_eq_left (of_decide_eq_true h10)] at hstep ⊢; exact hstep
@@ -36,25 +36,25 @@ theorem frameRun_sail {fetch : Fetch} (sub : SubFetch sailMainFetch fetch)
     (handlers : Bare.Handlers) (hooks : DataMem.BusHooks)
     (tail : BitVec 32 → SailM LeanRV32D.instruction) (cTail : BitVec 16 → SailM LeanRV32D.instruction)
     (regs : Reg → UInt32) (data : RV32Memory.Bytes) (readable writable : Writable)
-    (bounds : DataBounds readable writable 0x2f000#64 0x41000#64)
+    (bounds : DataBounds readable writable 0x2f000#64 0x41000#64 0x2f000#64 0x41000#64)
     (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
     (room : 128 ≤ (regs 2).toNat) (aligned : (regs 2).toNat % 16 = 0)
     (access : Permits writable (regs 2 - 128) slots) (pending : UInt32) :
     let updated := frameRegs regs
     let saved := slots.foldl (save updated) data
-    SignerRetires fetch handlers hooks tail cTail 27
+    SignerCaptureRetires fetch handlers hooks tail cTail 27
       (⟨⟨entryPC, regs⟩, pending⟩, data) (⟨⟨0x156aa, updated⟩, 0x156aa⟩, saved) ∧
     (∀ slot ∈ slots, RV32Word.load saved (updated 2 + slot.offset) = regs slot.src) := by
   have fr := frameRun sailEntryLoaded sailPrologueLoaded regs data readable writable roles room aligned access
-  exact ⟨closed_refine_run Bare.signerCodeConfig Bare.signerCompressedOn handlers
-    signerDataWindow signerDataWritable hooks tail cTail sailMainClosed sub bounds
+  exact ⟨closed_refine_run signerCaptureConfig signerCapture_profile handlers
+    (captureReadCover bounds.readIn) capture_dataRegion bounds.writeIn hooks tail cTail sailMainClosed sub
     (.inl entryInMain) fr.1 pending, fr.2.2.2.2⟩
 
 theorem captureRun_sail {fetch : Fetch} (sub : SubFetch sailMainFetch fetch)
     (handlers : Bare.Handlers) (hooks : DataMem.BusHooks)
     (tail : BitVec 32 → SailM LeanRV32D.instruction) (cTail : BitVec 16 → SailM LeanRV32D.instruction)
     (regs : Reg → UInt32) (data : RV32Memory.Bytes) (readable writable : Writable)
-    (bounds : DataBounds readable writable 0x2f000#64 0x41000#64)
+    (bounds : DataBounds readable writable 0x2f000#64 0x41000#64 0x2f000#64 0x41000#64)
     (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
     (room : 128 ≤ (regs 2).toNat) (aligned : (regs 2).toNat % 16 = 0)
     (access : Permits writable (regs 2 - 128) slots) (below : (regs 2).toNat ≤ 0x40000)
@@ -64,7 +64,7 @@ theorem captureRun_sail {fetch : Fetch} (sub : SubFetch sailMainFetch fetch)
     (allowed : enters request (regs 12) (regs 13) (regs 14, regs 15) (regs 16, regs 17) = true)
     (pending : UInt32) :
     ∃ steps result final,
-      SignerRetires fetch handlers hooks tail cTail steps
+      SignerCaptureRetires fetch handlers hooks tail cTail steps
         (⟨⟨entryPC, regs⟩, pending⟩, data)
         (⟨⟨0x157d8, result⟩, if steps = 0 then pending else 0x157d8⟩, final) ∧
       Represents final 0x60000 (Fast.capturePublic request scratch).data ∧
@@ -74,8 +74,8 @@ theorem captureRun_sail {fetch : Fetch} (sub : SubFetch sailMainFetch fetch)
       sailLoopLoaded sailUpdateLoaded sailGatherInitLoaded sailGatherCopyLoaded sailGatherSelectLoaded
       regs data readable writable roles room aligned access below request scratch input reads writes allowed
   exact ⟨steps, result, final,
-    closed_refine_run Bare.signerCodeConfig Bare.signerCompressedOn handlers
-      signerDataWindow signerDataWritable hooks tail cTail sailMainClosed sub bounds
+    closed_refine_run signerCaptureConfig signerCapture_profile handlers
+      (captureReadCover bounds.readIn) capture_dataRegion bounds.writeIn hooks tail cTail sailMainClosed sub
       (.inl entryInMain) ran pending, snap, orig⟩
 
 theorem refusalRun_sail {fetch : Fetch} (sub : SubFetch sailMainFetch fetch)
@@ -83,7 +83,7 @@ theorem refusalRun_sail {fetch : Fetch} (sub : SubFetch sailMainFetch fetch)
     (handlers : Bare.Handlers) (hooks : DataMem.BusHooks)
     (tail : BitVec 32 → SailM LeanRV32D.instruction) (cTail : BitVec 16 → SailM LeanRV32D.instruction)
     (regs : Reg → UInt32) (data : RV32Memory.Bytes) (readable writable : Writable)
-    (bounds : DataBounds readable writable 0x2f000#64 0x41000#64)
+    (bounds : DataBounds readable writable 0x2f000#64 0x32000#64 0x2f000#64 0x31000#64)
     (roles : regs 10 = 0x40000 ∧ regs 11 = 0x60000)
     (room : 128 ≤ (regs 2).toNat) (aligned : (regs 2).toNat % 16 = 0)
     (access : Permits writable (regs 2 - 128) slots) (below : (regs 2).toNat ≤ 0x40000)
@@ -96,7 +96,7 @@ theorem refusalRun_sail {fetch : Fetch} (sub : SubFetch sailMainFetch fetch)
     (pending : UInt32) :
     let output := Fast.completeCheckedF request scratch (regs 12) (regs 13) (regs 14) (regs 15) (regs 16) (regs 17)
     ∃ steps result final,
-      SignerRetires fetch handlers hooks tail cTail steps
+      SignerSealedRetires fetch handlers hooks tail cTail steps
         (⟨⟨entryPC, regs⟩, pending⟩, data)
         (⟨⟨regs 1 &&& 0xfffffffe, result⟩, regs 1 &&& 0xfffffffe⟩, final) ∧
       result 10 = 0x40000 ∧ result 2 = regs 2 ∧
@@ -128,7 +128,7 @@ theorem refusalRun_sail {fetch : Fetch} (sub : SubFetch sailMainFetch fetch)
   have intact (slot : Slot) (mem : slot ∈ slots) : RV32Word.load final (marked 2 + slot.offset) = regs slot.src := by
     rw [sp, ← frame.2.2.2.2 slot mem]
     have all : slots.all (fun item => decide (item.offset.toNat + 4 ≤ 128)) = true := by decide +kernel
-    have bound : slot.offset.toNat + 4 ≤ 128 := of_decide_eq_true (all_mem all slot mem)
+    have bound : slot.offset.toNat + 4 ≤ 128 := of_decide_eq_true (SignerSail.all_mem all slot mem)
     have top := frame.2.1
     have byte (delta : UInt32) (small : delta.toNat < 4) :
         final (frameRegs regs 2 + slot.offset + delta) = saved (frameRegs regs 2 + slot.offset + delta) := by
@@ -138,8 +138,8 @@ theorem refusalRun_sail {fetch : Fetch} (sub : SubFetch sailMainFetch fetch)
   let result := RV32CompressedRestore.restored marked final 128 slots
   have restored := RV32CompressedRestore.readback validRestore marked regs final intact
   have link : result 1 = regs 1 := (restored 1).trans rfl
-  have hPreRet := closed_refine_run Bare.signerCodeConfig Bare.signerCompressedOn handlers
-    signerDataWindow signerDataWritable hooks tail cTail sailMainClosed sub bounds
+  have hPreRet := closed_refine_run signerSealedConfig signerSealed_profile handlers
+    (sealedReadCover bounds.readIn) sealed_rwRegion bounds.writeIn hooks tail cTail sailMainClosed sub
     (.inl entryInMain) prefixRun pending
   rw [ite_eq_right (Nat.succ_ne_zero _)] at hPreRet
   have hImgLoaded : Loaded (RV32Scalar.image 0x156fe restoreBytes) 0x156fe restoreBytes :=
@@ -168,9 +168,9 @@ theorem refusalRun_sail {fetch : Fetch} (sub : SubFetch sailMainFetch fetch)
       have heq := (RV32Permissions.run_loaded restore h1).1
       cases Option.some.inj (heq.symm.trans hmid)
       rw [hpc]
-      exact (checkAt_sound (all_mem sailRestoreCovered k (List.mem_range.mpr lt))).mono hRestSub
-  have hRestRet := refine_run Bare.signerCodeConfig Bare.signerCompressedOn handlers
-    signerDataWindow signerDataWritable hooks tail cTail bounds hRestFetch hRestCov 0x156fe
+      exact (checkAt_sound (SignerSail.all_mem sailRestoreCovered k (List.mem_range.mpr lt))).mono hRestSub
+  have hRestRet := refine_run signerSealedConfig signerSealed_profile handlers
+    (sealedReadCover bounds.readIn) sealed_rwRegion bounds.writeIn hooks tail cTail hRestFetch hRestCov 0x156fe
   have hFull := hPreRet.append hRestRet
   have bytes (pos : Nat) (inside : pos < 65536) : final (addr 0x40000 pos) = if pos = 646 then 1 else 0 := by
     change (if addr 0x40000 pos = 0x40000 + 646 then 1 else wiped (addr 0x40000 pos)) = _
@@ -201,7 +201,7 @@ theorem permuteCallRun_sail {fetch : Fetch} (sub : SubFetch sailMainFetch fetch)
     (allowed : enters request (regs 12) (regs 13) (regs 14, regs 15) (regs 16, regs 17) = true)
     (pending : UInt32) :
     ∃ steps result post,
-      SignerRetires fetch handlers hooks tail cTail steps
+      SignerCaptureRetires fetch handlers hooks tail cTail steps
         (⟨⟨entryPC, regs⟩, pending⟩, data)
         (⟨⟨0x1003a, result⟩, if steps = 0 then pending else 0x1003a⟩, post) ∧
       result 1 = 0x15dd0 ∧ result 2 = 0x2ff80 ∧ result 10 = 0x40000 ∧ result 18 = 0x40000 ∧
@@ -214,9 +214,9 @@ theorem permuteCallRun_sail {fetch : Fetch} (sub : SubFetch sailMainFetch fetch)
       sailContextLoaded sailStagingLoaded sailPayloadLoaded sailClearCallLoaded sailFillGuardLoaded
       sailFillLoopLoaded sailAbsorbLoaded regs data roles stack request scratch input allowed
   exact ⟨steps, result, post,
-    closed_refine_run Bare.signerCodeConfig Bare.signerCompressedOn handlers
-      signerDataWindow signerDataWritable hooks tail cTail sailMainClosed sub permuteDataBounds
-      (.inl entryInMain) ran pending, ra, sp, a0, s2, rate, cap0, snap⟩
+    closed_refine_run signerCaptureConfig signerCapture_profile handlers
+      (captureReadCover permuteDataBounds.readIn) capture_dataRegion permuteDataBounds.writeIn hooks tail cTail
+      sailMainClosed sub (.inl entryInMain) ran pending, ra, sp, a0, s2, rate, cap0, snap⟩
 
 theorem squeezeRun_sail {fetch : Fetch} (sub : SubFetch sailMainFetch fetch)
     (handlers : Bare.Handlers) (hooks : DataMem.BusHooks)
@@ -231,7 +231,7 @@ theorem squeezeRun_sail {fetch : Fetch} (sub : SubFetch sailMainFetch fetch)
        Spec.Fast.bytesAt request 500 36 ++ [1, 0, 0, 0, 0, 0, 0, 128]))
     (pending : UInt32) :
     ∃ final : RV32Memory.Machine,
-      SignerRetires fetch handlers hooks tail cTail 902
+      SignerSealedRetires fetch handlers hooks tail cTail 902
         (⟨⟨squeezePC, regs⟩, pending⟩, data) (⟨final.cpu, final.cpu.pc⟩, final.data) ∧
       final.cpu.pc = 0x15ef0 ∧ final.cpu.regs 2 = 0x2ff80 ∧
       (List.range 18).map (fun j => final.data (addr 0x40000 (700 + j))) =
@@ -242,9 +242,9 @@ theorem squeezeRun_sail {fetch : Fetch} (sub : SubFetch sailMainFetch fetch)
     squeezeRandomizerRun sailSqueezeLoaded regs data a0Ok s2Ok spOk request permuted permutedRep
       snapshot snapRep statusZero keccakOk
   exact ⟨final,
-    closed_refine_run Bare.signerCodeConfig Bare.signerCompressedOn handlers
-      signerDataWindow signerDataWritable hooks tail cTail sailMainClosed sub squeezeDataBounds
-      (.inl squeezeInMain) ran pending, pcEnd, spEnd, digest, snap, st0⟩
+    closed_refine_run signerSealedConfig signerSealed_profile handlers
+      (sealedReadCover squeezeDataBounds.readIn) sealed_rwRegion squeezeDataBounds.writeIn hooks tail cTail
+      sailMainClosed sub (.inl squeezeInMain) ran pending, pcEnd, spEnd, digest, snap, st0⟩
 
 theorem rejectMutatedSailCode :
     checkSlice 0x5fff#32 (RV32Scalar.image entryPC (entryBytes.modify 0 (· ^^^ 0xff))) entryPC
@@ -265,13 +265,12 @@ theorem rejectOutOfRangeSignerPC (code : Fetch) :
 theorem rejectReadOnlySnapshotStore (addr : BitVec 34) (w : Nat) (ok : w = 1 ∨ w = 4)
     (inLo : 0x60000 ≤ addr.toNat) (inHi : addr.toNat + w ≤ 0x61000)
     (st : RV32Sail.Machine × RV32Memory.Bytes) :
-    DataMem.WriteFault ⟨[DataMem.roSnapshotWindow], Vector.replicate 64 0x99#8, Vector.replicate 64 0x181ff#32⟩
-      addr w (.E_SAMO_Access_Fault ()) st :=
-  DataMem.store_denied_readonly_snapshot addr w ok inLo inHi st
+    DataMem.WriteFault (Bare.toSysConfig signerSealedConfig) addr w (.E_SAMO_Access_Fault ()) st :=
+  store_denied_snapshot_on_sealed addr w ok inLo inHi st
 
 theorem rejectRxCodeStore (addr : BitVec 34) (w : Nat) (ok : w = 1 ∨ w = 4)
     (inLo : 0x10000 ≤ addr.toNat) (inHi : addr.toNat + w ≤ 0x20000)
     (st : RV32Sail.Machine × RV32Memory.Bytes) :
-    DataMem.WriteFault ⟨[DataMem.rxCodeWindow], Vector.replicate 64 0x9d#8, Vector.replicate 64 0x5fff#32⟩
-      addr w (.E_SAMO_Access_Fault ()) st :=
-  DataMem.store_denied_rx_code addr w ok inLo inHi st
+    DataMem.WriteFault (Bare.toSysConfig signerSealedConfig) addr w (.E_SAMO_Access_Fault ()) st ∧
+    DataMem.WriteFault (Bare.toSysConfig signerCaptureConfig) addr w (.E_SAMO_Access_Fault ()) st :=
+  ⟨store_denied_rx_on_sealed addr w ok inLo inHi st, store_denied_rx_on_capture addr w ok inLo inHi st⟩

@@ -1,0 +1,320 @@
+open LeanKey.CheckedPermute
+
+theorem sailPermuteCovered :
+    sailPermutePCs.all (checkAt 0x5fff#32 permuteCodeFetch) = true := by
+  decide +kernel
+
+private theorem sailPermutePCsInRange :
+    sailPermutePCs.all (fun p => decide ((p - 0x1003a).toNat < 3718 ∧ (p - 0x1003a).toNat % 2 = 0)) = true := by
+  decide +kernel
+
+def permuteOkTree : RV32Anf.Tree Bool :=
+  sailPermutePCs.foldl (fun t pc => t.set 11 ((pc - 0x1003a).toNat / 2) true)
+    (RV32Anf.Tree.ofFn 11 fun _ => false)
+
+def okPermutePC (pc : UInt32) : Bool :=
+  let off := (pc - 0x1003a).toNat
+  decide (off < 3718 ∧ off % 2 = 0) && permuteOkTree.get 11 (off / 2)
+
+private theorem foldl_set_ok (pcs : List UInt32) (t : RV32Anf.Tree Bool) (hf : t.Full 11)
+    (ht : ∀ k, k < 2048 → t.get 11 k = true → 0x1003a + UInt32.ofNat (2 * k) ∈ sailPermutePCs)
+    (hp : ∀ p ∈ pcs, p ∈ sailPermutePCs ∧ (p - 0x1003a).toNat < 3718 ∧ (p - 0x1003a).toNat % 2 = 0) :
+    let res := pcs.foldl (fun acc pc => acc.set 11 ((pc - 0x1003a).toNat / 2) true) t
+    res.Full 11 ∧ ∀ k, k < 2048 → res.get 11 k = true → 0x1003a + UInt32.ofNat (2 * k) ∈ sailPermutePCs := by
+  induction pcs generalizing t with
+  | nil => exact ⟨hf, ht⟩
+  | cons p rest ih =>
+    have ⟨hmem, hlt, hev⟩ := hp p (.head _)
+    apply ih (t.set 11 ((p - 0x1003a).toNat / 2) true) (RV32Anf.Tree.full_set hf _ true) ?_
+      (fun q hq => hp q (.tail _ hq))
+    intro k hk hget
+    rw [RV32Anf.Tree.get_set hf _ k true (by omega) hk] at hget
+    by_cases heq : k = (p - 0x1003a).toNat / 2
+    · have h2k : 2 * k = (p - 0x1003a).toNat := by omega
+      have hpc : (0x1003a : UInt32) + UInt32.ofNat (2 * k) = p := by
+        rw [h2k, UInt32.ofNat_toNat, UInt32.add_comm, UInt32.sub_add_cancel]
+      rwa [hpc]
+    · simp only [heq, ite_false] at hget; exact ht k hk hget
+
+private theorem okPermutePC_covered {fetch : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes) :
+    ∀ pc, okPermutePC pc = true → CoveredAt 0x5fff#32 fetch pc := by
+  intro pc hok
+  simp only [okPermutePC, Bool.and_eq_true, decide_eq_true_eq] at hok
+  obtain ⟨⟨hlt, hev⟩, hget⟩ := hok
+  have htree := foldl_set_ok sailPermutePCs (RV32Anf.Tree.ofFn 11 fun _ => false)
+    (RV32Anf.Tree.full_ofFn 11 _)
+    (fun k hk h => by rw [RV32Anf.Tree.get_ofFn 11 _ k hk] at h; cases h)
+    (fun p hp => let ⟨a, b⟩ := of_decide_eq_true (SignerSail.all_mem sailPermutePCsInRange p hp); ⟨hp, a, b⟩)
+  have hmem := htree.2 ((pc - 0x1003a).toNat / 2) (by omega) hget
+  have h2k : 2 * ((pc - 0x1003a).toNat / 2) = (pc - 0x1003a).toNat := by omega
+  have hpc : (0x1003a : UInt32) + UInt32.ofNat (2 * ((pc - 0x1003a).toNat / 2)) = pc := by
+    rw [h2k, UInt32.ofNat_toNat, UInt32.add_comm, UInt32.sub_add_cancel]
+  rw [hpc] at hmem
+  exact (checkAt_sound (SignerSail.all_mem sailPermuteCovered pc hmem)).mono
+    (RV32Anf.fetchTree_extends_of_loaded hcode 12)
+
+theorem scanProloguePCs :
+    scanPCsIn permuteLayout permuteCodeFetch permuteRomFetch okPermutePC 66 prologueEntryState = true := by
+  decide +kernel
+
+theorem scanTrpInitPCs :
+    (List.range 24).all (fun r =>
+      scanPCsIn permuteLayout permuteCodeFetch permuteRomFetch okPermutePC 6 (trpInitState r)) = true := by
+  decide +kernel
+
+theorem scanTrpPCs0 :
+    (List.range 5).all (fun k =>
+      scanPCsIn permuteLayout permuteCodeFetch permuteRomFetch okPermutePC (trpSteps k) (trpEntryState k)) = true := by
+  decide +kernel
+
+theorem scanTrpPCs1 :
+    (List.range 5).all (fun k =>
+      scanPCsIn permuteLayout permuteCodeFetch permuteRomFetch okPermutePC (trpSteps (5 + k)) (trpEntryState (5 + k))) = true := by
+  decide +kernel
+
+theorem scanTrpPCs2 :
+    (List.range 5).all (fun k =>
+      scanPCsIn permuteLayout permuteCodeFetch permuteRomFetch okPermutePC (trpSteps (10 + k)) (trpEntryState (10 + k))) = true := by
+  decide +kernel
+
+theorem scanTrpPCs3 :
+    (List.range 5).all (fun k =>
+      scanPCsIn permuteLayout permuteCodeFetch permuteRomFetch okPermutePC (trpSteps (15 + k)) (trpEntryState (15 + k))) = true := by
+  decide +kernel
+
+theorem scanTrpPCs4 :
+    (List.range 5).all (fun k =>
+      scanPCsIn permuteLayout permuteCodeFetch permuteRomFetch okPermutePC (trpSteps (20 + k)) (trpEntryState (20 + k))) = true := by
+  decide +kernel
+
+theorem scanChiInitPCs :
+    scanPCsIn permuteLayout permuteCodeFetch permuteRomFetch okPermutePC 6 chiInitState = true := by
+  decide +kernel
+
+theorem scanChiPCs :
+    (List.range 25).all (fun i =>
+      scanPCsIn permuteLayout permuteCodeFetch permuteRomFetch okPermutePC 106 (chiEntryState i)) = true := by
+  decide +kernel
+
+theorem scanIotaPCs :
+    (List.range 24).all (fun r =>
+      scanPCsIn permuteLayout permuteCodeFetch permuteRomFetch okPermutePC (iotaSteps r) (iotaEntryState r)) = true := by
+  decide +kernel
+
+theorem scanEpiloguePCs :
+    scanPCsIn permuteLayout permuteCodeFetch permuteRomFetch okPermutePC 16 epilogueEntryState = true := by
+  decide +kernel
+
+private theorem epilogueExitOk : okPermutePC 0x10ebe = true := by decide +kernel
+
+private theorem scanTrpPCs (i : Nat) (hi : i < 25) :
+    scanPCsIn permuteLayout permuteCodeFetch permuteRomFetch okPermutePC (trpSteps i) (trpEntryState i) = true := by
+  have hall (off : Nat) (h : (List.range 5).all (fun k =>
+      scanPCsIn permuteLayout permuteCodeFetch permuteRomFetch okPermutePC (trpSteps (off + k)) (trpEntryState (off + k))) = true)
+      (k : Nat) (hk : k < 5) := SignerSail.all_mem h k (List.mem_range.mpr hk)
+  by_cases c0 : i < 5
+  · simpa only [Nat.zero_add] using hall 0 scanTrpPCs0 i c0
+  · by_cases c1 : i < 10
+    · simpa only [show 5 + (i - 5) = i by omega] using hall 5 scanTrpPCs1 (i - 5) (by omega)
+    · by_cases c2 : i < 15
+      · simpa only [show 10 + (i - 10) = i by omega] using hall 10 scanTrpPCs2 (i - 10) (by omega)
+      · by_cases c3 : i < 20
+        · simpa only [show 15 + (i - 15) = i by omega] using hall 15 scanTrpPCs3 (i - 15) (by omega)
+        · simpa only [show 20 + (i - 20) = i by omega] using hall 20 scanTrpPCs4 (i - 20) (by omega)
+
+private theorem inRange_bounds {base a : UInt32} {len : Nat}
+    (hfit : base.toNat + len < 4294967296) (h : RV32Anf.inRange base len a = true) :
+    base.toNat ≤ a.toNat ∧ a.toNat < base.toNat + len := by
+  have hlt := of_decide_eq_true h
+  cases Nat.decLe base.toNat a.toNat with
+  | isTrue hge =>
+    rw [UInt32.toNat_sub_of_le a base (UInt32.le_iff_toNat_le.mpr hge)] at hlt
+    exact ⟨hge, by omega⟩
+  | isFalse hge =>
+    have ha := a.toNat_lt
+    have hlt2 := Nat.lt_of_not_le hge
+    rw [UInt32.toNat_sub] at hlt
+    change (4294967296 - base.toNat + a.toNat) % 4294967296 < len at hlt
+    rw [Nat.mod_eq_of_lt (by omega)] at hlt
+    exact False.elim (Nat.not_le_of_lt hfit (by omega))
+
+private theorem permuteLayout_in_sealed {a : UInt32} (h : permuteLayout.writable a = true) :
+    0x2f000 ≤ a.toNat ∧ a.toNat < 0x60000 := by
+  rcases Bool.or_eq_true_iff.mp h with hs | ha
+  · have ⟨lo, hi⟩ := inRange_bounds (show (0x2fe90 : UInt32).toNat + 240 < 4294967296 by decide) hs
+    exact ⟨Nat.le_trans (by decide : 0x2f000 ≤ (0x2fe90 : UInt32).toNat) lo,
+      Nat.lt_trans hi (by decide : (0x2fe90 : UInt32).toNat + 240 < 0x60000)⟩
+  · have ⟨lo, hi⟩ := inRange_bounds (show (0x40000 : UInt32).toNat + 400 < 4294967296 by decide) ha
+    exact ⟨Nat.le_trans (by decide : 0x2f000 ≤ (0x40000 : UInt32).toNat) lo,
+      Nat.lt_trans hi (by decide : (0x40000 : UInt32).toNat + 400 < 0x60000)⟩
+
+private theorem permuteRomBounds :
+    RomBounds (RV32Scalar.image 0x1a59c permuteRomBytes) permuteLayout.writable 0x10000#64 0x10000#64 := by
+  refine ⟨fun p hsome => ?_⟩
+  have hlt : (p - 0x1a59c).toNat < 180 := by
+    cases Nat.decLt (p - 0x1a59c).toNat 180 with
+    | isTrue h => exact h
+    | isFalse h =>
+      exfalso; apply hsome; simp only [RV32Scalar.image]
+      exact List.getElem?_eq_none (by rw [permuteRomBytes_length]; exact Nat.le_of_not_lt h)
+  have hge : 0x1a59c ≤ p.toNat := by
+    cases Nat.decLt p.toNat 0x1a59c with
+    | isFalse h => exact Nat.le_of_not_lt h
+    | isTrue h =>
+      rw [UInt32.toNat_sub] at hlt
+      change (4294967296 - 0x1a59c + p.toNat) % 4294967296 < 180 at hlt
+      rw [Nat.mod_eq_of_lt (by omega)] at hlt
+      exact False.elim (Nat.not_le_of_lt hlt (by omega))
+  rw [UInt32.toNat_sub_of_le p 0x1a59c (UInt32.le_iff_toNat_le.mpr hge)] at hlt
+  have hhi : p.toNat < 0x1a650 := by
+    have : p.toNat - 0x1a59c < 180 := hlt
+    omega
+  have hnw : permuteLayout.writable p = false := by
+    cases hw : permuteLayout.writable p with
+    | false => rfl
+    | true => exact False.elim (Nat.not_le_of_lt hhi (Nat.le_trans (by decide : 0x1a650 ≤ 0x2f000) (permuteLayout_in_sealed hw).1))
+  exact ⟨hnw, by change 0x10000 ≤ p.toNat; omega, by change p.toNat + 1 ≤ 0x20000; omega⟩
+
+private theorem permuteRomProt :
+    ∀ a, RV32Scalar.image 0x1a59c permuteRomBytes a ≠ none → permuteLayout.writable a = false :=
+  fun a h => (permuteRomBounds.roProtect a h).1
+
+private theorem covered_append {fetch rom : Fetch} {r w : Writable} {n1 n2 : Nat} {m0 m1 : RV32Memory.Machine}
+    (h1 : RV32Permissions.mappedRun fetch rom r w n1 m0 = some m1)
+    (c1 : ∀ k, k < n1 → ∀ mid, RV32Permissions.mappedRun fetch rom r w k m0 = some mid → CoveredAt 0x5fff#32 fetch mid.cpu.pc)
+    (c2 : ∀ k, k < n2 → ∀ mid, RV32Permissions.mappedRun fetch rom r w k m1 = some mid → CoveredAt 0x5fff#32 fetch mid.cpu.pc) :
+    ∀ k, k < n1 + n2 → ∀ mid, RV32Permissions.mappedRun fetch rom r w k m0 = some mid → CoveredAt 0x5fff#32 fetch mid.cpu.pc := by
+  intro k hk mid hrun
+  by_cases hlt : k < n1
+  · exact c1 k hlt mid hrun
+  · have hsub : k = n1 + (k - n1) := by omega
+    rw [hsub, RV32Permissions.mapped_append h1] at hrun
+    exact c2 (k - n1) (by omega) mid hrun
+
+private theorem scan_cov {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+    (hrom : Loaded rom 0x1a59c permuteRomBytes) {env : Nat → Bool} {sav : Nat → UInt32}
+    {s : RV32Anf.SymState} {m : RV32Memory.Machine} {steps : Nat}
+    (hromProt : ∀ a, rom a ≠ none → permuteLayout.writable a = false)
+    (hm : s.Matches permuteLayout env sav m)
+    (hscan : scanPCsIn permuteLayout permuteCodeFetch permuteRomFetch okPermutePC steps s = true) :
+    ∀ k, k < steps → ∀ mid, RV32Permissions.mappedRun fetch rom permuteLayout.writable permuteLayout.writable k m = some mid →
+      CoveredAt 0x5fff#32 fetch mid.cpu.pc :=
+  scanPCsIn_covered validPermuteLayout hcode hrom hm (okPermutePC_covered hcode)
+    (fun _ h => h) (fun _ h => h) hromProt hscan
+
+private theorem trpLoop_cov {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+    (hrom : Loaded rom 0x1a59c permuteRomBytes)
+    (hromProt : ∀ a, rom a ≠ none → permuteLayout.writable a = false) {caller : Reg → UInt32} {r : UInt32} :
+    ∀ (n : Nat), n ≤ 25 → ∀ (m : RV32Memory.Machine) (s : Fast.Buf),
+      m.cpu.pc = (if n = 0 then 0x10c0a else 0x1012c) →
+      (if n = 0 then BaseRegsInv m.cpu else TrpRegsInv (25 - n) m.cpu) →
+      StackFrameInv caller m.data (some r) → ArenaMatchesBuf m.data s →
+      ∀ k, k < trpStepsFrom n → ∀ mid,
+        RV32Permissions.mappedRun fetch rom permuteLayout.writable permuteLayout.writable k m = some mid →
+        CoveredAt 0x5fff#32 fetch mid.cpu.pc
+  | 0, _, _, _, _, _, _, _ => fun k hk _ _ => absurd hk (Nat.not_lt_zero k)
+  | n + 1, hn, m, s, hpc, hregs, hsf, har => by
+    simp only [Nat.succ_ne_zero, ite_false] at hpc hregs
+    have hi : 25 - (n + 1) < 25 := by omega
+    obtain ⟨m1, hr1, hpc1, hreg1, hsf1, har1⟩ := trpLaneRun hcode hrom hi hpc hregs hsf har
+    have hmat0 : (trpEntryState (25 - (n + 1))).Matches permuteLayout (bufEnv s) (mkSav caller m) m := by
+      have hm := mk_sym_matches caller m s har hsf
+        (fun reg => (match reg with
+          | 2 => .const 0x2fe90 | 7 => .const (UInt32.ofNat (2 * (25 - (n + 1))))
+          | 12 => .const (UInt32.ofNat (4 + (25 - (n + 1)))) | 15 => .const (UInt32.ofNat (1 + (25 - (n + 1))))
+          | 20 => .const 0x40000 | 22 => .const 0x40000 | 23 => .const 0xcccccccd
+          | 28 => .const (UInt32.ofNat (25 - (n + 1))) | 31 => .const (UInt32.ofNat (8 * (25 - (n + 1))))
+          | _ => .saved (200 + reg)))
+        ?_ (.saved 104) (by unfold RV32Anf.SymWord.eval mkSav; simp)
+      · rw [hpc] at hm; exact hm
+      · intro reg; by_cases hz : reg = 0
+        · subst hz; simp [RV32Leaf.State.read, RV32Anf.SymWord.eval]
+        · simp only [hz, ite_false, RV32Anf.Tree.get_ofFn 5 _ reg.val reg.isLt]
+          by_cases h2 : reg.val = 2; · rw [h2]; exact (congrArg m.cpu.read (Fin.ext h2)).trans hregs.1.1
+          by_cases h7 : reg.val = 7; · rw [h7]; exact (congrArg m.cpu.read (Fin.ext h7)).trans hregs.2.1
+          by_cases h12 : reg.val = 12; · rw [h12]; exact (congrArg m.cpu.read (Fin.ext h12)).trans hregs.2.2.1
+          by_cases h15 : reg.val = 15; · rw [h15]; exact (congrArg m.cpu.read (Fin.ext h15)).trans hregs.2.2.2.1
+          by_cases h20 : reg.val = 20; · rw [h20]; exact (congrArg m.cpu.read (Fin.ext h20)).trans hregs.1.2.1
+          by_cases h22 : reg.val = 22; · rw [h22]; exact (congrArg m.cpu.read (Fin.ext h22)).trans hregs.1.2.2.1
+          by_cases h23 : reg.val = 23; · rw [h23]; exact (congrArg m.cpu.read (Fin.ext h23)).trans hregs.1.2.2.2
+          by_cases h28 : reg.val = 28; · rw [h28]; exact (congrArg m.cpu.read (Fin.ext h28)).trans hregs.2.2.2.2.1
+          by_cases h31 : reg.val = 31; · rw [h31]; exact (congrArg m.cpu.read (Fin.ext h31)).trans hregs.2.2.2.2.2
+          have hdef : (match reg.val with
+            | 2 => RV32Anf.SymWord.const 0x2fe90 | 7 => .const (UInt32.ofNat (2 * (25 - (n + 1))))
+            | 12 => .const (UInt32.ofNat (4 + (25 - (n + 1)))) | 15 => .const (UInt32.ofNat (1 + (25 - (n + 1))))
+            | 20 => .const 0x40000 | 22 => .const 0x40000 | 23 => .const 0xcccccccd
+            | 28 => .const (UInt32.ofNat (25 - (n + 1))) | 31 => .const (UInt32.ofNat (8 * (25 - (n + 1))))
+            | _ => .saved (200 + reg.val)) = .saved (200 + reg.val) := by split <;> first | omega | rfl
+          rw [hdef]; exact (mkSav_reg caller m s reg).symm
+    have hpc' : m1.cpu.pc = (if n = 0 then 0x10c0a else 0x1012c) := by
+      by_cases h0 : n = 0
+      · subst h0; simpa only [show ¬(25 - 1 < 24) by omega, ite_false, ite_true] using hpc1
+      · simp only [show 25 - (n + 1) < 24 by omega, ite_true] at hpc1; simpa [h0] using hpc1
+    have hreg' : if n = 0 then BaseRegsInv m1.cpu else TrpRegsInv (25 - n) m1.cpu := by
+      by_cases h0 : n = 0
+      · subst h0; simpa only [show ¬(25 - 1 < 24) by omega, ite_false, ite_true] using hreg1
+      · simp only [show 25 - (n + 1) < 24 by omega, ite_true, show 25 - (n + 1) + 1 = 25 - n by omega] at hreg1; simpa [h0] using hreg1
+    exact covered_append hr1 (scan_cov hcode hrom hromProt hmat0 (scanTrpPCs _ hi))
+      (trpLoop_cov hcode hrom hromProt n (by omega) m1 _ hpc' hreg' hsf1 har1)
+
+private theorem chiLoop_cov {fetch rom : Fetch} (hcode : Loaded fetch 0x1003a permuteCodeBytes)
+    (hrom : Loaded rom 0x1a59c permuteRomBytes)
+    (hromProt : ∀ a, rom a ≠ none → permuteLayout.writable a = false) {caller : Reg → UInt32} {r : UInt32} :
+    ∀ (n : Nat), n ≤ 25 → ∀ (m : RV32Memory.Machine) (s : Fast.Buf),
+      m.cpu.pc = (if n = 0 then 0x10d60 else 0x10c18) →
+      (if n = 0 then BaseRegsInv m.cpu else ChiRegsInv (25 - n) m.cpu) →
+      StackFrameInv caller m.data (some r) → ArenaMatchesBuf m.data s →
+      ∀ k, k < 106 * n → ∀ mid,
+        RV32Permissions.mappedRun fetch rom permuteLayout.writable permuteLayout.writable k m = some mid →
+        CoveredAt 0x5fff#32 fetch mid.cpu.pc
+  | 0, _, _, _, _, _, _, _ => fun k hk _ _ => absurd hk (Nat.not_lt_zero k)
+  | n + 1, hn, m, s, hpc, hregs, hsf, har => by
+    simp only [Nat.succ_ne_zero, ite_false] at hpc hregs
+    have hi : 25 - (n + 1) < 25 := by omega
+    obtain ⟨m1, hr1, hpc1, hreg1, hsf1, har1⟩ := chiLaneRun hcode hrom hi hpc hregs hsf har
+    have hmat0 : (chiEntryState (25 - (n + 1))).Matches permuteLayout (bufEnv s) (mkSav caller m) m := by
+      have hm := mk_sym_matches caller m s har hsf
+        (fun reg => (match reg with
+          | 2 => .const 0x2fe90 | 11 => .const (UInt32.ofNat (25 - (n + 1)))
+          | 12 => .const (0x40003 + UInt32.ofNat (8 * (25 - (n + 1))))
+          | 15 => .const (0x400cf + UInt32.ofNat (8 * (25 - (n + 1))))
+          | 16 => .const (UInt32.ofNat (2 + (25 - (n + 1)))) | 20 => .const 0x40000
+          | 22 => .const 0x40000 | 23 => .const 0xcccccccd
+          | 29 => .const (UInt32.ofNat (1 + (25 - (n + 1)))) | 31 => .const 25
+          | _ => .saved (200 + reg)))
+        ?_ (.saved 104) (by unfold RV32Anf.SymWord.eval mkSav; simp)
+      · rw [hpc] at hm; exact hm
+      · intro reg; by_cases hz : reg = 0
+        · subst hz; simp [RV32Leaf.State.read, RV32Anf.SymWord.eval]
+        · simp only [hz, ite_false, RV32Anf.Tree.get_ofFn 5 _ reg.val reg.isLt]
+          by_cases h2 : reg.val = 2; · rw [h2]; exact (congrArg m.cpu.read (Fin.ext h2)).trans hregs.1.1
+          by_cases h11 : reg.val = 11; · rw [h11]; exact (congrArg m.cpu.read (Fin.ext h11)).trans hregs.2.1
+          by_cases h12 : reg.val = 12; · rw [h12]; exact (congrArg m.cpu.read (Fin.ext h12)).trans hregs.2.2.1
+          by_cases h15 : reg.val = 15; · rw [h15]; exact (congrArg m.cpu.read (Fin.ext h15)).trans hregs.2.2.2.1
+          by_cases h16 : reg.val = 16; · rw [h16]; exact (congrArg m.cpu.read (Fin.ext h16)).trans hregs.2.2.2.2.1
+          by_cases h20 : reg.val = 20; · rw [h20]; exact (congrArg m.cpu.read (Fin.ext h20)).trans hregs.1.2.1
+          by_cases h22 : reg.val = 22; · rw [h22]; exact (congrArg m.cpu.read (Fin.ext h22)).trans hregs.1.2.2.1
+          by_cases h23 : reg.val = 23; · rw [h23]; exact (congrArg m.cpu.read (Fin.ext h23)).trans hregs.1.2.2.2
+          by_cases h29 : reg.val = 29; · rw [h29]; exact (congrArg m.cpu.read (Fin.ext h29)).trans hregs.2.2.2.2.2.1
+          by_cases h31 : reg.val = 31; · rw [h31]; exact (congrArg m.cpu.read (Fin.ext h31)).trans hregs.2.2.2.2.2.2
+          have hdef : (match reg.val with
+            | 2 => RV32Anf.SymWord.const 0x2fe90 | 11 => .const (UInt32.ofNat (25 - (n + 1)))
+            | 12 => .const (0x40003 + UInt32.ofNat (8 * (25 - (n + 1))))
+            | 15 => .const (0x400cf + UInt32.ofNat (8 * (25 - (n + 1))))
+            | 16 => .const (UInt32.ofNat (2 + (25 - (n + 1)))) | 20 => .const 0x40000
+            | 22 => .const 0x40000 | 23 => .const 0xcccccccd
+            | 29 => .const (UInt32.ofNat (1 + (25 - (n + 1)))) | 31 => .const 25
+            | _ => .saved (200 + reg.val)) = .saved (200 + reg.val) := by split <;> first | omega | rfl
+          rw [hdef]; exact (mkSav_reg caller m s reg).symm
+    have hpc' : m1.cpu.pc = (if n = 0 then 0x10d60 else 0x10c18) := by
+      by_cases h0 : n = 0
+      · subst h0; simpa only [show ¬(25 - 1 < 24) by omega, ite_false, ite_true] using hpc1
+      · simp only [show 25 - (n + 1) < 24 by omega, ite_true] at hpc1; simpa [h0] using hpc1
+    have hreg' : if n = 0 then BaseRegsInv m1.cpu else ChiRegsInv (25 - n) m1.cpu := by
+      by_cases h0 : n = 0
+      · subst h0; simpa only [show ¬(25 - 1 < 24) by omega, ite_false, ite_true] using hreg1
+      · simp only [show 25 - (n + 1) < 24 by omega, ite_true, show 25 - (n + 1) + 1 = 25 - n by omega] at hreg1; simpa [h0] using hreg1
+    rw [show 106 * (n + 1) = 106 + 106 * n by omega]
+    exact covered_append hr1 (scan_cov hcode hrom hromProt hmat0 (SignerSail.all_mem scanChiPCs _ (List.mem_range.mpr hi)))
+      (chiLoop_cov hcode hrom hromProt n (by omega) m1 _ hpc' hreg' hsf1 har1)
+

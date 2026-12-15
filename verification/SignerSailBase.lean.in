@@ -1,9 +1,16 @@
 open LeanNative.RV32Sail LeanNative.RV32Sail.SignerSail LeanRV32D
+open LeanNative.RV32CompressedSave LeanNative.RV32Spill Spec.Fast.Journal
 
-abbrev SignerRetires (fetch : Fetch) (handlers : Bare.Handlers) (hooks : DataMem.BusHooks)
+abbrev SignerCaptureRetires (fetch : Fetch) (handlers : Bare.Handlers) (hooks : DataMem.BusHooks)
     (tail : BitVec 32 → SailM instruction) (cTail : BitVec 16 → SailM instruction)
     (steps : Nat) (s1 s2 : RV32Sail.Machine × RV32Memory.Bytes) : Prop :=
-  SignerSail.Retires Bare.signerCodeConfig signerDataConfig handlers.fetch (Bare.physical fetch)
+  SignerSail.Retires signerCaptureConfig handlers.fetch (Bare.physical fetch)
+    hooks tail cTail steps s1 s2
+
+abbrev SignerSealedRetires (fetch : Fetch) (handlers : Bare.Handlers) (hooks : DataMem.BusHooks)
+    (tail : BitVec 32 → SailM instruction) (cTail : BitVec 16 → SailM instruction)
+    (steps : Nat) (s1 s2 : RV32Sail.Machine × RV32Memory.Bytes) : Prop :=
+  SignerSail.Retires signerSealedConfig handlers.fetch (Bare.physical fetch)
     hooks tail cTail steps s1 s2
 
 private def checkLoaded (code : Fetch) : UInt32 → List UInt8 → Bool
@@ -18,7 +25,7 @@ private theorem checkLoaded_sound {code : Fetch} {pc : UInt32} {bytes : List UIn
     obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.mp h
     exact ⟨of_decide_eq_true h1, ih h2⟩
 
-def sailMainFetch : Fetch := slicesFetch sailMainSlices
+def sailMainFetch : Fetch := SignerSail.slicesFetch sailMainSlices
 
 theorem sailMainClosed :
     checkClosedSlices 0x5fff#32 sailMainFetch sailMainPCs sailCalleePCs sailExitPCs = true := by
@@ -39,69 +46,93 @@ theorem sailRestoreStepPC :
       | _ => false) = true := by
   decide +kernel
 
-private theorem in_data_window {loc : UInt32} (lo : 0x2f000 ≤ loc.toNat) (hi : loc.toNat < 0x70000) :
+private theorem in_capture_window {loc : UInt32} (lo : 0x2f000 ≤ loc.toNat) (hi : loc.toNat < 0x70000) :
     (0x2f000#64).toNat ≤ loc.toNat ∧ loc.toNat + 1 ≤ (0x2f000#64).toNat + (0x41000#64).toNat :=
   ⟨lo, hi⟩
 
-private theorem stackOnly_in {a : UInt32} (h : stackOnly a = true) :
-    0x2f000 ≤ a.toNat ∧ a.toNat < 0x70000 := by
+private theorem in_sealed_rw_window {loc : UInt32} (lo : 0x2f000 ≤ loc.toNat) (hi : loc.toNat < 0x60000) :
+    (0x2f000#64).toNat ≤ loc.toNat ∧ loc.toNat + 1 ≤ (0x2f000#64).toNat + (0x31000#64).toNat :=
+  ⟨lo, hi⟩
+
+private theorem in_sealed_read_window {loc : UInt32} (lo : 0x2f000 ≤ loc.toNat) (hi : loc.toNat < 0x61000) :
+    (0x2f000#64).toNat ≤ loc.toNat ∧ loc.toNat + 1 ≤ (0x2f000#64).toNat + (0x32000#64).toNat :=
+  ⟨lo, hi⟩
+
+private theorem stackOnly_in_sealed {a : UInt32} (h : stackOnly a = true) :
+    0x2f000 ≤ a.toNat ∧ a.toNat < 0x60000 := by
   have ⟨h1, h2⟩ := of_decide_eq_true h
   have h1' := UInt32.le_iff_toNat_le.mp h1
   have h2' := UInt32.lt_iff_toNat_lt.mp h2
   exact ⟨Nat.le_trans (by decide) h1', Nat.lt_trans h2' (by decide)⟩
 
-theorem captureDataBounds : DataBounds captureReadable captureWritable 0x2f000#64 0x41000#64 := by
+theorem captureReadCover {readable : Writable}
+    (pin : ∀ a : UInt32, readable a = true →
+      (0x2f000#64).toNat ≤ a.toNat ∧ a.toNat + 1 ≤ (0x2f000#64).toNat + (0x41000#64).toNat) :
+    ReadCover (Bare.toSysConfig signerCaptureConfig) readable :=
+  readCover_of_region capture_dataRegion pin
+
+theorem sealedReadCover {readable : Writable}
+    (pin : ∀ a : UInt32, readable a = true →
+      (0x2f000#64).toNat ≤ a.toNat ∧ a.toNat + 1 ≤ (0x2f000#64).toNat + (0x32000#64).toNat) :
+    ReadCover (Bare.toSysConfig signerSealedConfig) readable :=
+  sealed_readCover pin
+
+theorem captureDataBounds : DataBounds captureReadable captureWritable 0x2f000#64 0x41000#64 0x2f000#64 0x41000#64 := by
   refine ⟨fun a h => ?_, fun a h => ?_⟩
   · rcases of_decide_eq_true h with ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact in_data_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
+    · exact in_capture_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
         (Nat.lt_trans (UInt32.lt_iff_toNat_lt.mp h2) (by decide))
-    · exact in_data_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
+    · exact in_capture_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
         (Nat.lt_trans (UInt32.lt_iff_toNat_lt.mp h2) (by decide))
   · rcases Bool.or_eq_true_iff.mp h with hs | hsnap
-    · have := stackOnly_in hs; exact in_data_window this.1 this.2
+    · have := stackOnly_in_sealed hs
+      exact in_capture_window this.1 (Nat.lt_trans this.2 (by decide))
     · have ⟨h1, h2⟩ := of_decide_eq_true hsnap
-      exact in_data_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
+      exact in_capture_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
         (Nat.lt_trans (UInt32.lt_iff_toNat_lt.mp h2) (by decide))
 
-theorem refusalDataBounds : DataBounds refusalReadable refusalWritable 0x2f000#64 0x41000#64 := by
+theorem refusalDataBounds : DataBounds refusalReadable refusalWritable 0x2f000#64 0x32000#64 0x2f000#64 0x31000#64 := by
   refine ⟨fun a h => ?_, fun a h => ?_⟩
   · rcases Bool.or_eq_true_iff.mp h with hs | hr
-    · have := stackOnly_in hs; exact in_data_window this.1 this.2
+    · have := stackOnly_in_sealed hs
+      exact in_sealed_read_window this.1 (Nat.lt_trans this.2 (by decide))
     · have ⟨h1, h2⟩ := of_decide_eq_true hr
-      exact in_data_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
+      exact in_sealed_read_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
         (Nat.lt_trans (UInt32.lt_iff_toNat_lt.mp h2) (by decide))
   · rcases Bool.or_eq_true_iff.mp h with hs | hw
-    · have := stackOnly_in hs; exact in_data_window this.1 this.2
+    · have := stackOnly_in_sealed hs
+      exact in_sealed_rw_window this.1 this.2
     · have ⟨h1, h2⟩ := of_decide_eq_true hw
-      exact in_data_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
+      exact in_sealed_rw_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
         (Nat.lt_trans (UInt32.lt_iff_toNat_lt.mp h2) (by decide))
 
-theorem permuteDataBounds : DataBounds permuteRead combinedWritable 0x2f000#64 0x41000#64 := by
+theorem permuteDataBounds : DataBounds permuteRead combinedWritable 0x2f000#64 0x41000#64 0x2f000#64 0x41000#64 := by
   refine ⟨fun a h => ?_, fun a h => ?_⟩
   · rcases Bool.or_eq_true_iff.mp h with hab | hst
     · rcases Bool.or_eq_true_iff.mp hab with hsg | hln
       · rcases Bool.or_eq_true_iff.mp hsg with hcap | hsrd
         · exact captureDataBounds.readIn a hcap
         · have ⟨h1, h2⟩ := of_decide_eq_true hsrd
-          exact in_data_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
+          exact in_capture_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
             (Nat.lt_trans (UInt32.lt_iff_toNat_lt.mp h2) (by decide))
       · have ⟨h1, h2⟩ := of_decide_eq_true hln
-        exact in_data_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
+        exact in_capture_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
           (Nat.lt_trans (UInt32.lt_iff_toNat_lt.mp h2) (by decide))
     · have ⟨h1, h2⟩ := of_decide_eq_true hst
-      exact in_data_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
+      exact in_capture_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
         (Nat.lt_trans (UInt32.lt_iff_toNat_lt.mp h2) (by decide))
   · rcases Bool.or_eq_true_iff.mp h with hc | hr
     · exact captureDataBounds.writeIn a hc
-    · exact refusalDataBounds.writeIn a hr
+    · have ⟨lo, hi⟩ := refusalDataBounds.writeIn a hr
+      exact in_capture_window lo (by change a.toNat + 1 ≤ 0x60000 at hi; omega)
 
-theorem squeezeDataBounds : DataBounds squeezeRead squeezeWrite 0x2f000#64 0x41000#64 := by
+theorem squeezeDataBounds : DataBounds squeezeRead squeezeWrite 0x2f000#64 0x32000#64 0x2f000#64 0x31000#64 := by
   refine ⟨fun a h => ?_, fun a h => ?_⟩
   · have ⟨h1, h2⟩ := of_decide_eq_true h
-    exact in_data_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
+    exact in_sealed_read_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
       (Nat.lt_trans (UInt32.lt_iff_toNat_lt.mp h2) (by decide))
   · have ⟨h1, h2⟩ := of_decide_eq_true h
-    exact in_data_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
+    exact in_sealed_rw_window (Nat.le_trans (by decide) (UInt32.le_iff_toNat_le.mp h1))
       (Nat.lt_trans (UInt32.lt_iff_toNat_lt.mp h2) (by decide))
 
 private theorem sailEntryLoaded : Loaded sailMainFetch entryPC entryBytes := checkLoaded_sound (by decide +kernel)
@@ -144,7 +175,7 @@ private theorem restore_prefix_pc {readable writable : Writable} {regs : Reg →
     | some prevSt =>
       rw [RV32Permissions.run_append hmid 1] at h
       have hpc := ih (Nat.lt_of_succ_lt lt) prevSt hmid
-      have hchk := all_mem sailRestoreStepPC k (List.mem_range.mpr (by omega))
+      have hchk := SignerSail.all_mem sailRestoreStepPC k (List.mem_range.mpr (by omega))
       dsimp only at hchk; rw [← hpc] at hchk
       unfold RV32Permissions.run at h
       cases hst : RV32Permissions.step (RV32Scalar.image 0x156fe restoreBytes) readable writable prevSt with
