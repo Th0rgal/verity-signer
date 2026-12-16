@@ -14,6 +14,52 @@ evidence. Probe and live payloads must be assessed separately.
 | Physical accounting and acceleration | Boundary warning, conditional-API-hazard | Serialized event fidelity and SCE retention remain assumptions; physical lifetime is BLOCKED_MISSING_DEPENDENCY. |
 | Staging frames and power loss | Boundary warning, source-derived | Live USB is not the Q1 interface. A subsequent V check does not exercise power loss, physical exhaustion or RTL. |
 
+## Fable renewal: BLOCK at fc3407b
+
+`orbrouter/claude-fable-5-2`, `ses_d7fce2cc9ffeX4tYnzKTipaBBM`. Independent check of the
+current vendored Python verifier and both captures (executable-reproduced). Accepted host
+interoperability and sequential source semantics only. Both seats block Q2.
+
+| Findings | Bucket and tier | Disposition |
+|---|---|---|
+| B1, B2 | Boundary warning, blocked | Initial hardware P time and whole-image stack remain open. Host count below is not either measurement. |
+| B3, B4 | Confirmed defect, source-derived | Missing standalone LNTP path and unsupported BIO claims remain open. `acbf761` fixes the symbol filter after the pin, without revalidating the old binaries. |
+| N1 | Boundary warning, source-derived | Added accounting directly for `completeProvisionedDemo` after review. |
+| N2, N5, N6 | Grey assumption, conditional-API-hazard | Trusted restore, faithful serialized events, intact peer and button samples without a verified clock. |
+| N3, N4 | Boundary warning, source-derived | A cut between hardware and journal writes may lock out signing. Exhaustion can still prompt before refusal. |
+| N7, N8 | Boundary warning, source-derived | Review code `fc3407b`, renewal dossier `3d5a80e`. Counts and tool SHAs refer to separate runs. Original and current upstream pins are distinct; vectors do not prove equivalence. |
+| N9, N11 | Boundary warning, source-derived | Compiled proof coverage partial. No parallel search or BIO first-match claim. |
+| N10 | Silent internal refactor, source-derived | List adapter is host-only. |
+
+### Follow-up on B1 and N1, 2026-12-16
+
+Local AArch64 Lean 4.36.0, base `acbf761`. Fresh roadmap checks: lean-native
+`6cc9e8e991d241703a347dd1e3368a8d17902fe9`, turbo-lean `60ee0bf4aa34c4f877545dfc66b10027ccd069b1`.
+`lake build provision-cost` then `bash scripts/provision_cost.sh` (on NixOS set `HOST_LOADER`
+to the glibc `ld-linux-aarch64.so.1` path). One instrumented run, public seed `80..9f`:
+
+```text
+PASS standard public key; host provisionF ns: 3308811918
+host Keccak-f permutations: 565258
+```
+
+The linker wraps the native permutation and checks the total against one initial SHAKE,
+1024 leaves of 5 SHAKE blocks + 36 × 15 chain hashes + 6 compression blocks, 1023 parents,
+two surrogate SHAKE blocks and eight root extensions. No digest, ReRAM programming, USB
+or device timing is included. This does not close B1.
+
+`Spec/Fast/Provision.lean`: `provisioned_dispatch` exposes the counted gate;
+`provisioned_commit` derives atomic readback, nonzero ticket, message, length, press flag
+and remaining room from nonempty output, without assuming correct key restoration.
+`provisioned_strict` requires `NoRollback`. `provisioned_count` bounds nonempty replies
+by enabled entries, `provisioned_lifetime` applies the 340000 cap under `History` and
+`Serialized`. These results do not prove that the HAL produces such traces.
+
+`Tests/Demo.lean` checks `ReadbackRequired` for the real entry and refutes the stale-buffer
+variant on unchanged slots `(1,0)`. `Tests/Journal.lean` checks the positive transition
+`(1,0)` to `(1,2)` with ticket 2 and a final admitted attempt. Kernel audit: 680 declarations
+including 21 standalone, only `propext` and `Quot.sound`.
+
 ## Historical Q2 preflight: BLOCK, 2026-12-12
 
 Both families reviewed `4f75f635a68d6e191fdfc964bc95dcdb5f7c12fc` using dossier `efff022`.

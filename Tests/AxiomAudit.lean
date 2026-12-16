@@ -500,6 +500,8 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.finish_release
 #print axioms Spec.Fast.commit_required
 #print axioms Spec.Fast.Tests.rejects_stale_reply
+#print axioms Spec.Fast.Tests.provisioned_readback
+#print axioms Spec.Fast.Tests.rejects_stale_provisioned
 #print axioms Spec.Fast.Writes.recode
 #print axioms Spec.Fast.Writes.append
 #print axioms Spec.Fast.store_writes
@@ -608,6 +610,11 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.top_public
 #print axioms Spec.Fast.signProvisioned_public
 #print axioms Spec.Fast.Journal.completeProvisioned_spec
+#print axioms Spec.Fast.Journal.provisioned_dispatch
+#print axioms Spec.Fast.Journal.provisioned_commit
+#print axioms Spec.Fast.Journal.provisioned_strict
+#print axioms Spec.Fast.Journal.provisioned_count
+#print axioms Spec.Fast.Journal.provisioned_lifetime
 #print axioms Spec.Fast.verifyRegions_exact
 #print axioms Spec.Fast.checkReply_iff
 #print axioms Spec.Fast.checkedRelease_refusal

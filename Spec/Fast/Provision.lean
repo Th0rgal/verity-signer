@@ -175,5 +175,89 @@ theorem completeProvisioned_spec (s : Buf) (length pressed : UInt32) (before aft
   · rw [signedBytes, refuse_at _ _ (by decide)]
     simp [gate]
 
+open LeanKey.Fast.Journal
+
+/-- The live restored-key entry uses exactly the gate counted by `Visit.count`. -/
+theorem provisioned_dispatch (s : Buf) (length pressed : UInt32) (before after : Slots) :
+    completeProvisionedDemo s length pressed before.1 before.2 after.1 after.2 =
+      if enters s length pressed before after then
+        let signed := signProvisionedF s
+        if load signed 646 ≠ 0 then refuseDemo signed else sealReply signed
+      else refuseDemo s := by
+  simp only [completeProvisionedDemo, enters, ack]
+  split <;> rename_i h <;> simp [h]
+
+def ProvisionedRelease (s : Buf) (length pressed : UInt32) (before after : Slots) : Prop :=
+  replySize (completeProvisionedDemo s length pressed before.1 before.2 after.1 after.2) ≠ 0
+
+/-- No key-layout or signing-success premise is needed for ticket accounting. -/
+theorem provisioned_commit {s : Buf} {length pressed : UInt32} {before after : Slots}
+    (sent : ProvisionedRelease s length pressed before after) :
+    Atomic standardLimit before after ∧ ack standardLimit before after ≠ 0 ∧
+    ack standardLimit before after = prepareDemo s length pressed before.1 before.2 ∧
+    length.toNat = 36 ∧ pressed.toNat = 1 ∧ high before < 340000 ∧
+    bytesAt s 500 36 = demoMessage := by
+  rw [ProvisionedRelease, provisioned_dispatch] at sent
+  split at sent
+  · rename_i passed
+    obtain ⟨ticket, same⟩ := of_decide_eq_true passed
+    have nonzero : ack standardLimit before after ≠ 0 := same.symm ▸ ticket
+    refine ⟨?_, nonzero, same, ?_⟩
+    · rw [exact_readback] at nonzero
+      split at nonzero
+      · exact .inr ⟨nonzero, by assumption⟩
+      · exact (nonzero rfl).elim
+    · have positive : (prepareDemo s length pressed before.1 before.2).toNat ≠ 0 :=
+        fun h => ticket (UInt32.toNat_inj.mp h)
+      unfold prepareDemo at positive
+      split at positive
+      · rw [demo_ticket, recovery] at positive
+        split at positive
+        · assumption
+        · exact (positive rfl).elim
+      · exact (positive rfl).elim
+  · exact (sent (refuse_silent s)).elim
+
+theorem provisioned_strict {first second : Buf} {l₁ l₂ p₁ p₂ : UInt32}
+    {before committed later final : Slots}
+    (one : ProvisionedRelease first l₁ p₁ before committed)
+    (trace : NoRollback standardLimit committed later)
+    (two : ProvisionedRelease second l₂ p₂ later final) :
+    (ack standardLimit before committed).toNat < (ack standardLimit later final).toNat := by
+  obtain ⟨step, accepted, _⟩ := provisioned_commit one
+  obtain ⟨next, again, _⟩ := provisioned_commit two
+  exact acknowledged_strict step accepted trace next again
+
+/-- Count nonempty replies at the restored-key entry, including no reply on a cut. -/
+def provisionedReplies : Slots → List Visit → Nat
+  | _, [] => 0
+  | before, v :: rest =>
+    let issued := match v.invoked with
+      | none => 0
+      | some s => if replySize (completeProvisionedDemo s v.length v.pressed before.1 before.2
+          v.after.1 v.after.2) = 0 then 0 else 1
+    issued + provisionedReplies v.after rest
+
+theorem provisioned_count (before : Slots) (visits : List Visit) :
+    provisionedReplies before visits ≤ entries before visits := by
+  induction visits generalizing before with
+  | nil => exact Nat.le_refl 0
+  | cons v rest ih =>
+    simp only [provisionedReplies, entries, Visit.count]
+    apply Nat.add_le_add _ (ih v.after)
+    cases v.invoked with
+    | none => exact Nat.le_refl 0
+    | some s =>
+      simp only [provisioned_dispatch]
+      split
+      · split <;> split <;> decide
+      · rw [refuse_silent, ite_eq_left rfl]
+        exact Nat.le_refl 0
+
+theorem provisioned_lifetime {initial before : Slots} {attempts : Nat} {visits : List Visit}
+    (prior : History initial before attempts) (run : Serialized before visits) :
+    high initial + attempts + provisionedReplies before visits ≤ 340000 :=
+  Nat.le_trans (Nat.add_le_add_left (provisioned_count before visits) _) (execution_bound prior run)
+
 end Journal
 end Spec.Fast
