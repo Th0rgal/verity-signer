@@ -14,6 +14,11 @@ and a changed randomizer. `receipts/silicon/README.md` records the SW2 and post-
 runs. Neither a power cut nor RTL equivalence is inferred from those runs. Q1 covers the
 abstract protocol only. No credit for the prior review as a PASS on this revision.
 
+quorum: degraded (`orbrouter/claude-fable-5-2`, `ses_d803a5084ffeosJyW7xDXUHQB5`:
+timed out waiting for response headers, no verdict). Substitute `orbrouter/claude-opus-5-5`
+(`ses_d7fd1d360ffewINqovK6Ij7HyP`) on the same `8c1a125` review pin. The later cancel-status and E5 tests are supplemental,
+not part of either vote. The protocol implementation and proofs are unchanged.
+
 ### Renewal results
 
 Astra `orbrouter/gpt-6-astra`, `ses_d803a5080ffe3YR63kh4dGqeID`: PASS, source-derived,
