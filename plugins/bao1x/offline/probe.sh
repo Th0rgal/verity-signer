@@ -21,7 +21,7 @@ llvm-readelf-18 -l -r probe.elf > probe.headers
 llvm-objdump-18 -d probe.elf > probe.dis
 grep -q 'There are no relocations' probe.headers
 test -z "$(llvm-nm-18 -u probe.elf)"
-if grep -Eq 'malloc|calloc|realloc|lean_alloc|lean_apply|storage_|journal_|signF|keygenF|completeDemo' probe.nm; then exit 1; fi
+awk -v extra='storage_|journal_|signF|keygenF|completeDemo' -f ../../offline/check_image.awk probe.nm
 for report in chain_probe.su usb_cdc.su probe.su fill.su; do
     test -s "$report"
     awk -F '\t' 'NF != 3 || $3 != "static" || $2 !~ /^[0-9]+$/ || $2 > 512 {print; exit 1}' "$report"

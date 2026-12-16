@@ -1,4 +1,20 @@
-# Q2 preflight: BLOCK, 2026-12-12
+# Q2 renewal: BLOCK at fc3407b, 2026-12-16
+
+Astra `orbrouter/gpt-6-astra`, `ses_d7fce2ccbffen3tMI2dBfGLVs4`: BLOCK. Accepted narrow
+interoperability (both Python oracles, executable-reproduced) and pure-source refinement
+(source-derived). The host List adapter is a silent internal refactor, not target allocation
+evidence. Probe and live payloads must be assessed separately.
+
+| Finding | Bucket and tier | Disposition |
+|---|---|---|
+| Per-frame limit is not a reachable stack bound | Boundary warning, source-derived | Open. Need live ELF, complete Lean and HAL call paths, tail calls and trap behavior. Watermarks do not suffice. |
+| Initial board provisioning cost | Boundary warning, blocked | Open. `V` is restore, not `P`. Requires a separately authorized physical run, not reprovisioning the current board by default. |
+| Missing standalone LNTP entry point | Confirmed defect, source-derived | Open. Offline LLVM retargeting is not a standalone LNIR consumer. |
+| Final symbol checks omit `free` | Confirmed defect, source-derived | Shared `offline/check_image.awk` for both live and four probe builds. `python3 plugins/bao1x/offline/test_check_image.py` passed four groups, including a defined `free`, undefined and malformed records and image-specific exclusions. Six scripts passed `bash -n`. No historical ELF revalidation claimed. |
+| Physical accounting and acceleration | Boundary warning, conditional-API-hazard | Serialized event fidelity and SCE retention remain assumptions; physical lifetime is BLOCKED_MISSING_DEPENDENCY. |
+| Staging frames and power loss | Boundary warning, source-derived | Live USB is not the Q1 interface. A subsequent V check does not exercise power loss, physical exhaustion or RTL. |
+
+## Historical Q2 preflight: BLOCK, 2026-12-12
 
 Both families reviewed `4f75f635a68d6e191fdfc964bc95dcdb5f7c12fc` using dossier `efff022`.
 Codex (Bohr, `01a26a8e-5de4-7511-8f30-be531800d3c8`) accepted offline interoperability and

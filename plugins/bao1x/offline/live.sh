@@ -27,7 +27,7 @@ llvm-readelf-18 -l -r live.elf > live.headers
 llvm-objdump-18 -d live.elf > live.dis
 grep -q 'There are no relocations' live.headers
 test -z "$(llvm-nm-18 -u live.elf)"
-if grep -Eq 'malloc|calloc|realloc|lean_alloc|lean_apply' live.nm; then exit 1; fi
+awk -f ../../offline/check_image.awk live.nm
 for report in "${objects[@]/%.o/.su}" ../chain/fill.su; do
     test -s "$report"
     awk -F '\t' 'NF != 3 || $3 != "static" || $2 !~ /^[0-9]+$/ || $2 > 512 {print; exit 1}' "$report"

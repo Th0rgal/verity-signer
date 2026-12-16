@@ -18,7 +18,7 @@ llvm-readelf-18 -l -r storage.elf > storage.headers
 llvm-objdump-18 -d storage.elf > storage.dis
 grep -q 'There are no relocations' storage.headers
 test -z "$(llvm-nm-18 -u storage.elf)"
-if grep -Eq 'malloc|calloc|realloc|commit|increment|keygen|signF' storage.nm; then exit 1; fi
+awk -v extra='commit|increment|keygen|signF' -f ../../offline/check_image.awk storage.nm
 llvm-objcopy-18 -O binary storage.elf storage.bin
 llvm-size-18 storage.elf
 sha256sum storage.elf storage.bin

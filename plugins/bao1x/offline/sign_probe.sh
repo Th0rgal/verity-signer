@@ -39,7 +39,7 @@ llvm-readelf-18 -l -r sign.elf > sign.headers
 llvm-objdump-18 -d sign.elf > sign.dis
 grep -q 'There are no relocations' sign.headers
 test -z "$(llvm-nm-18 -u sign.elf)"
-if grep -Eq 'malloc|calloc|realloc|lean_alloc|lean_apply|storage_|journal_' sign.nm; then exit 1; fi
+awk -v extra='storage_|journal_' -f ../../offline/check_image.awk sign.nm
 grep ' T l_LeanKey_Fast_signF$' sign.nm
 for report in sign_probe.su usb_cdc.su "${reports[@]}" ../chain/fill.su; do
     test -s "$report"
