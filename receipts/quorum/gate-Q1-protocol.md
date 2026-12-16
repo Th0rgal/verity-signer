@@ -1,6 +1,33 @@
 # Q1 protocol revision, 2026-12-12
 
-## Review pin and scope
+## Review renewal, 2026-12-16
+
+Review `8c1a1251fc4265ac193fd626bef3d4274cf1f543` using the protocol scope, theorem and
+mutant lists below. Default local seats Fable 5.2 and Astra. Round 3 substitutions
+`google-opus` (BLOCK) and MiniMax M4 (quota, no verdict) covered the old predicates only.
+Check E8, E9, L3 and L4 against the replacement, not `EmissionSpec` or `LifecycleSpec`.
+The original requested upstream pin is `86b9b9b59cb34ffb167fa28fb883d322c7a8bb67`
+(vendored at `367a523`); the renewed tree vendors `a6d1db60a25539857124079b45ddc0c08d9fca65`.
+The diff of `formal/Scheme/Spec.lean` changes comments only. The original Python verifier
+accepted `receipts/silicon/live-sw2-fast.sig` and rejected a different message, truncation
+and a changed randomizer. `receipts/silicon/README.md` records the SW2 and post-reset V
+runs. Neither a power cut nor RTL equivalence is inferred from those runs. Q1 covers the
+abstract protocol only. No credit for the prior review as a PASS on this revision.
+
+### Renewal results
+
+Astra `orbrouter/gpt-6-astra`, `ses_d803a5080ffe3YR63kh4dGqeID`: PASS, source-derived,
+abstract protocol only. E8 is excluded by indexed `ExactSlots`, E9 by charging and strict
+ticket order, L3/L4 by the total event transition. Grey assumptions (source-derived):
+trusted confirm/execute events and a stable provisioned seed. Boundary warnings:
+`run` from an arbitrary reserved state needs `History` (conditional-API-hazard); output
+refinement is relative to `advance`, not arbitrary transitions; no liveness or physical
+refinement (source-derived). The original extra-slot test was supplemented after review by
+`rejects_cancel_status` for a same-length substitution. The README now qualifies the power-cut
+and confirmation claims. Coordinator replay: 206 build jobs, 672 audited declarations including
+two additions after review. See `receipts/host/original-pin-replay.md`.
+
+## Historical review pin and scope
 
 Review `Th0rgal/leankey` at `11ff66c73be5b6f510ed51ee419ac4008582b884`.
 The older `gate-Q1-dossier.md` describes a superseded model, not the current firmware contract.

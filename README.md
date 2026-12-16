@@ -46,10 +46,10 @@ flowchart LR
 ```
 
 - **Layers 1 to 3 (Green, formally verified in Lean 4):**
-  - **Signer & protocol proofs:** Proves our fixed `64 KB` signer and separated key provisioning ([`Spec/Fast/Provision.lean`](Spec/Fast/Provision.lean)) match official `ethereum/lean-sphincs`, require physical confirmation, enforce the `340,000` lifetime signature limit across power cuts, and zero every secret byte in the `64 KB` buffer.
+  - **Signer & protocol proofs:** The fixed-buffer signer and [provisioning](Spec/Fast/Provision.lean) refine the local Lean port. The protocol bounds calls by `340,000` given trusted confirmation events and a durable count. The arena wipe does not cover peripheral or stack copies. A reboot check is not a power-cut test.
   - **Machine-code verification:** Reusable translation validation in [`lean-native`](https://github.com/Th0rgal/lean-native) alongside [`verification/RV32*.lean`](verification/) checks compiled RISC-V ELF bytes directly against Sail-aligned ISA semantics.
 - **Layer 4 (Slate, audited & tested C/ASM):** About `1,200` lines of freestanding C and RISC-V assembly drive USB, button input, ReRAM, hardware counters, and the `Keccak-f[1600]` hardware engine (verified against Lean's software permutation on every boot and cleared after use).
-- **Layer 5 (Yellow, hardware & optical assurance):** Once we reach physical silicon, digital proofs stop and we trust two things:
+- **Layer 5 (Yellow, hardware & optical assurance):** In addition to the compiler and HAL outside verified slices, confirmation input, storage and reset behavior, we trust:
   1. **Chip design and analog physics:** Our proofs model digital instructions and memory, not electromagnetic radiation, power traces, or voltage/laser glitching (mitigated in practice by hash-only cryptography and Baochip's on-die glitch sensors and active tamper mesh).
   2. **Chip authenticity (IRIS):** Open hardware only helps if the chip on your board is genuine. Pure silicon is transparent under short-wave infrared light (`~1050 nm`), and Baochip-1x uses an exposed-backside package built for **[IRIS inspection](https://www.bunniestudios.com/blog/2023/infra-red-in-situ-iris-inspection-of-silicon/)**: with an infrared microscope camera, you can look straight through the back of the soldered chip to verify its physical layout non-destructively (see bunnie's [IRIS tutorials](https://www.bunniestudios.com/blog/category/iris/)).
 
@@ -146,7 +146,7 @@ theorem noninterference {seed other : Bytes} {before start : Slots} {visits alte
 ### 3. Protects against unauthorized signing and counter-rollback attacks
 
 - **Risk:** Malware on a host computer could request signatures silently, or cut power mid-write to roll back the counter past `340,000` signatures and break `leanSPHINCS`'s security bound.
-- **Proof:** Every signature on the wire requires prior receipt and physical confirmation of those exact `36` bytes (`signed_only` in [`Spec/Protocol.lean`](Spec/Protocol.lean)), every attempt irreversibly advances the budget up to `340,000` (`lifetime_limit`), and a torn write across our two-slot journal (`torn_write` in [`Spec/Fast/Journal.lean`](Spec/Fast/Journal.lean)) never rolls the counter backward:
+- **Proof:** Starting idle, [the protocol](Spec/Protocol.lean) requires receipt and a trusted confirmation event for the same `36` bytes. `lifetime_limit` counts calls even on failure. For a valid non-exhausted journal, [`torn_write`](Spec/Fast/Journal.lean) requires the peer slot to remain intact and the recovered pair to pass coherence. Physical event delivery, storage durability and rollback resistance remain trusted:
 
 ```lean
 theorem signed_only (seed : Seed) (charged : Nat) (events : List Event) (sig : Bytes)

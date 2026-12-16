@@ -22,4 +22,17 @@ belongs to Q2 and is in the axiom audit. Each seat works in its own clone
 (`/tmp/opencode/q1rev-r3-s1`, `/tmp/opencode/q1rev-r3-s2`), read-only on tracked files, and was
 given the same briefing (`/tmp/opencode/q1rev-prompt-s1.md`, `/tmp/opencode/q1rev-prompt-s2.md`).
 
-Verdicts are appended below when they arrive.
+## Verdicts on e90a042
+
+Seat 1: BLOCK. Seat 2: Token Plan usage limit (2056), no verdict. No quorum.
+The following kernel results were reported by seat 1, not independently replayed after restart.
+
+| Finding | Bucket | Evidence | Disposition |
+|---|---|---|---|
+| E8: arbitrary status sequences on decline | Confirmed defect | kernel-checked | Supersede `EmissionSpec` with exact slots and `authorized_only`, no status channel. |
+| E9: signature without a fresh charge | Confirmed defect | kernel-checked | Review `life_accounted`, `lifetime_limit` and `signed_only` together. |
+| L3/L4: refused reset and request can refund charges | Confirmed defect | kernel-checked | Review `step_accounted` over every protocol event. |
+| W1/S1: refund on failure, ignored pruning | Silent internal refactor | refuted | Both rejected by the old contracts. |
+| Seed width and stale dossier | Grey assumption | source-derived | Use `Protocol.Seed` and the new review pin, not the old dossier inventory. |
+
+These are dispositions for the replacement protocol, not repairs to the historical predicates.

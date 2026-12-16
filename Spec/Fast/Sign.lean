@@ -139,6 +139,16 @@ theorem keyed_sign (s : Buf) : signedBytes (signF (keygenF s)) =
   have keyed := keygen_spec s
   rw [sign_spec _ _ keyed.1 rfl keyed.2.1, keyed.2.2]
 
+/-- Standard-profile signing from an arena, specified entirely by the List port. -/
+def standardSign (s : Buf) : Option Bytes :=
+  LeanKey.sign (LeanKey.keygen (bytesAt s 400 32) 10).2 (bytesAt s 500 36)
+
+/-- Host observation only. The firmware keeps the result in the arena. -/
+def standardSignFast (s : Buf) : Option Bytes := signedBytes (signF (keygenF s))
+
+@[csimp] theorem standardSign_eq_fast : @standardSign = @standardSignFast :=
+  funext fun s => (keyed_sign s).symm
+
 theorem checked_reply (s : Buf) :
     signedBytes (if load s 646 ≠ 0 then refuseDemo s else sealReply s) = signedBytes s := by
   rw [flag_read]

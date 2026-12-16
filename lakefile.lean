@@ -39,5 +39,8 @@ lean_lib «Tests» where
 lean_exe «scheme-kat» where
   root := `Tests.Scheme
 
+lean_exe «replay-sw2» where
+  root := `Tests.ReplaySW2
+
 lean_exe «reply-kat» where
   root := `Tests.Reply

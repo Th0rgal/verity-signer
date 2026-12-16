@@ -240,6 +240,7 @@ import LeanKey.Fast.Signer
 #print axioms LeanKey.Protocol.Tests.rejects_host_approval
 #print axioms LeanKey.Protocol.Tests.rejects_charged_auto_approval
 #print axioms LeanKey.Protocol.Tests.rejects_status_leak
+#print axioms LeanKey.Protocol.Tests.rejects_cancel_status
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_signed
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_declined
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_exhausted
@@ -595,6 +596,7 @@ import LeanKey.Fast.Signer
 #print axioms Spec.Fast.sign_found
 #print axioms Spec.Fast.sign_spec
 #print axioms Spec.Fast.keyed_sign
+#print axioms Spec.Fast.standardSign_eq_fast
 #print axioms Spec.Fast.checked_reply
 #print axioms Spec.Fast.Journal.complete_spec
 #print axioms Spec.Fast.Journal.release_exact

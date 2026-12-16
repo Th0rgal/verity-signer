@@ -96,4 +96,15 @@ theorem rejects_status_leak : ¬ ExactSlots statusLeak := by
   have bad := (safe testSeed ⟨0, .idle⟩ []).1
   simp [statusLeak, wire] at bad
 
+/-- A cancel reply replaces silence without adding a slot. -/
+def cancelStatus (seed : Seed) (state : State) (events : List Event) : List (Option Bytes) :=
+  match events with
+  | .cancel :: rest => some [seed.val.headD 0 % 2] :: wire seed (advance state .cancel).1 rest
+  | _ => wire seed state events
+
+theorem rejects_cancel_status : ¬ ExactSlots cancelStatus := by
+  intro safe
+  have bad := (safe testSeed ⟨0, .idle⟩ [.cancel]).2 [] .cancel [] rfl
+  cases bad
+
 end LeanKey.Protocol.Tests
