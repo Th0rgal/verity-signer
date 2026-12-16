@@ -107,4 +107,17 @@ theorem rejects_cancel_status : ¬ ExactSlots cancelStatus := by
   have bad := (safe testSeed ⟨0, .idle⟩ [.cancel]).2 [] .cancel [] rfl
   cases bad
 
+/-- E5: an unarmed execute flushes a signature-sized buffer containing SK.prf. -/
+def stalePrf (seed : Seed) (state : State) (events : List Event) : List (Option Bytes) :=
+  match events, state.phase with
+  | .execute :: rest, .idle =>
+    let prf := (keygen seed.val Profile.standard.b).2.prf
+    some (prf ++ List.replicate (SIG - 32) 0) :: wire seed state rest
+  | _, _ => wire seed state events
+
+theorem rejects_stale_prf : ¬ ExactSlots stalePrf := by
+  intro safe
+  have bad := (safe testSeed ⟨0, .idle⟩ [.execute]).2 [] .execute [] rfl
+  cases bad
+
 end LeanKey.Protocol.Tests

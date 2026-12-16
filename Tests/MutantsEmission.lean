@@ -2,10 +2,9 @@
   Tests.MutantsEmission: reachability witnesses and kernel-checked refutations of `Spec.Emission`
   and `Spec.Lifecycle`.
 
-  The mutants are realistic leak and bookkeeping faults of a signer: a public key frame that
-  echoes the seed, a refusal that carries signing output, a step that moves the seed into a public
-  slot, a step that does not wipe the scratch buffer, a signature on bytes the user did not
-  approve, a reset that gives its reservation back, a second provisioning that resets the budget.
+  Historical frame and wallet tests cover seed echo, status output, scratch and key state,
+  reset refunds and reprovisioning. The current protocol tests, including E5 (a stale PRF
+  buffer on an unarmed execute), are in Tests/Protocol.lean.
 -/
 
 import Spec.Emission

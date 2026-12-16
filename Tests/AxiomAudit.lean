@@ -241,6 +241,7 @@ import LeanKey.Fast.Signer
 #print axioms LeanKey.Protocol.Tests.rejects_charged_auto_approval
 #print axioms LeanKey.Protocol.Tests.rejects_status_leak
 #print axioms LeanKey.Protocol.Tests.rejects_cancel_status
+#print axioms LeanKey.Protocol.Tests.rejects_stale_prf
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_signed
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_declined
 #print axioms LeanKey.Tests.Mutants.okWitness_wallet_exhausted

@@ -3,7 +3,7 @@
 
   Every clause of `Spec` and `Spec.Wallet` has a mutant here that does not satisfy it. The
   refutations use the length lemmas, small arithmetic, and a few Keccak-256 evaluations by the
-  kernel (`decide +kernel`); `M3b` alone rests on a native `#guard` of `verify`. `Tests.MutantsEmission` does the
+  kernel (`decide +kernel`); `M3b` and `M24` rely on native `#guard` checks of `verify`. `Tests.MutantsEmission` does the
   same for `Spec.Emission`.
 -/
 
@@ -263,8 +263,7 @@ theorem refute_M8_mappingDropsData : ¬ MappingSpec mutantMessageNoData :=
   fun hSpec => hSpec.2.2 [txA, txB] admitted_pair hcf txA (by simp) txB (by simp) (by decide) rfl
 
 /-- `M16`: the one-time verifier skips the digit-sum check. The refutation carries the fact that
-    the zero counter does not reach `T` on the zero inputs; `Tests.Mutants` checks it with `#guard`
-    (the kernel does not evaluate Keccak). -/
+    the zero counter does not reach `T` on the zero inputs, checked by `decide +kernel`. -/
 def mutantWotsNoSumCheck (P : Bytes) (layer tree leaf : Nat) (M sig : Bytes) : Option Bytes :=
   let x := digits P layer tree leaf M (sig.take 4)
   let ends := (chunks (sig.drop 4) N).zipIdx.map fun (value, i) =>
