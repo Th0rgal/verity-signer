@@ -32,6 +32,22 @@ refinement (source-derived). The original extra-slot test was supplemented after
 and confirmation claims. Coordinator replay: 206 build jobs, 672 audited declarations including
 two additions after review. See `receipts/host/original-pin-replay.md`.
 
+Opus `orbrouter/claude-opus-5-5`, `ses_d7fd1d360ffewINqovK6Ij7HyP`: PASS, source-derived,
+abstract protocol only. Read the pinned files with `git show`, including 13 protocol and
+six framing results. No independent build. Confirmed E8/E9/L3/L4 resolved. Boundary warnings
+(source-derived): use `confirmed_only` with `exact_slots` for position-level binding;
+`signed_only` alone gives an existential history. `ExactSlots` relies on the separately proved
+transition. Start idle or supply `History` (conditional-API-hazard). Grey assumptions
+(source-derived): trusted event origin, faithful display, fixed seed and durable count. A
+ticket accounts for an attempt, not signature randomness. Same-length substitution coverage
+was added after the pin. No upstream equivalence, hardware, timing or delivery verdict.
+
+**Renewal decision: PASS for the abstract raw-message protocol at `8c1a125` only.**
+Two distinct families, one recorded substitution. `git diff 8c1a125 fc3407b -- LeanKey
+Spec/Protocol.lean Spec/Framing.lean Spec/Correct.lean` is empty. Follow-up coordinator
+build at `fa339e8`: 206 jobs, 673 declarations within the allowed axioms, including E5.
+No transaction signing or physical deployment approval follows from this decision.
+
 ## Historical review pin and scope
 
 Review `Th0rgal/leankey` at `11ff66c73be5b6f510ed51ee419ac4008582b884`.

@@ -1,4 +1,29 @@
-# Q2 preflight: host interoperability and board feasibility
+# Q2 renewal: host interoperability and board feasibility
+
+Review pin `fc3407bfd7a30518381ba7c609b45f14a41a1baf`, 2026-12-16. Q1 abstract
+protocol passed on `8c1a125` (Astra and Opus). Q2 needs a separate verdict against
+`PLAN.md` Q2, not production assurance. Default seats Fable and Astra requested.
+Fresh roadmap check: lean-native `6cc9e8e991d241703a347dd1e3368a8d17902fe9`,
+turbo-lean `bbcc003de1bac7fb008a1030ae733d8ff3be1b90`, not historical build identities.
+
+* `receipts/host/original-pin-replay.md`: original `86b9b9b59cb34ffb167fa28fb883d322c7a8bb67`
+  Python replay, not an assumption that current `a6d1db60` is identical. Native `scheme-kat`
+  31 checks, zero failed. Native `replay-sw2` matched both captured signatures and the
+  standard fixture. No new physical run. Public test seed only.
+* `Tests/AxiomAudit.lean`, `scripts/axiom_audit.py`: coordinator build 206 jobs, 673
+  declarations including 21 standalone, only `propext`, `Quot.sound`. Check
+  `Spec/Fast/{Search,Counter,Digits,Wots,Tree,Fors,Layers,Sign,Provision,Dispatch}.lean`:
+  `randomizer_spec`, `sign_spec`, `keyed_sign`, `standardSign_eq_fast`, `release_exact`,
+  `seed_frame`, `execution_bound`. The host `@[csimp]` adapter returns a List. It is not
+  the device entry. `Tests/{Journal,Protocol,Framing,MutantsEmission,MutantsReply}.lean`
+  include torn writes, final attempt, stale replies, status and stale PRF buffer refusals.
+* Read `receipts/silicon/README.md` by image, `docs/VERIFICATION_ROADMAP.md`,
+  `plugins/bao1x/` and `receipts/quorum/gate-Q2-review.md` for preflight dispositions.
+  Distinguish probe stack bounds and timings from live firmware, initial provisioning
+  from restore, and a `V` reboot from a cut. Do not infer completion of RTL or BIO work.
+  Identify any unmeasured Q2 items explicitly. The board is not attached to this host.
+
+## Historical preflight, not the renewal pin
 
 Review source `4f75f635a68d6e191fdfc964bc95dcdb5f7c12fc` in `Th0rgal/leankey`.
 This is not a request for silicon acceptance. Report a separate verdict on the offline
